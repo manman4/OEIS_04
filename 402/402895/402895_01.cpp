@@ -49,13 +49,13 @@
  * 検証: n <= 10 を、nauty-geng で全連結グラフを生成して C5, C6 の有無を調べた結果と照合した。
  *       n <= 25 を、B. McKay の extremal graph のデータ（H = {C5, C6} の表、n <= 42 が確定値）と照合した。
  *       プロセス数 1, 2, 3 で結果が同じことを確かめた。AddressSanitizer / UndefinedBehaviorSanitizer つきで n <= 18 を実行した。
- *       生成の仕組み（事実 (2)(3)(5)-(9)）は erdos572_01.cpp と同じで、そちらで各段のグラフの数を照合済み。
+ *       生成の仕組み（事実 (2)(3)(5)-(9)）は 402872_01.cpp と同じで、そちらで各段のグラフの数を照合済み。
  *       時間の目安: 2 プロセスで n <= 22 が約 11 秒、n <= 25 が約 3 分。
  *
  * コンパイル（nauty のライブラリが必要。Debian/Ubuntu は libnauty-dev、macOS は brew install nauty）:
- *   g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror erdos574_01.cpp -o erdos574_01 -lnauty
+ *   g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror 402895_01.cpp -o 402895_01 -lnauty
  *   （ヘッダやライブラリの場所が標準でなければ -I/-L を足す。例: -I$(brew --prefix)/include -L$(brew --prefix)/lib）
- * 実行: ./erdos574_01 [NMAX [PROCS]]   （NMAX の既定値 16、1 <= NMAX <= 32。PROCS の既定値は CPU 数）
+ * 実行: ./402895_01 [NMAX [PROCS]]   （NMAX の既定値 16、1 <= NMAX <= 32。PROCS の既定値は CPU 数）
  */
 #include <nauty/nauty.h>
 
