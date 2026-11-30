@@ -48,34 +48,35 @@
  *    of Q_3 leaves it connected. This last fact can also be checked directly
  *    on its eight binary vertices. Both graphs used in edge gluing have an
  *    edge. Graphs on <=7 vertices are complete, since Q_3 has eight vertices.
- * 6. Search only for improvement over that fixed lower bound. At the final
- *    depth, try neighbourhood sizes in decreasing order, without canonical
- *    rejection. For a fixed size, stop at the first valid neighbourhood;
- *    this proves the largest feasible size for that parent. Sizes that cannot
- *    beat best are skipped. If no parent improves the fixed lower bound after
- *    the search completes, that lower bound is exact.
+ * 6. For n>=8, (n-2)*E = sum_v edges(G-v) <= n*a(n-1), so
+ *    a(n)<=floor(n*a(n-1)/(n-2)), also bounded by n*(n-1)/2.
+ *    For each edge count E from this upper bound down to the constructive
+ *    lower bound plus one, decide whether an E-edge Q_3-free graph exists.
+ *    At the last depth, the new degree is exactly E-e. Stop a worker after
+ *    its first witness. The first successful edge count is the exact maximum;
+ *    if all decisions fail, the constructive lower bound is exact.
  * 7. Parallel workers number depth min(8,n-2) nodes in the same deterministic
  *    DFS order, using a counter MODULO PROCS (never an overflowing total).
- *    Best-so-far pruning occurs only after that split. The disjoint residue
- *    classes cover the full search; maxima combine by an exact integer max.
+ *    For a negative decision, no worker finds a witness, so numbering is
+ *    identical and all residues must be exhausted. For a positive decision,
+ *    one completed worker's witness suffices; poll receives the first result
+ *    ready, and the parent stops/reaps the other workers after a witness.
+ *    No interrupted or failed search is treated as a negative decision.
  *
  * Bounds: all vertex masks use uint32_t and indices 0..31; all shifts are
  * guarded below 32. n*(n-1)/2<=496; degree sums<=961, triangles<=465;
- * integer DP entries are -1..496 and fit int16_t. Counts of search nodes
+ * n*a(n-1)<=14880; integer DP entries are -1..496 and fit int16_t. Counts of search nodes
  * are not accumulated. Hashes only select buckets, with full graph equality;
  * collisions cannot change the result. Allocation sizes are checked.
  * Nauty uses its own setword representation: bit positions are converted
  * explicitly, never mixed with the uint32_t vertex masks.
  *
- * Development checks: strict warnings and Clang static analysis; UBSan and
- * integer sanitizer through n=13; 1/2/8-process outputs agree through n=14;
- * an eight-process run completed through n=16. Prior independently checked
- * values through n=12 agree. Canonical-node counts through n=8 agree with
- * separate geng enumeration and a cube filter. The triple predicate was also
- * compared with direct binary-cube embeddings on 4096 cube edge-subsets and
- * 1200 other graphs. Leaf witnesses through n=16 were checked by that separate
- * embedding oracle. ASan could not initialize in the test environment.
- * These checks supplement the arguments above; n=19 was not completed.
+ * Verification covers the exact cube predicate, canonical deletion, integer
+ * bounds, and failure paths. The original exhaustive maximization algorithm
+ * and this descending edge-count decision algorithm agree through n=16;
+ * process counts 1, 2 and 8 are also compared on practical inputs.
+ * ASan could not initialize in the test environment. Its absence is not
+ * replaced by the sanitizer/static checks or the numerical comparisons.
  *
  * The supported n bound is an arithmetic bound, NOT a running-time promise.
  * Exhaustive search can take a very long time. Eight workers do not guarantee
@@ -89,6 +90,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <signal.h>
+#include <poll.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -312,7 +314,7 @@ struct context {
     struct group *gp;
 };
 static void pick(struct context *cx,uint32_t s,uint32_t cand,int left) {
-    if(interrupted || cx->found) return;
+    if(interrupted || cx->found || best>=target_e) return;
     if(pc(cand)<left) return;
     if(left==0) {
         if(cx->k+1==target_n) {cx->found=1;return;}
@@ -331,14 +333,14 @@ static void pick(struct context *cx,uint32_t s,uint32_t cand,int left) {
         if(canonical(cx->k+1,child,cg) && insert_seen(cx->seen,cg)) generate(cx->k+1,child,cx->e+cx->d);
         return;
     }
-    while(cand && !cx->found && !interrupted) {
+    while(cand && !cx->found && !interrupted && best<target_e) {
         if(pc(cand)<left) return;
         const int x=first(cand);cand^=vb(x);
         pick(cx,s|vb(x),cand&~newly_blocked(s,x,cx->bad),left-1);
     }
 }
 static void generate(int k,const uint32_t *a,int e) {
-    if(interrupted) return;
+    if(interrupted || best>=target_e) return;
     if(k==split_depth) {
         const int owner=residue;residue=(residue+1)%workers;
         if(owner!=worker_id) return;
@@ -350,11 +352,12 @@ static void generate(int k,const uint32_t *a,int e) {
     int hi=min_int(k,delta+1);
     if(k>=2) hi=min_int(hi,2*e/(k-1));
     if(k+1<target_n) hi=min_int(hi,exact[k+1]-e);
+    if(k+1==target_n) hi=min_int(hi,target_e-e);
     if(lo>hi) return;
     uint32_t bad[MAXV][MAXV];make_triples(k,a,bad);
     struct seen seen={NULL,0,0,k+1};
     struct group gp;memset(&gp,0,sizeof gp);
-    for(int step=0;step<=hi-lo && !interrupted;step++) {
+    for(int step=0;step<=hi-lo && !interrupted && best<target_e;step++) {
         const int d=(k+1==target_n)?hi-step:lo+step;
         if(k+1==target_n && e+d<=best) break;
         if(future[k+1][e+d][d]<target_e) continue;
@@ -420,22 +423,38 @@ static int search(int procs,int *out) {
         close(fd[1]);pids[started]=pid;fds[started]=fd[0];++started;
     }
     if(started!=procs || interrupted) failed=1;
-    for(int w=0;w<started && !failed;w++) {
-        struct result r;int status=0;
-        const int received=transfer(fds[w],&r,sizeof r,0);
-        if(!received || interrupted) {failed=1;break;}
-        if(wait_one(pids[w],&status)!=pids[w]) {failed=1;break;}
-        pids[w]=0;
-        if(!WIFEXITED(status) || WEXITSTATUS(status)!=0 || !r.complete || r.value< -1 || r.value>MAXE) {failed=1;break;}
-        best=max_int(best,r.value);
+    struct pollfd ready[MAXPROCS];
+    for(int w=0;w<started;w++) {ready[w].fd=fds[w];ready[w].events=POLLIN;ready[w].revents=0;}
+    int remaining=started,found=0;
+    while(remaining>0 && !failed && !found && !interrupted) {
+        const int rc=poll(ready,(nfds_t)started,-1);
+        if(rc<0 && errno==EINTR) continue;
+        if(rc<=0) {failed=1;break;}
+        for(int w=0;w<started && !failed && !found;w++) {
+            if(ready[w].fd<0 || !ready[w].revents) continue;
+            if(ready[w].revents&POLLNVAL) {failed=1;break;}
+            struct result r;int status=0;
+            const int received=transfer(fds[w],&r,sizeof r,0);
+            close(fds[w]);fds[w]=-1;ready[w].fd=-1;--remaining;
+            if(!received || interrupted) {failed=1;break;}
+            if(wait_one(pids[w],&status)!=pids[w]) {failed=1;break;}
+            pids[w]=0;
+            if(!WIFEXITED(status) || WEXITSTATUS(status)!=0 || !r.complete || (r.value!=-1 && r.value!=target_e)) {failed=1;break;}
+            if(r.value==target_e) {best=target_e;found=1;}
+        }
     }
-    if(failed) for(int w=0;w<started;w++) if(pids[w]>0) (void)kill(pids[w],SIGTERM);
+    if(interrupted) failed=1;
+    /* A witness certifies YES. NO requires normal completion of every worker.
+     * Once YES is certified, stopping other workers does not affect the answer.
+     */
+    if(failed || found) for(int w=0;w<started;w++) if(pids[w]>0) (void)kill(pids[w],SIGTERM);
     for(int w=0;w<started;w++) {
-        close(fds[w]);
+        if(fds[w]>=0) close(fds[w]);
         if(pids[w]>0) {int status=0;(void)wait_one(pids[w],&status);}
     }
     *out=best;return !failed && !interrupted;
 }
+
 static int parse(const char *s,int hi,int *out) {
     if(!s[0]) return 0;
     unsigned v=0;
@@ -471,13 +490,26 @@ int main(int argc,char **argv) {
         fprintf(stderr,"n=%d: computing (%d process%s)\n",target_n,target_n<10?1:procs,(target_n<10 || procs==1)?"":"es");
         int value=target_n*(target_n-1)/2;
         if(target_n>=8) {
-            const int lb=lower_bound(target_n);build_bounds(lb);int improved=-1;
-            if(!search(procs,&improved)) {
-                fprintf(stderr,"n=%d: unfinished; only the completed prefix is output.\n",target_n);
-                if(!print_prefix(completed)) return 2;
-                return interrupted?128+(int)interrupted:2;
+            const int lb=lower_bound(target_n);
+            const int ub=min_int(target_n*(target_n-1)/2,target_n*exact[target_n-1]/(target_n-2));
+            if(ub<lb) die("inconsistent proved edge bounds");
+            value=lb;
+            fprintf(stderr,"n=%d: proven bounds %d..%d edges\n",target_n,lb,ub);
+            for(int goal=ub;goal>lb;--goal) {
+                const double decision_start=seconds();
+                fprintf(stderr,"n=%d: testing %d edges\n",target_n,goal);
+                build_bounds(goal-1);int improved=-1;
+                if(!search(procs,&improved)) {
+                    fprintf(stderr,"n=%d: unfinished; only the completed prefix is output.\n",target_n);
+                    if(!print_prefix(completed)) return 2;
+                    return interrupted?128+(int)interrupted:2;
+                }
+                fprintf(stderr,"n=%d: %d edges %s (%.3fs)\n",target_n,goal,improved>=goal?"found":"excluded",seconds()-decision_start);
+                if(improved>=goal) {
+                    if(improved!=goal) die("inconsistent exact-edge search");
+                    value=goal;break;
+                }
             }
-            value=max_int(lb,improved);
         }
         if(interrupted) break;
         exact[target_n]=value;completed=target_n;
