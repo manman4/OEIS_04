@@ -49,8 +49,11 @@
  *    on its eight binary vertices. Both graphs used in edge gluing have an
  *    edge. Graphs on <=7 vertices are complete, since Q_3 has eight vertices.
  * 6. Search only for improvement over that fixed lower bound. At the final
- *    depth all valid neighbourhoods are tested, without canonical rejection.
- *    Failure to improve after exhaustive search proves the lower bound exact.
+ *    depth, try neighbourhood sizes in decreasing order, without canonical
+ *    rejection. For a fixed size, stop at the first valid neighbourhood;
+ *    this proves the largest feasible size for that parent. Sizes that cannot
+ *    beat best are skipped. If no parent improves the fixed lower bound after
+ *    the search completes, that lower bound is exact.
  * 7. Parallel workers number depth min(8,n-2) nodes in the same deterministic
  *    DFS order, using a counter MODULO PROCS (never an overflowing total).
  *    Best-so-far pruning occurs only after that split. The disjoint residue
