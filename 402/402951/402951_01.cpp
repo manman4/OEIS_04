@@ -50,9 +50,10 @@
  *      子の最小次数は d。この条件での n 頂点での辺の数の最大値を動的計画法で表にし、T に届かない枝を切る。
  *      （(iv) は e について減少なので貪欲には決められず、DP が必要。）
  *  (8) 並列化: 第 min(10, n-2) 段のグラフを DFS の順に番号付けし、番号 mod P で P 個のプロセスに分担する
- *      （fork）。それより上の段の動作は最後の段の結果に依存しないので、番号付けはどのプロセスでも同じ。
- *      各プロセスの最大値の最大をとる（結果はプロセス数によらない）。
- *  (10) 上界: 最小次数の頂点 v について e - ⌊2e/n⌋ <= e(G-v) <= a(n-1) なので a(n) <= U = ⌊n a(n-1)/(n-2)⌋（と C(n,2)）。
+ *      （fork）。「ない」と判定する場合は全担当が同じ DFS 順で分割し、全ての担当の正常な探索完了を必要とする。
+ *      1 つの担当が目標以上の実例を見つければ「ある」と判定し、残りを停止・回収する。
+ *      起動・通信・待機に失敗した場合も、起動済みの子を停止・回収してエラーを返す。「ない」とは扱わない。
+ *  (10) 上界（n >= 3）: 最小次数の頂点 v について e - ⌊2e/n⌋ <= e(G-v) <= a(n-1) なので a(n) <= U = ⌊n a(n-1)/(n-2)⌋（と C(n,2)）。
  *      目標 T の探索は、T 本以上のグラフが 1 個見つかった時点で（全プロセスとも）打ち切り、そのグラフを返す。
  *  (11) 証拠のグラフ: 各 n について Q3 を含まない n 頂点グラフ W(n)（辺の数 a(n)）を保存する。n では
  *      ・貼り合わせ（事実 (1)）の W どうしの貼り合わせ、
@@ -67,7 +68,7 @@
  *  (9) nauty には (次数, inv1) による初期の色分けを渡す（細分の手間が減る）。色は同型で保たれる量の値の順で
  *      決まり、どの自己同型も色を保つので、標準形・軌道・自己同型群は色なしの場合と同じ意味をもつ。
  *
- * 検証: n <= 11 を、nauty-geng で「除く辺」のグラフ（補グラフ）を辺の少ない順に全生成し、補グラフが Q3 を
+ * 作成時の検証記録: n <= 11 を、nauty-geng で「除く辺」のグラフ（補グラフ）を辺の少ない順に全生成し、補グラフが Q3 を
  *       含むかを素朴な埋め込み探索で調べた結果と照合した。
  *       事実 (4) の判定（悪い 3 点組）を、ランダムな親（7〜15 頂点、Q3 を含まない）と近傍 S の 102591 例で、
  *       子グラフへの素朴な Q3 埋め込み探索と比べ、すべて一致した（うち Q3 を含むもの 31748 例）。
@@ -75,14 +76,21 @@
  *       各 n の値は、Q3 を含まないことを素朴な探索で確かめた証拠のグラフ（下界）と、目標 a(n)+1 での
  *       探索で何も見つからないこと（上界）で決まる。
  *       プロセス数 1, 2, 3 で結果が同じことを確かめた。AddressSanitizer / UndefinedBehaviorSanitizer つきで n <= 15 を実行した。
- *       生成の仕組み（事実 (2)(3)(5)-(9)）は erdos572_01.cpp と同じで、そちらで各段のグラフの数を照合済み。
  *       n = 1..18: 0, 1, 3, 6, 10, 15, 21, 23, 27, 31, 35, 41, 45, 50, 55, 60, 65, 71
  *       時間の目安: 2 プロセスで n <= 17 が約 30 秒、n <= 18 が約 4 分（n=18 だけで約 3.5 分）。
  *
- * コンパイル（nauty のライブラリが必要。Debian/Ubuntu は libnauty-dev、macOS は brew install nauty）:
- *   g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror erdos576_01.cpp -o erdos576_01 -lnauty
- *   （ヘッダやライブラリの場所が標準でなければ -I/-L を足す。例: -I$(brew --prefix)/include -L$(brew --prefix)/lib）
- * 実行: ./erdos576_01 [NMAX [PROCS]]   （NMAX の既定値 16、1 <= NMAX <= 32。PROCS の既定値は CPU 数）
+ * 再検査の範囲: n <= 16 を C 版と照合し、n <= 14 は 1/3/8 プロセスで一致した。
+ *       起動・通信・待機の故障を模擬し、子の停止・回収とエラー判定を確認した。
+ *       UBSan を使用。整数検査ではハッシュの意図的な符号なし剰余演算を区別する。
+ *       再検査環境では ASan が初期化エラーで起動せず、作成時の実行記録とは区別する。
+ *
+ * コンパイル（このファイルのあるディレクトリで実行。nauty が必要）:
+ *   Linux: c++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror 402951_01.cpp -o 402951_01 -lnauty
+ *   macOS（Homebrew nauty）:
+ *     nauty_prefix=$(brew --prefix nauty)
+ *     /usr/bin/xcrun --sdk macosx clang++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror \
+ *       -I"$nauty_prefix/include" 402951_01.cpp -L"$nauty_prefix/lib" -lnauty -o 402951_01
+ * 実行: ./402951_01 [NMAX [PROCS]]   （NMAX の既定値 16、1 <= NMAX <= 32。PROCS の既定値は CPU 数）
  */
 #include <nauty/nauty.h>
 
@@ -496,6 +504,10 @@ void best_ext(const uint32_t B[][MAXV], uint32_t S, uint32_t cand, uint32_t &bes
     best_ext(B, S, cand & ~(1u << u), best);
 }
 Graph extend(const Graph &g0) {
+    if (g0.nv < 0 || g0.nv >= MAXV) {
+        std::fprintf(stderr, "Invalid graph size for extension.\n");
+        std::exit(2);
+    }
     uint32_t B[MAXV][MAXV];
     bad_triples(g0.nv, g0.adj, B);
     uint32_t best = 0;
@@ -507,12 +519,75 @@ Graph extend(const Graph &g0) {
     return g;
 }
 
+// 自分が起動した子と読取 FD を所有する。全 return と例外の経路で後始末する。
+// fork 後の子は所有権を放棄するので、例外が起きても兄弟プロセスを停止しない。
+constexpr int MAXPROCS = 256;
+class WorkerPool {
+    int readfd_[MAXPROCS];
+    pid_t pid_[MAXPROCS];
+    int count_ = 0;
+public:
+    WorkerPool() {
+        std::fill(readfd_, readfd_ + MAXPROCS, -1);
+        std::fill(pid_, pid_ + MAXPROCS, 0);
+    }
+    WorkerPool(const WorkerPool &) = delete;
+    WorkerPool &operator=(const WorkerPool &) = delete;
+    ~WorkerPool() { (void)cleanup(); }
+    int size() const { return count_; }
+    int fd(int w) const { return readfd_[w]; }
+    void add(pid_t pid, int fd) { pid_[count_] = pid; readfd_[count_] = fd; ++count_; }
+    void close_read(int w) {
+        if (readfd_[w] >= 0) { (void)close(readfd_[w]); readfd_[w] = -1; }
+    }
+    void release_in_child() {
+        for (int w = 0; w < count_; ++w) { close_read(w); pid_[w] = 0; }
+        count_ = 0;
+    }
+    bool reap(int w, int &status) {
+        pid_t r;
+        do { r = waitpid(pid_[w], &status, 0); } while (r < 0 && errno == EINTR);
+        if (r == pid_[w]) { pid_[w] = 0; return true; }
+        if (r < 0 && errno == ECHILD) pid_[w] = 0;
+        return false;
+    }
+    bool cleanup() {
+        bool ok = true;
+        // 先に全て停止してから待つ。子の探索の終了を順番に待たない。
+        for (int w = 0; w < count_; ++w) {
+            close_read(w);
+            if (pid_[w] > 0 && kill(pid_[w], SIGKILL) < 0 && errno != ESRCH) {
+                std::perror("kill worker"); ok = false;
+            }
+        }
+        for (int w = 0; w < count_; ++w) if (pid_[w] > 0) {
+            int status = 0;
+            if (!reap(w, status)) { std::perror("wait worker"); ok = false; }
+        }
+        return ok;
+    }
+};
+
+// 短い read/write と EINTR を扱う。サイズは常に固定長のメッセージ以下。
+bool transfer_message(int fd, void *data, size_t length, bool writing) {
+    auto *p = static_cast<unsigned char *>(data);
+    while (length > 0) {
+        const ssize_t got = writing ? write(fd, p, length) : read(fd, p, length);
+        if (got < 0 && errno == EINTR) continue;
+        if (got <= 0) return false;
+        p += static_cast<size_t>(got);
+        length -= static_cast<size_t>(got);
+    }
+    return true;
+}
+
 // 辺の数 T 以上の許される n 頂点グラフがあるか（1: ある、0: ない、-1: エラー）。P はプロセス数
 int search(int T, int P) {
-    L[n] = T;                                          // 事実 (3)
+    if (P < 1 || P > MAXPROCS) { std::fprintf(stderr, "Invalid worker count.\n"); return -1; }
+    L[n] = T;
     Tgt = T;
     for (int k = n - 1; k >= 1; k--) L[k] = L[k + 1] - (2 * L[k + 1]) / (k + 1);
-    if (L[1] > 0) return 0;                            // 1 頂点で辺が必要になる: 存在しない
+    if (L[1] > 0) return 0;
     bestE = -1;
     stopAll = false;
     const uint32_t adj1[MAXV] = {0};
@@ -521,74 +596,66 @@ int search(int T, int P) {
         gen(1, adj1, 0);
         return bestE >= T ? 1 : 0;
     }
-    // 事実 (8): 第 splitLevel 段の頂点を DFS の順に番号付けし、番号 mod P で P 個のプロセスに分ける
     splitLevel = std::min(10, n - 2);
-    std::vector<int> fds;
-    std::vector<pid_t> pids;
-    std::fflush(stdout);
+    WorkerPool pool;
+    if (std::fflush(stdout) != 0) { std::perror("flush stdout"); return -1; }
     for (int w = 0; w < P; w++) {
         int fd[2];
         if (pipe(fd) != 0) { std::perror("pipe"); return -1; }
         const pid_t pid = fork();
-        if (pid < 0) { std::perror("fork"); return -1; }
+        if (pid < 0) {
+            const int saved = errno;
+            (void)close(fd[0]); (void)close(fd[1]); errno = saved;
+            std::perror("fork"); return -1;
+        }
         if (pid == 0) {
-            close(fd[0]);
+            (void)close(fd[0]);
+            pool.release_in_child();
             nworkers = P; workerId = w; splitCounter = 0;
             gen(1, adj1, 0);
             int msg[MAXV + 2] = {0};
             msg[0] = (bestE >= T) ? 1 : 0;
             msg[1] = bestE;
             for (int i = 0; i < n; i++) msg[2 + i] = static_cast<int>(foundAdj[i]);
-            const bool ok = write(fd[1], msg, sizeof msg) == static_cast<ssize_t>(sizeof msg);
-            close(fd[1]);
+            const bool ok = transfer_message(fd[1], msg, sizeof msg, true);
+            (void)close(fd[1]);
             _exit(ok ? 0 : 1);
         }
-        close(fd[1]);
-        fds.push_back(fd[0]);
-        pids.push_back(pid);
+        (void)close(fd[1]);
+        pool.add(pid, fd[0]);
     }
-    // 終わった順に結果を受け取り、見つかったら残りのプロセスを止める（事実 (10)）
-    int found = 0, remaining = P;
-    std::vector<char> done(P, 0);
-    while (remaining > 0 && !found) {
-        std::vector<pollfd> pf;
-        std::vector<int> who;
-        for (int w = 0; w < P; w++) if (!done[w]) { pf.push_back(pollfd{fds[w], POLLIN, 0}); who.push_back(w); }
-        if (poll(pf.data(), pf.size(), -1) < 0) { if (errno == EINTR) continue; std::perror("poll"); return -1; }
-        for (size_t i = 0; i < pf.size(); i++) {
-            if (!(pf[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
-            const int w = who[i];
+    // 陽性は 1 実例で確定する。陰性には全担当の正常な探索完了が必要。
+    int remaining = pool.size();
+    while (remaining > 0) {
+        pollfd pf[MAXPROCS];
+        for (int w = 0; w < pool.size(); w++) pf[w] = pollfd{pool.fd(w), POLLIN, 0};
+        const int rc = poll(pf, static_cast<nfds_t>(pool.size()), -1);
+        if (rc < 0 && errno == EINTR) continue;
+        if (rc <= 0) { std::perror("poll"); return -1; }
+        for (int w = 0; w < pool.size(); w++) {
+            if (pf[w].revents & POLLNVAL) { std::fprintf(stderr, "Invalid worker descriptor.\n"); return -1; }
+            if (!(pf[w].revents & (POLLIN | POLLHUP | POLLERR))) continue;
             int msg[MAXV + 2] = {0};
-            ssize_t got = 0;                           // パイプは分割して届くことがあるので全部読む
-            while (got < static_cast<ssize_t>(sizeof msg)) {
-                const ssize_t t = read(fds[w], reinterpret_cast<char *>(msg) + got, sizeof msg - got);
-                if (t <= 0) break;
-                got += t;
-            }
-            const bool ok = got == static_cast<ssize_t>(sizeof msg);
-            const int v = msg[0];
-            close(fds[w]);
-            done[w] = 1; remaining--;
+            const bool received = transfer_message(pool.fd(w), msg, sizeof msg, false);
+            pool.close_read(w);
+            if (!received) { std::fprintf(stderr, "\nWorker message failed at n=%d.\n", n); return -1; }
             int status = 0;
-            if (waitpid(pids[w], &status, 0) != pids[w] || !ok || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+            const bool reaped = pool.reap(w, status);
+            if (!reaped || !WIFEXITED(status) || WEXITSTATUS(status) != 0 ||
+                (msg[0] != 0 && msg[0] != 1) || (msg[0] == 0 && msg[1] != -1) ||
+                (msg[0] == 1 && (msg[1] < T || msg[1] > MAXE))) {
                 std::fprintf(stderr, "\nWorker process failed at n=%d.\n", n);
                 return -1;
             }
-            if (v == 1 && !found) {
-                found = 1;
+            --remaining;
+            if (msg[0] == 1) {
                 bestE = msg[1];
                 for (int i = 0; i < n; i++) foundAdj[i] = static_cast<uint32_t>(msg[2 + i]);
+                return pool.cleanup() ? 1 : -1;
             }
         }
     }
-    for (int w = 0; w < P; w++) {
-        if (done[w]) continue;
-        kill(pids[w], SIGKILL);                        // 見つかったので残りは不要
-        close(fds[w]);
-        int status = 0;
-        waitpid(pids[w], &status, 0);
-    }
-    return found;
+    return pool.cleanup() ? 0 : -1;
 }
 
 bool parse_limit(const char *text, long lo, long hi, int *value) {
