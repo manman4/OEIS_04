@@ -1,5 +1,5 @@
 /*
- * A400358 / Erdos problem 714, r=3.
+ * A400308 / Erdos problem 714, r=3.
  * Maximum number of edges in an n-vertex simple graph containing no K_{3,3}
  * as a subgraph. The host graph need not be bipartite; extra edges in a copy
  * are allowed. This is the edge maximum, not Brown's g(n)=edge maximum+1.
@@ -12,9 +12,9 @@
  * Build (macOS/Homebrew nauty; in this file's directory):
  *   nauty_prefix=$(brew --prefix nauty)
  *   cc -O3 -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror \
- *     -I"$nauty_prefix/include" 400358_01.c \
- *     -L"$nauty_prefix/lib" -lnauty -o 400358_01
- * Run: ./400358_01 [NMAX [PROCS]], e.g. ./400358_01 19 8
+ *     -I"$nauty_prefix/include" 400308_01.c \
+ *     -L"$nauty_prefix/lib" -lnauty -o 400308_01
+ * Run: ./400308_01 [NMAX [PROCS]], e.g. ./400308_01 19 8
  * Defaults: NMAX=12, PROCS=min(online CPUs,8). Ranges: NMAX=1..32,
  * PROCS=1..256. POSIX fork/pipe/poll is used, not OpenMP.
  * Progress and per-term times go to stderr. At completion stdout contains
@@ -35,6 +35,8 @@
  *    other common neighbours in the parent. Conversely such choices give
  *    the six distinct vertices and all nine cross-edges. Thus a neighbour
  *    set is admissible exactly when it contains no such forbidden triple.
+ *    The implementation enumerates pairs u,v and marks all triples in their
+ *    common neighbourhood together. Thus the forbidden masks are unchanged.
  * 3. If the new vertex has minimum degree d, the parent minimum degree is
  *    at least d-1; all parent degree-(d-1) vertices must be neighbours.
  *    Also d<=k and d*(k-1)<=2e for a k-vertex/e-edge parent.
@@ -58,13 +60,18 @@
  *    PROCS. NO needs every worker to finish normally. YES needs one complete
  *    witness, checked by the parent; other workers are stopped and reaped.
  *    Communication handles short read/write and EINTR. Errors do not mean NO.
+ *    SIGCHLD is reset to its default disposition (clearing SA_NOCLDWAIT).
+ *    A reaped/non-child PID is removed before cleanup; ownership is checked
+ *    again before stopping remaining children. Cleanup waits are checked.
  *
  * Arithmetic bounds for n<=32: vertex masks use uint32_t, shifts 0..31;
  * 2*edges<=992, degree sums<=961, incident triangles<=465; the combined
  * invariant is <2^26. n*a(n-1)<=14880. DP values -1..496 fit int16_t.
  * Node totals are not accumulated; the splitting counter stays <256.
- * Hash arithmetic is bounded modulo 4294967291 before the next multiply
- * by 33 (intermediate <2^38); full graph equality resolves all collisions.
+ * Hash state and folded rows are <2^32; the multiplication is <2^56.
+ * Full graph equality, not hash equality, decides duplicate canonical graphs.
+ * Generator storage grows 4,8,...,128 records, at most 128*32 ints. Each
+ * read record was initialized by collect; unused records are never read.
  * Canonical-set allocation/doubling is checked against SIZE_MAX. Tables
  * occupy about 1.1 MiB per process, with dynamically allocated sibling sets.
  * Only adjacency and graph counts for already completed orders are retained.
@@ -124,19 +131,24 @@ static double seconds(void) {
     return (double)t.tv_sec+(double)t.tv_nsec/1e9;
 }
 
-/* A new vertex plus x,y,z creates K3,3 iff these three parent vertices
- * have two distinct common neighbours in the parent. Self-loops are absent,
- * so the common neighbours cannot be x,y,z themselves. */
+/* {x,y,z} is forbidden iff two parent vertices u,v are adjacent to all
+ * three. Enumerate u,v, then mark every triple in N(u)&N(v) together:
+ * for each x,y in that common neighbourhood, every remaining bit is a z.
+ * This produces EXACTLY the same bad[x][y] masks as testing every triple.
+ * With no loops, u,v cannot themselves be in the common neighbourhood. */
 static void make_triples(int k,const uint32_t *a,uint32_t bad[MAXV][MAXV]) {
     memset(bad,0,sizeof(uint32_t)*MAXV*MAXV);
     if(k<5) return;
-    for(int x=0;x<k;x++) for(int y=x+1;y<k;y++) {
-        const uint32_t common=a[x]&a[y];
-        if(pc(common)<2) continue;
-        for(int z=y+1;z<k;z++) if(pc(common&a[z])>=2) {
-            bad[x][y]|=vb(z); bad[y][x]|=vb(z);
-            bad[x][z]|=vb(y); bad[z][x]|=vb(y);
-            bad[y][z]|=vb(x); bad[z][y]|=vb(x);
+    for(int u=0;u<k;u++) for(int v=u+1;v<k;v++) {
+        const uint32_t common=a[u]&a[v];
+        if(pc(common)<3) continue;
+        for(uint32_t left=common;left;) {
+            const int x=first(left);left^=vb(x);
+            for(uint32_t right=left;right;) {
+                const int y=first(right);right^=vb(y);
+                const uint32_t rest=common&~(vb(x)|vb(y));
+                bad[x][y]|=rest;bad[y][x]|=rest;
+            }
         }
     }
 }
@@ -207,14 +219,15 @@ static int canonical(int n,const uint32_t *a,graph *canon) {
 /* Exact per-parent child set; full canonical graphs, not hash fingerprints. */
 struct entry { int used; graph g[MAXV]; };
 struct seen { struct entry *p;size_t cap,len;int n; };
+/* Hashes only select buckets: full canonical rows are still compared.
+ * h<2^32, the fold<2^32, and the product below is <2^56. */
 static size_t graph_hash(const graph *g,int n) {
-    uint64_t h=0;
+    uint64_t h=UINT64_C(2166136261);
     for(int i=0;i<n;i++) {
-        setword v=g[i];
-        for(size_t b=0;b<sizeof v;b++) {
-            h=(h*33+(uint64_t)(v&255u))%UINT64_C(4294967291);
-            v>>=8;
-        }
+        const uint64_t v=(uint64_t)g[i];
+        uint64_t fold=(v&UINT64_C(4294967295))^(v>>32);
+        fold^=fold>>16;fold^=fold>>8;
+        h=((h^fold)*UINT64_C(16777619))&UINT64_C(4294967295);
     }
     return (size_t)h;
 }
@@ -245,12 +258,19 @@ static int insert_seen(struct seen *s,const graph *g) {
 /* Parent automorphism generators: bounded storage, exact orbit traversal.
  * If a bound is exceeded, FALL BACK to full canonical children, never prune.
  */
-struct group { int n,ng,overflow,ready;int perm[GENCAP][MAXV]; };
+struct group { int n,ng,overflow,ready,cap;int (*perm)[MAXV]; };
 static struct group *collecting;
 static void collect(int count,int *p,int *orb,int norb,int stab,int n) {
     (void)count;(void)orb;(void)norb;(void)stab;
     if(!collecting) return;
     if(collecting->ng==GENCAP) {collecting->overflow=1;return;}
+    if(n!=collecting->n) die("inconsistent automorphism size");
+    if(collecting->ng==collecting->cap) {
+        const int cap=collecting->cap?2*collecting->cap:4; /* at most GENCAP */
+        int (*perm)[MAXV]=realloc(collecting->perm,(size_t)cap*sizeof *perm);
+        if(!perm) die("cannot allocate automorphism generators");
+        collecting->perm=perm;collecting->cap=cap;
+    }
     memcpy(collecting->perm[collecting->ng],p,(size_t)n*sizeof *p);++collecting->ng;
 }
 static void parent_group(int k,const uint32_t *a,struct group *gp) {
@@ -265,10 +285,10 @@ static void parent_group(int k,const uint32_t *a,struct group *gp) {
 }
 /* Return 0 if not minimal, 1 if minimal, 2 if traversal storage is exhausted. */
 static int orbit_min(uint32_t s,const struct group *gp) {
-    uint32_t list[ORBITCAP],keys[2*ORBITCAP];
-    unsigned char used[2*ORBITCAP]={0};
     if(gp->overflow) return 2;
     if(gp->ng==0) return 1;
+    uint32_t list[ORBITCAP],keys[2*ORBITCAP];
+    unsigned char used[2*ORBITCAP]={0};
     int len=1;list[0]=s;
     size_t h=((size_t)s^(size_t)(s>>16))&(2*ORBITCAP-1);
     used[h]=1;keys[h]=s;
@@ -358,7 +378,10 @@ static void generate(int k,const uint32_t *a,int e) {
     if(lo>hi) return;
     uint32_t bad[MAXV][MAXV];make_triples(k,a,bad);
     struct seen seen={NULL,0,0,k+1};
-    struct group gp;memset(&gp,0,sizeof gp);
+    struct group gp;
+    gp.n=0;gp.ng=0;gp.overflow=0;gp.ready=0;gp.cap=0;gp.perm=NULL;
+    /* perm[j][x] is written by collect before ng advances past j;
+     * orbit_min reads only j<ng and x<gp.n. No bulk initialization needed. */
     for(int step=0;step<=hi-lo && !interrupted && best<target_e;step++) {
         const int d=(k+1==target_n)?hi-step:lo+step;
         if(k+1==target_n && e+d<=best) break;
@@ -376,7 +399,7 @@ static void generate(int k,const uint32_t *a,int e) {
         pick(&cx,forced,all_vertices(k)&~forced&~ban,left);
         if(cx.found) {best=e+d;break;}
     }
-    free(seen.p);
+    free(gp.perm);free(seen.p);
 }
 
 /* Direct validation uses all triples in the completed graph, without the
@@ -483,6 +506,23 @@ static pid_t wait_one(pid_t pid,int *status) {
     do {r=waitpid(pid,status,0);} while(r<0 && errno==EINTR);
     return r;
 }
+static int reap_owned(pid_t *pid,int *status) {
+    const pid_t owned=*pid;
+    const pid_t got=wait_one(owned,status);
+    if(got==owned) {*pid=0;return 1;}
+    if(got<0 && errno==ECHILD) *pid=0;
+    return 0;
+}
+/* Check ownership before stopping a child. With default SIGCHLD and no
+ * other reaper, a live or zombie child PID cannot be reused until our wait. */
+static int stop_owned(pid_t *pid) {
+    int status=0;pid_t got;
+    do {got=waitpid(*pid,&status,WNOHANG);} while(got<0 && errno==EINTR);
+    if(got==*pid) {*pid=0;return 1;}
+    if(got<0) {*pid=0;return 0;} /* Especially ECHILD: never signal that PID. */
+    if(kill(*pid,SIGKILL)<0 && errno!=ESRCH) return 0;
+    return 1;
+}
 static int search(int procs,int *out) {
     const uint32_t root[MAXV]={0};best=-1;residue=0;
     if(procs==1 || target_n<10) {
@@ -523,8 +563,7 @@ static int search(int procs,int *out) {
             const int received=transfer(fds[w],&r,sizeof r,0);
             close(fds[w]);fds[w]=-1;ready[w].fd=-1;--remaining;
             if(!received || interrupted) {failed=1;break;}
-            if(wait_one(pids[w],&status)!=pids[w]) {failed=1;break;}
-            pids[w]=0;
+            if(!reap_owned(&pids[w],&status)) {failed=1;break;}
             if(!WIFEXITED(status) || WEXITSTATUS(status)!=0 || !r.complete || (r.value!=-1 && (r.value<target_e || r.value>target_n*(target_n-1)/2))) {failed=1;break;}
             if(r.value>=target_e) {
                 struct witness checked;memset(&checked,0,sizeof checked);checked.n=target_n;checked.e=r.value;memcpy(checked.a,r.a,sizeof checked.a);
@@ -537,10 +576,10 @@ static int search(int procs,int *out) {
     /* A witness certifies YES. NO requires normal completion of every worker.
      * Once YES is certified, stopping other workers does not affect the answer.
      */
-    if(failed || found) for(int w=0;w<started;w++) if(pids[w]>0) (void)kill(pids[w],SIGKILL);
+    if(failed || found) for(int w=0;w<started;w++) if(pids[w]>0 && !stop_owned(&pids[w])) failed=1;
     for(int w=0;w<started;w++) {
         if(fds[w]>=0) close(fds[w]);
-        if(pids[w]>0) {int status=0;(void)wait_one(pids[w],&status);}
+        if(pids[w]>0) {int status=0;if(!reap_owned(&pids[w],&status)) failed=1;}
     }
     *out=best;return !failed && !interrupted;
 }
@@ -574,6 +613,9 @@ int main(int argc,char **argv) {
     nauty_check(WORDSIZE,1,MAXV,NAUTYVERSIONID);
     struct sigaction act;memset(&act,0,sizeof act);act.sa_handler=on_signal;
     if(sigemptyset(&act.sa_mask)!=0 || sigaction(SIGINT,&act,NULL)!=0 || sigaction(SIGTERM,&act,NULL)!=0) die("cannot install signal handler");
+    struct sigaction child_action;memset(&child_action,0,sizeof child_action);
+    child_action.sa_handler=SIG_DFL;
+    if(sigemptyset(&child_action.sa_mask)!=0 || sigaction(SIGCHLD,&child_action,NULL)!=0) die("cannot configure child reaping");
     int completed=0;
     for(target_n=1;target_n<=nmax && !interrupted;target_n++) {
         const double start=seconds();
