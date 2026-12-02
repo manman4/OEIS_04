@@ -65,6 +65,14 @@
  *      足す頂点の次数（= 子の最小次数）がこれに満たない子は除く。
  *  (9) nauty には (次数, inv1) による初期の色分けを渡す（細分の手間が減る）。色は同型で保たれる量の値の順で
  *      決まり、どの自己同型も色を保つので、標準形・軌道・自己同型群は色なしの場合と同じ意味をもつ。
+ *  (13) 悪い 3 点組の判定を減らす工夫（どれも結果を変えない）:
+ *      ・速い判定: a, b, c が三角形なら H = その三角形（3 点とも次数 2）で悪い。親での次数が 2 未満の点が
+ *        あれば、その点は H で次数 2 になれないので悪くない。
+ *      ・親の記録の引き継ぎ: 親で悪いと分かった 3 点組は子でも悪い（H は親の部分グラフで、子にも含まれる）。
+ *        「悪くない」は引き継がない（子では新しい頂点を使う H ができうる）。
+ *      ・判定の順序: 最後の段以外では、近傍 S を選び終えてから、まず不変量による判定（事実 (6) の棄却）を行い、
+ *        通ったものだけ S の悪い 3 点組を調べる。受け入れる子の集合は、選ぶ途中で調べる場合と同じ
+ *        （条件の判定順を入れ替えただけ）。最後の段では、最大の S を探すので選ぶ途中で調べる。
  *
  * 初版の検証記録（以下の時間・ASan の実行は初版の環境による）: n <= 10 を、nauty-geng で全グラフを生成し、3 正則な部分グラフの有無を素朴な探索で調べた結果と照合した
  *       （n = 10 は 22 辺の 1358852 グラフにはなく、21 辺の 62 グラフにはないことを確認）。
@@ -74,7 +82,10 @@
  *       各 n の値は、素朴な探索で確かめた証拠のグラフ（下界）と、目標 a(n)+1 での探索で何も見つからないこと
  *       （上界）で決まる。
  *       n = 1..15: 0, 1, 3, 5, 8, 10, 13, 16, 18, 21, 24, 27, 30, 33, 36
- *       時間の目安: 1 プロセスで n = 14 が約 4 秒、n = 15 が約 27 秒（n が 1 増えるごとに約 6〜7 倍）。
+ *       時間の目安（初版）: 1 プロセスで n = 14 が約 4 秒、n = 15 が約 27 秒（n が 1 増えるごとに約 6〜7 倍）。
+ * 事実 (13) を入れた版: n = 1..15 の値が上と同じことをプロセス数 1, 3 で確かめた。
+ *       AddressSanitizer / UndefinedBehaviorSanitizer つきで n <= 12 を実行した。
+ *       悪い 3 点組の判定回数は n = 14 で約 1/6 になり、1 プロセスで n = 1..15 が約 11 秒（初版の約 2.5 倍速）。
  *
  * コンパイル（nauty のライブラリが必要。Debian/Ubuntu は libnauty-dev、macOS は brew install nauty）:
  *   nauty_prefix=$(brew --prefix nauty)
@@ -214,6 +225,9 @@ struct BadSearch {
     }
 };
 bool bad_triple(int m, const uint32_t *adj, int a, int b, int c) {
+    // 事実 (13) の速い判定
+    if (((adj[a] >> b) & 1u) && ((adj[a] >> c) & 1u) && ((adj[b] >> c) & 1u)) return true;
+    if (__builtin_popcount(adj[a]) < 2 || __builtin_popcount(adj[b]) < 2 || __builtin_popcount(adj[c]) < 2) return false;
     BadSearch bs;
     bs.m = m; bs.adj = adj; bs.closed = 0;
     bs.inc = (1u << a) | (1u << b) | (1u << c);
@@ -228,6 +242,13 @@ struct BadMemo {
     void init(int m0, const uint32_t *adj0) {
         m = m0; adj = adj0;
         for (int i = 0; i < m; i++) for (int j = 0; j < m; j++) { known[i][j] = 0; bad[i][j] = 0; }
+    }
+    // 事実 (13): 親（頂点 0..m-2 が共通）の記録のうち「悪い」ものを引き継ぐ
+    void inherit_bad(const BadMemo &parent) {
+        for (int i = 0; i < parent.m; i++) for (int j = 0; j < parent.m; j++) {
+            known[i][j] |= parent.bad[i][j];
+            bad[i][j] |= parent.bad[i][j];
+        }
     }
     bool query(int a, int b, int c) {
         if ((known[a][b] >> c) & 1) return (bad[a][b] >> c) & 1;
@@ -467,6 +488,14 @@ void pick(ChildCtx &cx, uint32_t S, uint32_t cand, int r) {
         uint64_t key[MAXV] = {0};
         const int q = quick_test(cx.k + 1, child, key);
         if (q == 0) return;
+        {                                              // 事実 (13): 不変量の判定を通った S だけ悪い 3 点組を調べる
+            uint32_t T = 0;
+            for (uint32_t X = S; X; X &= X - 1) {
+                const int u = __builtin_ctz(X);
+                if (!cx.B->can_add(T, u)) return;
+                T |= 1u << u;
+            }
+        }
         if (q == 1) {                                  // 事実 (6): v が唯一の候補なら、軌道で重複を除く
             if (cx.group_state == 0) cx.group_state = parent_group(cx.k, cx.adj, *cx.gens) ? 1 : 2;
             if (cx.group_state == 1) {
@@ -485,7 +514,7 @@ void pick(ChildCtx &cx, uint32_t S, uint32_t cand, int r) {
         const int u = __builtin_ctz(cand);
         cand &= cand - 1;
         if (__builtin_popcount(cand) + 1 < r) return;
-        if (!cx.B->can_add(S, u)) continue;            // S の 2 点と u とで悪い 3 点組になる
+        if (cx.k + 1 == n && !cx.B->can_add(S, u)) continue;   // 最後の段だけ選ぶ途中で調べる（事実 (13)）
         pick(cx, S | (1u << u), cand, r - 1);
     }
 }
@@ -500,6 +529,8 @@ void gen(int k, const uint32_t *adj, int e) {
     static thread_local BadMemo memoStack[MAXV + 1];   // 段ごとに 1 つ（再帰の深さ = 段）
     BadMemo &B = memoStack[k];
     B.init(k, adj);
+    // 事実 (13): 親（memoStack[k-1]、頂点 0..k-2 が共通）の「悪い」を引き継ぐ
+    if (k >= 2 && memoStack[k - 1].adj != nullptr && memoStack[k - 1].m == k - 1) B.inherit_bad(memoStack[k - 1]);
     MemoBorrow memo_borrow{B};
     std::unordered_set<std::string> seen;
     std::vector<std::vector<int>> gens;
