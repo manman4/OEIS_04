@@ -11,7 +11,7 @@
  * 使う事実（どれも証明つき、結果を変えない）:
  *  (1) f(n) = min{k : N_k >= n}。k 良いことは誘導部分グラフに引き継がれる（頂点を除いても K_4 はできず、
  *      三角形を含まない集合は大きくならない）ので、「t 頂点の k 良いグラフがある」は t について単調。
- *  (2) 下界: k 良いグラフ G1 と (k-a)... 一般に a 良い G1 と b 良い G2 の互いに素な和は (a+b) 良い
+ *  (2) 下界: a 良い G1 と b 良い G2 の互いに素な和は (a+b) 良い
  *      （K_4 も三角形も連結成分の中にしかなく、τ は足し算）。よって N_k >= N_a + N_b（a+b = k）、
  *      N_k >= N_{k-1} + 1（孤立点を足す）。
  *  (3) 次数の上下界: k 良い n 頂点グラフの頂点 v（次数 d）について、
@@ -36,31 +36,44 @@
  *        T のどれについても、S∩T が辺を含む。
  *      ・事実 (3) より、次数が k の頂点は S に入れない（入れると次数 k+1）。
  *      ・v は子の最小次数の頂点: 親での次数が d-1 の頂点は S に必ず入り、d-2 以下の頂点があれば不可能。
+ *  (8) 頂点数の上限: 結合が MAXV を超えるときは、和の先頭 MAXV 点の誘導部分グラフだけを作る。
+ *      事実 (1) により k 良さを保つので N_k >= MAXV の証拠になる。これを N_k の確定値にはしない。
  *  (9) 最小次数による枝刈り: 目標 t の探索で、最後の t 頂点のグラフの最小次数は δ_t = t - 1 - N_{k-1} 以上
  *      （事実 (3)）。親は最小次数の頂点を除いたもので、頂点を 1 個除くと最小次数は高々 1 減るので、途中の
  *      m 頂点のグラフの最小次数は δ_t - (t-m) 以上。これに満たないグラフや、足す頂点の次数（= 子の最小次数）が
  *      これに満たない子は除く。最後の段では同型判定をせず、見つかった時点で（全プロセスとも）打ち切る。
  *  (10) 並列化: 第 min(10, t-2) 段のグラフを DFS の順に番号付けし、番号 mod P で P 個のプロセスに分担する
  *      （fork）。それより上の段の動作は打ち切り以外どのプロセスでも同じなので、番号付けは共通。
- *  (11) 証拠のグラフ: 各 k について k 良い N_k 頂点のグラフ W(k) を保存する（(2) の和か、探索で見つけたもの）。
- *      W(k) は、生成とは別の素朴な判定（K_4 の有無、三角形を含まない最大集合の分枝限定）で毎回確かめる。
+ *  (11) 証拠のグラフ: 確定した各 N_k について、k 良い N_k 頂点のグラフ W(k) をメモリ内に保存する（(2) の和か、探索で見つけたもの）。
+ *      必要な項数に達した最後の k は、N_k を確定せず終了してよい。証拠のグラフは生成とは別の素朴な判定（K_4 の有無、三角形を含まない最大集合の分枝限定）で毎回確かめる。
  *  (12) 下界を上げる工夫: 証拠のグラフに、事実 (7) の条件を満たす近傍をもつ頂点を足せる限り足す（近傍を全探索）。
  *      また、巡回グラフで k 良いものを頂点数の小さい順に探す。どちらも下界を上げるだけで、結果は素朴な検査で確かめる。
  *
- * 検証: n <= 10 を、nauty-geng -k で K_4 を含まないグラフを全生成し、τ を全探索した結果と照合した。
+ * 作成時の検証記録（今回の修正検査とは別）: n <= 10 を、nauty-geng -k で K_4 を含まないグラフを全生成し、τ を全探索した結果と照合した。
  *       各 k の証拠のグラフ（下界）は、毎回、生成とは別の素朴な判定で K_4 を含まず τ <= k であることを確かめる。
  *       n = 1..17: 1, 2, 2, 3, 4, 4, 4, 5, 5, 6, 6, 6, 7, 7, 8, 8, 8（N_6 = 12、N_7 = 14）。
- *       時間の目安: 2 プロセスで n <= 17 が約 2.5 分（ほとんどは N_7 = 14 の確定、つまり t = 15 の探索）。
+ *       作成時の時間記録: 2 プロセスで n <= 17 が約 2.5 分（ほとんどは N_7 = 14 の確定、つまり t = 15 の探索）。
  *
  * コンパイル（nauty のライブラリが必要。Debian/Ubuntu は libnauty-dev、macOS は brew install nauty）:
- *   g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Werror 403071_01.cpp -o 403071_01 -lnauty
- *   （ヘッダやライブラリの場所が標準でなければ -I/-L を足す。例: -I$(brew --prefix)/include -L$(brew --prefix)/lib）
+ *   c++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror \
+ *       403071_01.cpp -o 403071_01 -lnauty
+ *   macOS/Homebrew（SDK とコンパイラをそろえる）:
+ *   nauty_prefix=$(brew --prefix nauty)
+ *   /usr/bin/xcrun --sdk macosx clang++ -O2 -std=c++17 -Wall -Wextra -Wpedantic \
+ *       -Wconversion -Wshadow -Werror -isystem "$nauty_prefix/include" \
+ *       403071_01.cpp -L"$nauty_prefix/lib" -lnauty -o 403071_01
+ * 数値範囲: 頂点は 0..31、次数は 0..31、inv1 は 2^20 未満、key は 2^52 未満。
+ * splitLevel <= 10 なので splitCounter は高々 2^45（10 頂点のラベル付きグラフ数）、long long に収まる。
+ * mix と色ハッシュの unsigned 演算は 2^64 を法とする意図的な計算。htStamp の周回時は表を初期化する。
  * 実行: ./403071_01 [NMAX [PROCS]]   （NMAX の既定値 20、1 <= NMAX <= 32。PROCS の既定値は CPU 数）
  */
 #include <nauty/nauty.h>
 
 #include <algorithm>
 #include <cerrno>
+#include <cstddef>
+#include <exception>
+#include <stdexcept>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -78,6 +91,12 @@
 namespace {
 
 constexpr int MAXV = 32;
+constexpr int MAXPROCS = 256;
+static_assert(MAXV > 0 && MAXV <= 32, "32-bit vertex masks");
+
+uint32_t low_mask(int count) {
+    return count == 32 ? UINT32_MAX : ((UINT32_C(1) << count) - 1u);
+}
 
 int n;                                                 // 目標の頂点数 t
 int K;                                                 // τ の上限 k
@@ -89,9 +108,9 @@ int mwords;                                            // nauty の 1 行の語�
 int splitLevel = -1, nworkers = 1, workerId = 0;       // 事実 (10) の並列化
 long long splitCounter = 0;
 
-// 頂点の色分け（同型で保たれる）: 次数から始め、「自分の色と近傍の色の多重集合」のハッシュで細分し、
-// 色の数が増えなくなるまで繰り返す（color refinement）。色はハッシュ値の順位なので、同型写像は色を保つ
-// （ハッシュの衝突があっても、色分けが粗くなるだけで同型不変であることは変わらない）。
+// 次数から始め、色と近傍色のハッシュを使って同型不変な色を作る。
+// 色数が同じになるか nv 回で終了する。ハッシュ衝突があっても同型不変性は保たれる。
+// 厳密な細分や固定点到達は仮定しない。unsigned の桁あふれは 2^64 を法とする意図的な演算。
 inline uint64_t mix(uint64_t x) {
     x += 0x9E3779B97F4A7C15ULL;
     x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
@@ -129,7 +148,7 @@ inline uint64_t inv1(const uint32_t *adj, int w) {
     return s * 1024 + tri / 2;
 }
 
-// nauty に渡す初期の色分け（事実 (9)）: 頂点を (次数, inv1) の昇順に並べ、値が同じものを同じ色にする。
+// nauty に渡す初期の色分け（事実 (5)(6)）: 頂点を (次数, inv1) の昇順に並べ、値が同じものを同じ色にする。
 // 色は同型で保たれる量だけで決まり、色の並び順も値の順なので、標準形と軌道は色なしの場合と同じ意味をもつ
 // （どの自己同型も次数と inv1 を保つ）。
 void set_partition(int nv, const uint32_t *adj, int *lab, int *ptn) {
@@ -157,17 +176,18 @@ bool parent_group(int k, const uint32_t *adj, std::vector<std::vector<int>> &gen
     statsblk stats;
     options.defaultptn = FALSE;
     options.userautomproc = collect_gen;
-    EMPTYGRAPH(g, mwords, k);
+    EMPTYGRAPH(g, static_cast<std::size_t>(mwords), k);
     for (int i = 0; i < k; i++)
         for (uint32_t A = adj[i]; A; A &= A - 1) {
             const int j = __builtin_ctz(A);
-            if (j > i) ADDONEEDGE(g, i, j, mwords);
+            if (j > i) ADDONEEDGE(g, i, j, static_cast<std::size_t>(mwords));
         }
     set_partition(k, adj, lab, ptn);
     gens.clear();
     genSink = &gens;
     densenauty(g, lab, ptn, orbits, &options, &stats, mwords, k, NULL);
     genSink = nullptr;
+    if (stats.errstatus != 0) throw std::runtime_error("nauty failed in parent_group");
     return stats.grpsize2 == 0 && stats.grpsize1 <= GROUP_CAP;
 }
 
@@ -194,7 +214,7 @@ bool orbit_min(uint32_t S, const std::vector<std::vector<int>> &gens) {
     for (int h = 0; h < len; h++)
         for (const auto &pm : gens) {
             uint32_t img = 0;
-            for (uint32_t X = orbitBuf[h]; X; X &= X - 1) img |= 1u << pm[__builtin_ctz(X)];
+            for (uint32_t X = orbitBuf[h]; X; X &= X - 1) img |= 1u << pm[static_cast<std::size_t>(__builtin_ctz(X))];
             if (img < S) return false;
             if (insert(img)) {
                 if (len > static_cast<int>(GROUP_CAP)) { std::fprintf(stderr, "\nInternal error: orbit too large.\n"); std::exit(2); }
@@ -204,7 +224,7 @@ bool orbit_min(uint32_t S, const std::vector<std::vector<int>> &gens) {
     return true;
 }
 
-// 標準的な最小次数の頂点（事実 (2) の規則）: 最小次数の頂点のうち、(inv1, 色) が辞書式で最大のもの、
+// 標準的な最小次数の頂点（事実 (5) の規則）: 最小次数の頂点のうち、(inv1, 色) が辞書式で最大のもの、
 // その中で nauty の標準ラベルが最大のもの。key[i] = inv1 * 2^32 + 色（最小次数の頂点だけ使う）。
 // 子 G（nv 頂点、新しい頂点は nv-1）の標準形を cankey に入れ、新しい頂点がその軌道に入るかを返す。
 bool canonical_child(int nv, const uint32_t *adj, const uint64_t *key, std::string &cankey) {
@@ -214,16 +234,17 @@ bool canonical_child(int nv, const uint32_t *adj, const uint64_t *key, std::stri
     statsblk stats;
     options.getcanon = TRUE;
     options.defaultptn = FALSE;
-    EMPTYGRAPH(g, mwords, nv);
+    EMPTYGRAPH(g, static_cast<std::size_t>(mwords), nv);
     for (int i = 0; i < nv; i++)
         for (uint32_t A = adj[i]; A; A &= A - 1) {
             const int j = __builtin_ctz(A);
-            if (j > i) ADDONEEDGE(g, i, j, mwords);
+            if (j > i) ADDONEEDGE(g, i, j, static_cast<std::size_t>(mwords));
         }
     set_partition(nv, adj, lab, ptn);
     densenauty(g, lab, ptn, orbits, &options, &stats, mwords, nv, cg);
-    cankey.assign(reinterpret_cast<const char *>(cg), sizeof(graph) * static_cast<size_t>(mwords) * nv);
-    const int dv = __builtin_popcount(adj[nv - 1]);    // v は最小次数（事実 (4)）
+    if (stats.errstatus != 0) throw std::runtime_error("nauty failed in canonical_child");
+    cankey.assign(reinterpret_cast<const char *>(cg), sizeof(graph) * static_cast<std::size_t>(mwords) * static_cast<std::size_t>(nv));
+    const int dv = __builtin_popcount(adj[nv - 1]);    // v は最小次数（事実 (7)）
     uint64_t maxkey = 0;
     for (int i = 0; i < nv; i++)
         if (__builtin_popcount(adj[i]) == dv && key[i] > maxkey) maxkey = key[i];
@@ -235,7 +256,7 @@ bool canonical_child(int nv, const uint32_t *adj, const uint64_t *key, std::stri
 }
 
 // 新しい頂点 v = nv-1 が標準的な頂点の候補かを、不変量だけで判定する（v は最小次数であることが
-// 事実 (4) で保証済み）。戻り値 0: 候補でない（棄却）、1: v が唯一の候補（受理）、2: nauty が必要。
+// 事実 (7) で保証済み）。戻り値 0: 候補でない（棄却）、1: v が唯一の候補（受理）、2: nauty が必要。
 // key には最小次数の頂点の (inv1, 色) を入れる（inv1 だけで決まるときは色を計算しない）。
 int quick_test(int nv, const uint32_t *adj, uint64_t *key) {
     const int v = nv - 1, dv = __builtin_popcount(adj[v]);
@@ -337,7 +358,7 @@ void gen(int m, const uint32_t *adj) {
     for (int i = 0; i < m; i++) { deg[i] = __builtin_popcount(adj[i]); if (deg[i] < mindeg) mindeg = deg[i]; }
     if (mindeg < deltaT - (n - m)) return;             // 事実 (9)
     std::vector<uint32_t> Ts;
-    const uint32_t all = (m == 32) ? ~0u : ((1u << m) - 1);
+    const uint32_t all = low_mask(m);
     if (m >= K) tf_sets(m, adj, 0, all, K, Ts);
     std::unordered_set<std::string> seen;
     std::vector<std::vector<int>> gens;
@@ -376,7 +397,7 @@ bool has_k4(const Graph &g) {
     for (int a = 0; a < g.nv; a++)
         for (int b = a + 1; b < g.nv; b++) {
             if (!((g.adj[a] >> b) & 1)) continue;
-            const uint32_t C = g.adj[a] & g.adj[b] & ~((2u << b) - 1);   // a, b と隣接する b より大きい点
+            const uint32_t C = g.adj[a] & g.adj[b] & ~low_mask(b + 1);   // a, b と隣接する b より大きい点
             for (uint32_t X = C; X; X &= X - 1) if (g.adj[__builtin_ctz(X)] & C) return true;
         }
     return false;
@@ -396,10 +417,18 @@ void tau_bb(const Graph &g, uint32_t S, int i, int size, int &best) {
     }
 }
 int tau(const Graph &g) { int best = 0; tau_bb(g, 0, 0, 0, best); return best; }
+// 事実 (2)(8): 上限を超える和は先頭 MAXV 点の誘導部分グラフにする。
+// 各引数を検査し、書き込み先とシフト幅を決めてから構築する。
 Graph disjoint_union(const Graph &g1, const Graph &g2) {
-    Graph g; g.nv = g1.nv + g2.nv;
-    for (int i = 0; i < g1.nv; i++) g.adj[i] = g1.adj[i];
-    for (int i = 0; i < g2.nv; i++) g.adj[g1.nv + i] = g2.adj[i] << g1.nv;
+    if (g1.nv < 0 || g1.nv > MAXV || g2.nv < 0 || g2.nv > MAXV)
+        throw std::invalid_argument("invalid graph size in disjoint_union");
+    const int first_count = g1.nv;
+    const int second_count = std::min(g2.nv, MAXV - first_count);
+    Graph g; g.nv = first_count + second_count;
+    for (int i = 0; i < first_count; i++) g.adj[i] = g1.adj[i] & low_mask(first_count);
+    // second_count > 0 implies first_count <= 31: never shift by 32.
+    for (int i = 0; i < second_count; i++)
+        g.adj[first_count + i] = (g2.adj[i] & low_mask(second_count)) << first_count;
     return g;
 }
 
@@ -428,7 +457,7 @@ bool ext_rec(const Graph &g, const std::vector<uint32_t> &Ts, uint32_t S, uint32
 bool extend_good(Graph &g) {
     if (g.nv >= MAXV) return false;
     std::vector<uint32_t> Ts;
-    const uint32_t all = (g.nv == 32) ? ~0u : ((1u << g.nv) - 1);
+    const uint32_t all = low_mask(g.nv);
     if (g.nv >= K) tf_sets(g.nv, g.adj, 0, all, K, Ts);
     uint32_t cand = all;
     for (int i = 0; i < g.nv; i++) if (__builtin_popcount(g.adj[i]) >= K) cand &= ~(1u << i);   // 次数 k の頂点は不可
@@ -458,83 +487,143 @@ bool circulant_good(int t, Graph &out) {
     return false;
 }
 
-// t 頂点の k 良いグラフがあるか（1: ある（foundAdj に記録）、0: ない、-1: エラー）。P はプロセス数
+// 所有する子と読み口を、正常終了・途中失敗・例外のすべてで回収する。
+struct SearchWorkers {
+    struct Worker { pid_t pid = -1; int fd = -1; };
+    std::vector<Worker> jobs;
+    explicit SearchWorkers(std::size_t count) : jobs(count) {}
+    SearchWorkers(const SearchWorkers &) = delete;
+    SearchWorkers &operator=(const SearchWorkers &) = delete;
+    void close_input(std::size_t w) noexcept {
+        if (jobs[w].fd >= 0) { (void)close(jobs[w].fd); jobs[w].fd = -1; }
+    }
+    bool reap(std::size_t w, int &status) noexcept {
+        pid_t got;
+        do { got = waitpid(jobs[w].pid, &status, 0); } while (got < 0 && errno == EINTR);
+        if (got == jobs[w].pid) { jobs[w].pid = -1; return true; }
+        if (got < 0 && errno == ECHILD) jobs[w].pid = -1;
+        return false;
+    }
+    ~SearchWorkers() noexcept {
+        for (const auto &job : jobs) if (job.pid > 0) (void)kill(job.pid, SIGKILL);
+        for (std::size_t w = 0; w < jobs.size(); w++) {
+            close_input(w);
+            if (jobs[w].pid > 0) { int status = 0; (void)reap(w, status); }
+        }
+    }
+};
+
+bool write_message(int fd, const uint32_t *msg, std::size_t bytes) {
+    const char *p = reinterpret_cast<const char *>(msg);
+    std::size_t used = 0;
+    while (used < bytes) {
+        const ssize_t sent = write(fd, p + used, bytes - used);
+        if (sent < 0 && errno == EINTR) continue;
+        if (sent <= 0) return false;
+        used += static_cast<std::size_t>(sent);
+    }
+    return true;
+}
+
+// t 頂点の k 良いグラフがあるか（1: ある、0: 全探索でない、-1: エラー）。
+// エラーを「ない」に読み替えない。成功時は foundAdj に実例を記録する。
 int search(int T, int P) {
-    (void)T;
+    if (T < 1 || T > MAXV || P < 1 || P > MAXPROCS) return -1;
+    n = T;
     stopAll = false;
     const uint32_t adj1[MAXV] = {0};
-    if (P <= 1 || n < 12) {
-        splitLevel = -1;
-        gen(1, adj1);
-        return stopAll ? 1 : 0;
-    }
-    // 事実 (10): 第 splitLevel 段の頂点を DFS の順に番号付けし、番号 mod P で P 個のプロセスに分ける
-    splitLevel = std::min(10, n - 2);
-    std::vector<int> fds;
-    std::vector<pid_t> pids;
-    std::fflush(stdout);
-    for (int w = 0; w < P; w++) {
-        int fd[2];
-        if (pipe(fd) != 0) { std::perror("pipe"); return -1; }
-        const pid_t pid = fork();
-        if (pid < 0) { std::perror("fork"); return -1; }
-        if (pid == 0) {
-            close(fd[0]);
-            nworkers = P; workerId = w; splitCounter = 0;
+    try {
+        if (P == 1 || n < 12) {
+            splitLevel = -1;
             gen(1, adj1);
-            int msg[MAXV + 2] = {0};
-            msg[0] = stopAll ? 1 : 0;
-            msg[1] = 0;
-            for (int i = 0; i < n; i++) msg[2 + i] = static_cast<int>(foundAdj[i]);
-            const bool ok = write(fd[1], msg, sizeof msg) == static_cast<ssize_t>(sizeof msg);
-            close(fd[1]);
-            _exit(ok ? 0 : 1);
+            return stopAll ? 1 : 0;
         }
-        close(fd[1]);
-        fds.push_back(fd[0]);
-        pids.push_back(pid);
-    }
-    // 終わった順に結果を受け取り、見つかったら残りのプロセスを止める
-    int found = 0, remaining = P;
-    std::vector<char> done(P, 0);
-    while (remaining > 0 && !found) {
-        std::vector<pollfd> pf;
-        std::vector<int> who;
-        for (int w = 0; w < P; w++) if (!done[w]) { pf.push_back(pollfd{fds[w], POLLIN, 0}); who.push_back(w); }
-        if (poll(pf.data(), pf.size(), -1) < 0) { if (errno == EINTR) continue; std::perror("poll"); return -1; }
-        for (size_t i = 0; i < pf.size(); i++) {
-            if (!(pf[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
-            const int w = who[i];
-            int msg[MAXV + 2] = {0};
-            ssize_t got = 0;                           // パイプは分割して届くことがあるので全部読む
-            while (got < static_cast<ssize_t>(sizeof msg)) {
-                const ssize_t t = read(fds[w], reinterpret_cast<char *>(msg) + got, sizeof msg - got);
-                if (t <= 0) break;
-                got += t;
+        // 事実 (10): 第 splitLevel 段を DFS 順の番号 mod P で分担する。
+        splitLevel = std::min(10, n - 2);
+        const std::size_t count = static_cast<std::size_t>(P);
+        SearchWorkers workers(count);
+        std::vector<char> done(count, 0);
+        std::vector<pollfd> pf; pf.reserve(count);
+        std::vector<std::size_t> who; who.reserve(count);
+        if (std::fflush(stdout) != 0) { std::perror("flush stdout"); return -1; }
+        for (std::size_t w = 0; w < count; w++) {
+            int fd[2];
+            if (pipe(fd) != 0) { std::perror("pipe"); return -1; }
+            const pid_t pid = fork();
+            if (pid < 0) {
+                const int saved = errno;
+                (void)close(fd[0]); (void)close(fd[1]);
+                errno = saved; std::perror("fork"); return -1;
             }
-            const bool ok = got == static_cast<ssize_t>(sizeof msg);
-            const int v = msg[0];
-            close(fds[w]);
-            done[w] = 1; remaining--;
-            int status = 0;
-            if (waitpid(pids[w], &status, 0) != pids[w] || !ok || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-                std::fprintf(stderr, "\nWorker process failed at n=%d.\n", n);
-                return -1;
+            if (pid == 0) {
+                (void)close(fd[0]);
+                // 継承した他の子の読み口だけを閉じる。兄弟の PID は触らない。
+                for (const auto &job : workers.jobs) if (job.fd >= 0) (void)close(job.fd);
+                nworkers = P; workerId = static_cast<int>(w); splitCounter = 0;
+                try {
+                    gen(1, adj1);
+                    uint32_t msg[MAXV + 2] = {0};
+                    msg[0] = stopAll ? 1u : 0u;
+                    msg[1] = static_cast<uint32_t>(n);
+                    if (stopAll) for (int i = 0; i < n; i++) msg[2 + i] = foundAdj[i];
+                    const bool ok = write_message(fd[1], msg, sizeof msg);
+                    (void)close(fd[1]);
+                    _exit(ok ? 0 : 1);
+                } catch (const std::exception &e) {
+                    std::fprintf(stderr, "\nWorker exception: %s\n", e.what());
+                    (void)close(fd[1]); _exit(1);
+                }
             }
-            if (v == 1 && !found) {
-                found = 1;
-                for (int i = 0; i < n; i++) foundAdj[i] = static_cast<uint32_t>(msg[2 + i]);
+            (void)close(fd[1]);
+            workers.jobs[w].pid = pid;
+            workers.jobs[w].fd = fd[0];
+        }
+        // 完了した子を順に検査する。実例があれば残りは所有者が回収する。
+        std::size_t remaining = count;
+        bool found = false;
+        while (remaining > 0 && !found) {
+            pf.clear(); who.clear();
+            for (std::size_t w = 0; w < count; w++) if (!done[w]) {
+                pf.push_back(pollfd{workers.jobs[w].fd, POLLIN, 0}); who.push_back(w);
+            }
+            if (pf.empty()) return -1;
+            if (poll(pf.data(), static_cast<nfds_t>(pf.size()), -1) < 0) {
+                if (errno == EINTR) continue;
+                std::perror("poll"); return -1;
+            }
+            for (std::size_t i = 0; i < pf.size(); i++) {
+                if (pf[i].revents & POLLNVAL) { std::fprintf(stderr, "Invalid worker pipe.\n"); return -1; }
+                if (!(pf[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
+                const std::size_t w = who[i];
+                uint32_t msg[MAXV + 2] = {0};
+                std::size_t used = 0;
+                while (used < sizeof msg) {
+                    const ssize_t got = read(workers.jobs[w].fd, reinterpret_cast<char *>(msg) + used, sizeof msg - used);
+                    if (got < 0 && errno == EINTR) continue;
+                    if (got <= 0) break;
+                    used += static_cast<std::size_t>(got);
+                }
+                workers.close_input(w);
+                int status = 0;
+                const bool reaped = workers.reap(w, status);
+                done[w] = 1; remaining--;
+                if (!reaped || used != sizeof msg || !WIFEXITED(status) || WEXITSTATUS(status) != 0 ||
+                    msg[0] > 1u || msg[1] != static_cast<uint32_t>(n)) {
+                    std::fprintf(stderr, "\nWorker process failed at n=%d.\n", n);
+                    return -1;
+                }
+                if (msg[0] == 1u) {
+                    found = true;
+                    for (int v = 0; v < n; v++) foundAdj[v] = msg[2 + v];
+                    break;
+                }
             }
         }
+        return found ? 1 : 0;
+    } catch (const std::exception &e) {
+        std::fprintf(stderr, "\nSearch exception: %s\n", e.what());
+        return -1;
     }
-    for (int w = 0; w < P; w++) {
-        if (done[w]) continue;
-        kill(pids[w], SIGKILL);                        // 見つかったので残りは不要
-        close(fds[w]);
-        int status = 0;
-        waitpid(pids[w], &status, 0);
-    }
-    return found;
 }
 
 bool parse_limit(const char *text, long lo, long hi, int *value) {
@@ -552,14 +641,20 @@ bool parse_limit(const char *text, long lo, long hi, int *value) {
 }  // namespace
 
 int main(int argc, char **argv) {
+    // このプロセスの子は waitpid で回収できる状態にしておく。
+    struct sigaction child_action {};
+    child_action.sa_handler = SIG_DFL;
+    if (sigemptyset(&child_action.sa_mask) != 0 || sigaction(SIGCHLD, &child_action, nullptr) != 0) {
+        std::perror("SIGCHLD"); return 2;
+    }
     int NMAX = 20;
     const long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
-    int P = (ncpu >= 1 && ncpu <= 256) ? static_cast<int>(ncpu) : 1;
+    int P = (ncpu >= 1 && ncpu <= MAXPROCS) ? static_cast<int>(ncpu) : 1;
     if (argc == 2 && (!std::strcmp(argv[1], "--help") || !std::strcmp(argv[1], "-h"))) {
         std::printf("Usage: %s [NMAX [PROCS]] (1 <= NMAX <= %d, default 20; 1 <= PROCS <= 256, default: number of CPUs)\n", argv[0], MAXV);
         return 0;
     }
-    if (argc > 3 || (argc >= 2 && !parse_limit(argv[1], 1, MAXV, &NMAX)) || (argc == 3 && !parse_limit(argv[2], 1, 256, &P))) {
+    if (argc > 3 || (argc >= 2 && !parse_limit(argv[1], 1, MAXV, &NMAX)) || (argc == 3 && !parse_limit(argv[2], 1, MAXPROCS, &P))) {
         std::fprintf(stderr, "Usage: %s [NMAX [PROCS]]; NMAX in 1..%d, PROCS in 1..256.\n", argv[0], MAXV);
         return 1;
     }
@@ -578,14 +673,14 @@ int main(int argc, char **argv) {
     };
     for (K = 1; printed < NMAX; K++) {
         // 事実 (2): 下界と証拠のグラフ
-        Graph best = disjoint_union(W[K - 1], Graph{1, {0}});
+        const std::size_t previous = static_cast<std::size_t>(K - 1);
+        Graph best = disjoint_union(W[previous], Graph{1, {0}});
         for (int a2 = 1; a2 < K; a2++) {
-            const Graph g = disjoint_union(W[a2], W[K - a2]);
+            const Graph g = disjoint_union(W[static_cast<std::size_t>(a2)], W[static_cast<std::size_t>(K - a2)]);
             if (g.nv > best.nv) best = g;
         }
-        if (best.nv > MAXV) { std::fprintf(stderr, "\nToo many vertices.\n"); return 2; }
-        const int U = N[K - 1] + K + 1;                // 事実 (3)
-        Nprev = N[K - 1];
+        const int U = N[previous] + K + 1;                // 事実 (3)
+        Nprev = N[previous];
         while (best.nv < U && extend_good(best)) {}    // 事実 (12)
         for (int t = best.nv + 1; t <= U && t <= MAXV; t++) { Graph g; if (circulant_good(t, g)) best = g; else break; }
         if (has_k4(best) || tau(best) > K) { std::fprintf(stderr, "\nInternal error: bad witness for k=%d.\n", K); return 2; }
