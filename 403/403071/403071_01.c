@@ -465,7 +465,7 @@ static int decide(unsigned n,unsigned k,unsigned procs,const Pattern *patterns,s
     memset(jobs,0,sizeof jobs);
     while (done<count) {
         if (stopped) { cancel_jobs();return -1; }
-        while (active<procs && next<count) {
+        while (active<procs && next<count && !stopped) {
             unsigned slot=0;while (slot<MAXPROCS && jobs[slot].pid) slot++;
             if (slot==MAXPROCS) { cancel_jobs();return -1; }
             pid_t pid=fork();
@@ -479,7 +479,15 @@ static int decide(unsigned n,unsigned k,unsigned procs,const Pattern *patterns,s
             (void)setpgid(pid,pid);
             jobs[slot].pid=pid;jobs[slot].index=next;next++;active++;
         }
-        int status=0;pid_t pid=waitpid(-1,&status,0);
+        if (stopped) { cancel_jobs();return -1; }
+        /* Nonblocking wait avoids losing a signal delivered just before
+         * waitpid. Even then, the next stop check is at most one poll away. */
+        int status=0;pid_t pid=waitpid(-1,&status,WNOHANG);
+        if (!pid) {
+            struct timespec delay={0,10000000};
+            (void)nanosleep(&delay,NULL);
+            continue;
+        }
         if (pid<0) { if (errno==EINTR) continue;cancel_jobs();return -1; }
         unsigned slot=0;while (slot<MAXPROCS && jobs[slot].pid!=pid) slot++;
         if (slot==MAXPROCS) { cancel_jobs();return -1; }
