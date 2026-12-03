@@ -73,3 +73,17 @@ import A403114Lean
 #print axioms A403114.a_ten
 #print axioms A403114.a_21_to_24_of_upper_twenty
 #print axioms A403114.first_twenty_eight_of_finite_upper_bounds
+
+#print axioms A403114.edgeIndex8_lt
+#print axioms A403114.edgeEnds8_index
+#print axioms A403114.encodeGraph8_get
+#print axioms A403114.graph8_encode_adj
+#print axioms A403114.activeEdge8_of_mem
+#print axioms A403114.homogeneousMask8_sound
+#print axioms A403114.testCover8_sound
+#print axioms A403114.fullMask8
+#print axioms A403114.eightCoverSearch_sound
+#print axioms A403114.eightCoverSearch_eq_expanded
+#print axioms A403114.homogeneous_compl_iff
+#print axioms A403114.colorable_compl_iff
+#print axioms A403114.cochromaticNumber_compl
