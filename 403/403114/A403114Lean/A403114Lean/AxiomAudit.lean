@@ -224,3 +224,29 @@ import A403114Lean
 #print axioms A403114.a_twenty_le_of_cnf_unsat
 
 #print axioms A403114.first_twenty_eight_of_cnf_unsat
+
+#print axioms A403114.mem_frontPart
+
+#print axioms A403114.mem_rearPart
+
+#print axioms A403114.card_parts
+
+#print axioms A403114.card_le_two_of_both_fixed_colours
+
+#print axioms A403114.clique_cross_iff
+
+#print axioms A403114.independent_cross_iff
+
+#print axioms A403114.mem_crossRequirements
+
+#print axioms A403114.literalHolds_cross_colour
+
+#print axioms A403114.crossRequirements_iff
+
+#print axioms A403114.extractedConditions_iff
+
+#print axioms A403114.extractedConditions_correct
+
+#print axioms A403114.a_twenty_le_of_extracted_cnf_unsat
+
+#print axioms A403114.first_twenty_eight_of_extracted_cnf_unsat
