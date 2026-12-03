@@ -198,3 +198,29 @@ import A403114Lean
 #print axioms A403114.a_twenty_le_of_cross_unsat
 
 #print axioms A403114.first_twenty_eight_of_cross_unsat
+
+#print axioms A403114.literalHolds_negate
+
+#print axioms A403114.clauseHolds_negated_condition
+
+#print axioms A403114.conjunctionClauses_iff
+
+#print axioms A403114.clauseHolds_exclusion
+
+#print axioms A403114.literalHolds_map
+
+#print axioms A403114.conditionHolds_map
+
+#print axioms A403114.homogeneous_subtype_iff
+
+#print axioms A403114.noDisjointHomogeneousFours_iff
+
+#print axioms A403114.fourFlagHolds_iff
+
+#print axioms A403114.twentyCNFHolds_iff
+
+#print axioms A403114.twentyCNF_extension
+
+#print axioms A403114.a_twenty_le_of_cnf_unsat
+
+#print axioms A403114.first_twenty_eight_of_cnf_unsat
