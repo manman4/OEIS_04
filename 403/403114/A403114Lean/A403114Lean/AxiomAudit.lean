@@ -98,3 +98,15 @@ import A403114Lean
 #print axioms A403114.a_eleven
 #print axioms A403114.first_eleven
 #print axioms A403114.first_twenty_eight_of_upper_twelve_and_twenty
+
+#print axioms A403114.homogeneous_card_le_three_of_no_four
+
+#print axioms A403114.twelve_le_four_of_homogeneous_four
+
+#print axioms A403114.colorable_four_iff_triple_partition12
+
+#print axioms A403114.a_twelve_le_iff_no_four
+
+#print axioms A403114.a_twelve_le_iff_triple_partitions
+
+#print axioms A403114.first_twenty_eight_of_triple_partitions_and_upper_twenty
