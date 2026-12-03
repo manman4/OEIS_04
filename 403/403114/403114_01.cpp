@@ -3,8 +3,8 @@
  * a(n) = z(n) = n 頂点の単純グラフ G の余彩色数 ζ(G) の最大値。
  *   ζ(G): 頂点を色分けして、どの色の頂点集合も完全グラフか辺のないグラフを誘導するようにするときの最少の色数。
  *   クリークと独立集合をまとめて「同質な集合」と呼ぶ。ζ(G) は V(G) を同質な集合に分ける最少個数。
- * n = 1..N（N <= 28）を計算し、"1, 1, 2, 2, ..." の形で 1 項ずつ標準出力に書き出す（ファイルは作らない）。
- * 計算の経過は標準エラーに書く。
+ * n = 1..N（N <= 28）を計算し、完了時に "1, 1, 2, 2, ..." の形で標準出力へ 1 行で書き出す（ファイルは作らない）。
+ * 途中で確定した各項と計算の経過は、標準エラーへ 1 行ずつ書く。
  *
  * 使う事実（どれも証明つき、結果を変えない）。m(k) = min{ j : z(j) >= k } と書く。
  *  (1) 同質な集合 S について ζ(G) <= 1 + ζ(G - S)（S を 1 色にする）。また誘導部分グラフ H について ζ(H) <= ζ(G)
@@ -429,8 +429,16 @@ bool parse_limit(const char *text, int *value) {
     return true;
 }
 
-void put_term(int n, int v) {
-    if (std::printf(n == 1 ? "%d" : ", %d", v) < 0 || std::fflush(stdout) != 0)
+void report_term(int n, int v) {
+    if (std::fprintf(stderr, "[n=%d: a(n)=%d]\n", n, v) < 0 || std::fflush(stderr) != 0)
+        throw std::runtime_error("write standard error failed");
+}
+
+void print_terms(int N, const int *z) {
+    for (int n = 1; n <= N; n++)
+        if (std::printf(n == 1 ? "%d" : ", %d", z[n]) < 0)
+            throw std::runtime_error("write standard output failed");
+    if (std::printf("\n") < 0 || std::fflush(stdout) != 0)
         throw std::runtime_error("write standard output failed");
 }
 
@@ -465,13 +473,13 @@ int run(int N) {
             if (gen4.cur.empty()) R[4] = gen4.level;
             else saved4[gen4.level] = (gen4.level == 16) ? gen4.cur : std::vector<Key>();
         }
-        if (n == 1) { z[1] = 1; put_term(1, 1); continue; }   // 1 頂点のグラフは 1 色
+        if (n == 1) { z[1] = 1; report_term(1, 1); continue; }   // 1 頂点のグラフは 1 色
 
         const int L = z[n - 1];
         int U = L + 1;                                        // 事実 (1)
         for (int s = 2; s <= 4; s++)
             if (R[s] != 0 && n >= R[s]) U = std::min(U, 1 + z[n - s]);   // 事実 (2)
-        if (U == L) { z[n] = L; put_term(n, L); continue; }
+        if (U == L) { z[n] = L; report_term(n, L); continue; }
 
         // ζ(G) >= U となる n 頂点の G はあるか（事実 (3)）
         const int mL = m_of(L, n - 1);
@@ -530,10 +538,11 @@ int run(int N) {
             std::fprintf(stderr, "\nn=%d is not covered by the proved reductions; stopping.\n", n);
             return 2;
         }
-        put_term(n, z[n]);
+        report_term(n, z[n]);
     }
-    if (std::printf("\n") < 0 || std::fflush(stdout) != 0) throw std::runtime_error("write standard output failed");
-    std::fprintf(stderr, "[done, %.1fs]\n", elapsed(t0));
+    if (std::fprintf(stderr, "[done, %.1fs]\n", elapsed(t0)) < 0 || std::fflush(stderr) != 0)
+        throw std::runtime_error("write standard error failed");
+    print_terms(N, z);
     return 0;
 }
 
