@@ -8,6 +8,7 @@ import A403114Lean.TwentyReduction
 import A403114Lean.CrossEdgeModel
 import A403114Lean.TwentyCNF
 import A403114Lean.CrossConditions
+import A403114Lean.ReducedTwentyCNF
 
 /-! Public interface for the completed mathematical results.
 Concrete upper bounds at orders 12 and 20 remain explicit hypotheses. -/

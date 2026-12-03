@@ -250,3 +250,17 @@ import A403114Lean
 #print axioms A403114.a_twenty_le_of_extracted_cnf_unsat
 
 #print axioms A403114.first_twenty_eight_of_extracted_cnf_unsat
+
+#print axioms A403114.reducedFourFlagHolds_iff
+
+#print axioms A403114.reducedTwentyCNFHolds_iff
+
+#print axioms A403114.reducedTwentyCNF_restrict
+
+#print axioms A403114.twentyCNF_extend
+
+#print axioms A403114.reducedTwentyCNF_equisatisfiable
+
+#print axioms A403114.a_twenty_le_of_reduced_cnf_unsat
+
+#print axioms A403114.first_twenty_eight_of_reduced_cnf_unsat
