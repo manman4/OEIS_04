@@ -110,3 +110,35 @@ import A403114Lean
 #print axioms A403114.a_twelve_le_iff_triple_partitions
 
 #print axioms A403114.first_twenty_eight_of_triple_partitions_and_upper_twenty
+
+#print axioms A403114.colorable_of_represents_or_complement
+
+#print axioms A403114.catalogueCoversB_sound
+
+#print axioms A403114.colorable_of_complete_catalogue
+
+#print axioms A403114.a_le_of_complete_catalogue
+
+#print axioms A403114.a_twelve_le_of_catalogue_covers
+
+#print axioms A403114.first_twenty_eight_of_catalogue_covers_and_upper_twenty
+
+#print axioms A403114.cochromaticNumber_le_delete_finset
+
+#print axioms A403114.card_compl_finset
+
+#print axioms A403114.a_fifteen_le_of_twelve
+
+#print axioms A403114.twenty_le_six_of_homogeneous_five
+
+#print axioms A403114.twenty_le_six_of_two_homogeneous_fours
+
+#print axioms A403114.reduced_twenty_case_of_seven_le
+
+#print axioms A403114.a_twenty_le_of_reduced_cases
+
+#print axioms A403114.normalized_twenty_case_of_seven_le
+
+#print axioms A403114.a_twenty_le_of_normalized_cases
+
+#print axioms A403114.first_twenty_eight_of_catalogue_and_normalized_cases
