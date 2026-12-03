@@ -87,3 +87,14 @@ import A403114Lean
 #print axioms A403114.homogeneous_compl_iff
 #print axioms A403114.colorable_compl_iff
 #print axioms A403114.cochromaticNumber_compl
+
+#print axioms A403114.eightPropSearch_bridge
+#print axioms A403114.eightProp_true_of_cnf_unsat
+#print axioms A403114.EightRup.c14371
+#print axioms A403114.expandedEightCoverSearch_true
+#print axioms A403114.eightCoverSearch_true
+#print axioms A403114.a_eight_le
+#print axioms A403114.a_eight
+#print axioms A403114.a_eleven
+#print axioms A403114.first_eleven
+#print axioms A403114.first_twenty_eight_of_upper_twelve_and_twenty
