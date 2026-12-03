@@ -1,7 +1,4 @@
 import A403114Lean
-import A403114Lean.SubsetDP
-import A403114Lean.Enumeration
-import A403114Lean.UpperBounds
 
 #print axioms A403114.colorable_cochromaticNumber
 #print axioms A403114.cochromaticNumber_le_of_colorable
@@ -17,3 +14,39 @@ import A403114Lean.UpperBounds
 #print axioms A403114.cochromaticNumber_le_a_card
 #print axioms A403114.a_le_of_homogeneous_size
 #print axioms A403114.lower_bound_propagates
+
+#print axioms A403114.a_add_two_le
+#print axioms A403114.a_zero
+#print axioms A403114.a_one
+#print axioms A403114.a_two
+#print axioms A403114.a_three
+#print axioms A403114.a_four
+#print axioms A403114.cycleFive_not_colorable_two
+#print axioms A403114.a_five
+#print axioms A403114.a_six
+#print axioms A403114.a_seven
+#print axioms A403114.ramsey_two
+#print axioms A403114.ramsey_symm
+#print axioms A403114.ramsey_step
+#print axioms A403114.ramsey_three
+#print axioms A403114.ramsey_three_four
+#print axioms A403114.ramsey_four
+#print axioms A403114.exists_homogeneous_three
+#print axioms A403114.exists_homogeneous_four
+#print axioms A403114.homogeneousB_iff
+#print axioms A403114.coverB_sound
+#print axioms A403114.cochromaticNumber_le_of_coverB
+#print axioms A403114.incidence_bounds
+#print axioms A403114.order_le_colors_mul
+#print axioms A403114.order_le_cochromaticNumber_mul
+#print axioms A403114.cycleFive_no_three
+#print axioms A403114.cycleFive_homogeneous_card_le_two
+#print axioms A403114.cycleProduct_colors_lower
+#print axioms A403114.cycleProduct_lower
+#print axioms A403114.cycleProduct_cover_checked
+#print axioms A403114.cycleProduct_upper
+#print axioms A403114.cycleProduct_cochromaticNumber
+#print axioms A403114.eight_le_a_twenty_five
+#print axioms A403114.upper_21_to_24_of_twenty
+#print axioms A403114.upper_25_to_28_of_twenty_four
+#print axioms A403114.a_25_to_28_of_upper_twenty

@@ -1,5 +1,5 @@
-import A403114Lean.Monotonicity
-import A403114Lean.ColorClasses
+import A403114Lean.Enumeration
+import A403114Lean.Propagation
 
-/-! Public interface for the completed general results.
-The concrete upper bounds at orders 12 and 20 are not asserted here. -/
+/-! Public interface for the completed mathematical results.
+Concrete upper bounds at orders 12 and 20 are not asserted unconditionally. -/
