@@ -142,3 +142,59 @@ import A403114Lean
 #print axioms A403114.a_twenty_le_of_normalized_cases
 
 #print axioms A403114.first_twenty_eight_of_catalogue_and_normalized_cases
+
+#print axioms A403114.frontVertex_injective
+
+#print axioms A403114.rearVertex_injective
+
+#print axioms A403114.frontVertex_ne_rearVertex
+
+#print axioms A403114.twenty_vertex_cases
+
+#print axioms A403114.exists_front_relabelling
+
+#print axioms A403114.homogeneous_image_comap
+
+#print axioms A403114.no_homogeneous_size_comap
+
+#print axioms A403114.exists_fixed_layout
+
+#print axioms A403114.fixed_twenty_case_of_seven_le
+
+#print axioms A403114.a_twenty_le_of_fixed_cases
+
+#print axioms A403114.rearPermutation_front
+
+#print axioms A403114.rearPermutation_rear
+
+#print axioms A403114.cochromaticNumber_rearPermutation
+
+#print axioms A403114.fixedTwentyCase_rearPermutation
+
+#print axioms A403114.exists_layout_with_rear_representative
+
+#print axioms A403114.fixed_twenty_case_of_rear_catalogue
+
+#print axioms A403114.no_disjoint_homogeneous_fours_of_seven_le
+
+#print axioms A403114.a_twenty_le_of_rear_catalogue
+
+#print axioms A403114.first_twenty_eight_of_both_catalogues
+
+#print axioms A403114.cross_positions_card
+
+#print axioms A403114.crossGraph_front_front
+
+#print axioms A403114.crossGraph_front_rear
+
+#print axioms A403114.crossGraph_rear_rear
+
+#print axioms A403114.crossGraph_rear_eq
+
+#print axioms A403114.graph_eq_of_front_rear_cross
+
+#print axioms A403114.exists_crossGraph_representation
+
+#print axioms A403114.a_twenty_le_of_cross_unsat
+
+#print axioms A403114.first_twenty_eight_of_cross_unsat
