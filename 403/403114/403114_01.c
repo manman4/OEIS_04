@@ -25,13 +25,16 @@
  * Stdout: one comma-separated line; progress and dependencies go to stderr.
  * Default NMAX is 28. No commit or publication is performed by this program.
  *
- * Bounds: NMAX<=28, DP order<=21, masks/loop ends <=2^21. No shift reaches
- * 32. There are <=2^21-1 homogeneous masks, grouped by their least vertex;
+ * Bounds: NMAX<=28. DP order<=21; DP masks/loop ends are <=2^21.
+ * Graph-enumeration counters/loop ends are <=2^28; the 25-vertex witness
+ * uses masks <2^25. All shifts are <=28, hence strictly below 32.
+ * There are <=2^21-1 homogeneous DP masks, grouped by their least vertex;
  * size_t offsets/counts and 32-bit group masks suffice even on 32-bit hosts.
  * Maximum allocated DP storage: 2*(2^21) bytes + 4*(2^21-1) bytes <13 MiB.
  * DP values<=21; result bounds<=28. Small enumeration has <=28 edge bits,
  * <=2^28 graphs. Degree-order symmetry retains a representative of every
- * isomorphism class; at order 8 there are 602544 retained labelled graphs. Products for the 25-vertex proof are <=25*25 or 5*3.
+ * isomorphism class; at order 8 there are 602544 retained labelled graphs.
+ * Products for the 25-vertex proof are <=25*25 or 5*3.
  * No recursion or randomized/probable-prime test is used.
  */
 #include <errno.h>
