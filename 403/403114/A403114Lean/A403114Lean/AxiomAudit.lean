@@ -50,3 +50,26 @@ import A403114Lean
 #print axioms A403114.upper_21_to_24_of_twenty
 #print axioms A403114.upper_25_to_28_of_twenty_four
 #print axioms A403114.a_25_to_28_of_upper_twenty
+
+#print axioms A403114.homogeneous_card_lt_of_noHomogeneousB
+#print axioms A403114.paley17_no_four
+#print axioms A403114.paley17_homogeneous_card_le_three
+#print axioms A403114.homogeneous_card_le_comap
+#print axioms A403114.paleyPrefix_order_le
+#print axioms A403114.five_le_a_thirteen
+#print axioms A403114.six_le_a_sixteen
+#print axioms A403114.witnessNine_no_triple_partition
+#print axioms A403114.witnessNine_no_four
+#print axioms A403114.witnessNine_not_colorable_three
+#print axioms A403114.four_le_a_nine
+#print axioms A403114.weighted_incidence_bounds
+#print axioms A403114.cycleProduct_class_blocks_le_two
+#print axioms A403114.partialProduct_colors_lower
+#print axioms A403114.partialProduct_lower
+#print axioms A403114.partialProduct_cover_checked
+#print axioms A403114.partialProduct_cochromaticNumber
+#print axioms A403114.seven_le_a_twenty_one
+#print axioms A403114.a_nine
+#print axioms A403114.a_ten
+#print axioms A403114.a_21_to_24_of_upper_twenty
+#print axioms A403114.first_twenty_eight_of_finite_upper_bounds
