@@ -388,3 +388,19 @@ import A403114Lean
 #print axioms A403114.nodup_canonicalFlagList
 
 #print axioms A403114.first_twenty_eight_of_sequentially_numbered_tokens
+
+#print axioms A403114.mem_vertexSetsOfCard
+
+#print axioms A403114.nodup_vertexSetsOfCard
+
+#print axioms A403114.length_vertexSetsOfCard_le
+
+#print axioms A403114.mem_activeFlagSets
+
+#print axioms A403114.mem_executableFlagList
+
+#print axioms A403114.nodup_executableFlagList
+
+#print axioms A403114.length_executableFlagList_le
+
+#print axioms A403114.first_twenty_eight_of_executable_flags
