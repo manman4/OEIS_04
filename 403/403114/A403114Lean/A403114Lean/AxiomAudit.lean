@@ -368,3 +368,23 @@ import A403114Lean
 #print axioms A403114.decodeDimacsTokens_accepts_iff
 
 #print axioms A403114.first_twenty_eight_of_dimacs_tokens
+
+#print axioms A403114.sequentialTwentyNumbering_cross_val
+
+#print axioms A403114.sequentialTwentyNumbering_flag_val
+
+#print axioms A403114.sequentialTwentyNumbering_flag_position
+
+#print axioms A403114.sequential_cross_dimacs_code
+
+#print axioms A403114.sequential_flag_dimacs_code
+
+#print axioms A403114.activeFour_card_of_complete_list
+
+#print axioms A403114.numbering937_val
+
+#print axioms A403114.mem_canonicalFlagList
+
+#print axioms A403114.nodup_canonicalFlagList
+
+#print axioms A403114.first_twenty_eight_of_sequentially_numbered_tokens

@@ -12,6 +12,7 @@ import A403114Lean.ReducedTwentyCNF
 import A403114Lean.NumberedTwentyInput
 import A403114Lean.DimacsTwentyInput
 import A403114Lean.DimacsTokens
+import A403114Lean.SequentialNumbering
 
 /-! Public interface for the completed mathematical results.
 Concrete external data for the upper bounds at orders 12 and 20 remain explicit premises. -/
