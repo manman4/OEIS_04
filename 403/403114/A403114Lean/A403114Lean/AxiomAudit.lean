@@ -522,3 +522,24 @@ import A403114Lean
 #print axioms A403114.suppliedNumbering937_flag_position
 
 #print axioms A403114.first_twenty_eight_of_supplied_flags
+
+#print axioms A403114.mem_sortedUnique
+
+#print axioms A403114.sortedUnique_nodup
+
+#print axioms A403114.sortedUnique_pairwise
+
+#print axioms A403114.sortedUnique_eq_iff
+
+#print axioms A403114.signedLiteralKey_injective
+
+#print axioms A403114.clauseKey_eq_iff
+
+#print axioms A403114.sortedCnfMatchesB_iff
+
+#print axioms A403114.sortedCnfMatchesB_eq
+
+#print axioms A403114.sortedCheckedTwentyTokensB_eq
+
+#print axioms A403114.sortedCheckedTwentyTokensB_iff
+
