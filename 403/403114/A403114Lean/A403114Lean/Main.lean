@@ -18,6 +18,7 @@ import A403114Lean.ExecutableBlocks
 import A403114Lean.PairOrientation
 import A403114Lean.ActiveFiveBlocks
 import A403114Lean.InputCheck
+import A403114Lean.RearCases
 
 /-! Public interface for the completed mathematical results.
 Concrete external data for the upper bounds at orders 12 and 20 remain explicit premises. -/

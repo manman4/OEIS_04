@@ -472,3 +472,15 @@ import A403114Lean
 #print axioms A403114.checkedPrunedInput_equisatisfiable
 
 #print axioms A403114.first_twenty_eight_of_checked_tokens
+
+#print axioms A403114.rearCase_zero_no_four
+
+#print axioms A403114.rearCase_one_no_four
+
+#print axioms A403114.rearCase_no_four
+
+#print axioms A403114.rearCase_homogeneous_card_le_three
+
+#print axioms A403114.rearCase_no_homogeneous_four
+
+#print axioms A403114.first_twenty_eight_of_concrete_rear_cases
