@@ -590,3 +590,11 @@ import A403114Lean
 #print axioms A403114.a_twenty_le_of_cached_input_unsat
 
 #print axioms A403114.first_twenty_eight_of_lexicographic_cached_input
+
+#print axioms A403114.exists_monotone_relabeling
+
+#print axioms A403114.exists_degree_ordered_copy
+
+#print axioms A403114.a_eq_sup_degree_ordered
+
+#print axioms A403114.a_eq_sup_degree_ordered_partitionDP
