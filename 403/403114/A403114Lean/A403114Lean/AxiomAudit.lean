@@ -543,3 +543,4 @@ import A403114Lean
 
 #print axioms A403114.sortedCheckedTwentyTokensB_iff
 
+#print axioms A403114.eraseReps_eq_destutter

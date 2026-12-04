@@ -8,12 +8,34 @@ The keys encode signed literals injectively; no hash or probabilistic test is us
 These are mathematical checks, not a claim that a concrete input has been checked. -/
 namespace A403114
 
+private theorem eraseReps_loop_eq {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α]
+    (xs acc : List α) (a : α) :
+    List.eraseRepsBy.loop (· == ·) a xs acc =
+      acc.reverse ++ xs.destutter' (· ≠ ·) a := by
+  induction xs generalizing a acc with
+  | nil => simp [List.eraseRepsBy.loop, List.destutter'_nil]
+  | cons b xs ih =>
+    by_cases h : a = b
+    · subst b
+      simp [List.eraseRepsBy.loop, ih]
+    · have hb : (a == b) = false := by simp [h]
+      simp [List.eraseRepsBy.loop, h, hb, ih, List.reverse_cons,
+        List.append_assoc]
+
+theorem eraseReps_eq_destutter {α : Type*} [DecidableEq α] [BEq α] [LawfulBEq α] (xs : List α) :
+    xs.eraseReps = xs.destutter (· ≠ ·) := by
+  cases xs with
+  | nil => rfl
+  | cons a xs =>
+    simp [List.eraseReps, List.eraseRepsBy, List.destutter_cons', eraseReps_loop_eq]
+
 /-- Sort once, then remove only adjacent repetitions. -/
 def sortedUnique {α : Type*} [LinearOrder α] (xs : List α) : List α :=
-  (xs.mergeSort (fun a b => decide (a ≤ b))).destutter (· ≠ ·)
+  (xs.mergeSort (fun a b => decide (a ≤ b))).eraseReps
 
 private theorem sortedUnique_eq_dedup {α : Type*} [LinearOrder α] (xs : List α) :
     sortedUnique xs = (xs.mergeSort (fun a b => decide (a ≤ b))).dedup := by
+  rw [sortedUnique, eraseReps_eq_destutter]
   exact (List.pairwise_mergeSort' (· ≤ ·) xs).destutter_eq_dedup
 
 theorem mem_sortedUnique {α : Type*} [LinearOrder α] (x : α) (xs : List α) :
