@@ -570,3 +570,23 @@ import A403114Lean
 #print axioms A403114.graph6EdgeOrder16_index
 
 #print axioms A403114.rearCatalogueComplete_graph6_iff
+
+#print axioms A403114.mem_suppliedOrderedPairs
+
+#print axioms A403114.mem_suppliedAllBlocks
+
+#print axioms A403114.cachedFourBlock_eq
+
+#print axioms A403114.cachedNumberedClauses_eq
+
+#print axioms A403114.cachedNumberedClauses_iff
+
+#print axioms A403114.mem_lexicographicFlagList
+
+#print axioms A403114.nodup_lexicographicFlagList
+
+#print axioms A403114.cachedMatchingInput_equisatisfiable
+
+#print axioms A403114.a_twenty_le_of_cached_input_unsat
+
+#print axioms A403114.first_twenty_eight_of_lexicographic_cached_input
