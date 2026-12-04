@@ -2,7 +2,7 @@
 
 [計算方法と単調性の証明（日本語）](../403114_method_ja.md)（[English](../403114_method.md)）にある数学的な計算根拠と、外部計算から数列の定義への接続を形式化するプロジェクトです。フォルダ名は `A403114Lean` とします。
 
-[検証・証明・短縮のマップ](../403114_verification.md)は、定義から28項までの依存関係と、元の参照版を残した各短縮の根拠、検査資料の保存状況をまとめます。
+[検証・証明・短縮のマップ（日本語）](../403114_verification_ja.md)（[English](../403114_verification.md)）は、定義から28項までの依存関係と、元の参照版を残した各短縮の根拠、検査資料の保存状況をまとめます。
 
 ## 形式化の方針
 
@@ -148,13 +148,15 @@ python3 -B check_rear_flag_counts.py
 
 ## 実CNFとの照合（通常プログラム）
 
+[20頂点の証拠一式](data/twenty/README.md)に実CNF2本と新しく生成・検査したLRAT2本、元のgraph6入力、版・ハッシュを保存しました。証明書は新しい実行物として記録し、過去の原本とは区別します。`generate_twenty_cnf.py` は入力CNFをバイト単位で再現し、既存ファイルを上書きしません。
+
 `export_twenty_cnf.lean` は、証明済みの `cachedNumberedClauses` と辞書式の番号付けを通常のLeanプログラムとして実行し、2ケースの変数数と整数の節をJSONで出力します。`check_twenty_cnf.py` は、指定した2個のDIMACSファイルを読み、符号を保った整数の節集合を完全に比較します。Pythonの集合ではハッシュの衝突も要素の等値比較で処理され、ハッシュ値の一致だけを根拠にしません。空の節を残し、節・リテラルの順序と重複を無視します。入力は読み取り専用で、SATソルバーは呼びません。
 
 このディレクトリから、[計算方法に記録した入力ハッシュ](../403114_method.md)に対応する2ファイルを指定します。
 
 ```sh
 lake build A403114Lean.CachedTwentyInput
-python3 -B check_twenty_cnf.py case0.cnf case1.cnf
+python3 -B check_twenty_cnf.py data/twenty/case0.cnf data/twenty/case1.cnf
 ```
 
 実際の入力について、次の結果を確認しました。

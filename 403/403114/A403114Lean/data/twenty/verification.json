@@ -1,0 +1,85 @@
+{
+  "input_origin": "retained CNF copies matching previously recorded hashes",
+  "proof_origin": "newly generated LRAT; not claimed to be retained historical proof files",
+  "cadical_version": "3.0.1",
+  "checker": "cake_lpr",
+  "checker_binary_sha256": "5fa756bd06b0e8d781076bb962288d9a3f08a47360347f8b2893168b52211377",
+  "cases": [
+    {
+      "case": 0,
+      "variables": 937,
+      "clauses": 108965,
+      "solver_exit": 20,
+      "solver_status": "s UNSATISFIABLE",
+      "checker_exit": 0,
+      "checker_status": "s VERIFIED UNSAT",
+      "files": {
+        "case0.cnf": {
+          "bytes": 1311769,
+          "sha256": "5b8c5aec81f66a69dfef658de950242d47d7d3a57ec688af6f4cf0fbed1f84f7"
+        },
+        "case0.lrat": {
+          "bytes": 650795,
+          "sha256": "e01dce88fa85d1dc822486c4465b11126d37efc904d56f8a5409b751afa23ac2"
+        }
+      }
+    },
+    {
+      "case": 1,
+      "variables": 937,
+      "clauses": 108965,
+      "solver_exit": 20,
+      "solver_status": "s UNSATISFIABLE",
+      "checker_exit": 0,
+      "checker_status": "s VERIFIED UNSAT",
+      "files": {
+        "case1.cnf": {
+          "bytes": 1311744,
+          "sha256": "7e7b6033807ab0d1535d8cbd50c0fe7c05f25a05cb021238a3660e52622c8e6b"
+        },
+        "case1.lrat": {
+          "bytes": 486735,
+          "sha256": "cb393688d45f160147c9614e3421438587ab382c00db16f1eab490aa65af1ec6"
+        }
+      }
+    }
+  ],
+  "checker_source_commit": "033aad53d1733bd4b8ca41cf6f1b5fb5d84f8de2",
+  "generation_source": "generate_twenty_cnf.py",
+  "cnf_generation_sha256": "e03b37a966252387237a2782e6c2c426ed9edd52f6e7169911696b36cb862c67",
+  "catalogue": {
+    "file": "r44_16.g6",
+    "bytes": 44,
+    "sha256": "b9a7c89cf999d64c976c877891d06f828ce2e846f5ddfa72bb402f2ddd57b927"
+  },
+  "lean_input_matching": {
+    "status": "reused earlier completed comparison for byte-identical inputs",
+    "generated_clauses": 213489,
+    "input_clauses": 108965,
+    "distinct_clauses": 108965,
+    "variables": 937,
+    "new_lean_export_not_run": true,
+    "lean_code_baseline": "46b25de0d9f3d165cbc84015b46de40ed21e1c93"
+  },
+  "verification_date": "2026-12-05",
+  "timezone": "Asia/Tokyo",
+  "checker_formal_source_url": "https://github.com/CakeML/cakeml/tree/665f9b21712ad093e10a404ccc2f78e64a34aeef/examples/lpr_checker",
+  "checker_recorded_CakeML_commit": "665f9b21712ad093e10a404ccc2f78e64a34aeef",
+  "checker_recorded_HOL4_commit": "9783a49979c94c401ff8c0e51b2eefae7ea95ae3",
+  "generator_checks": {
+    "independent_small_assignments": 16384,
+    "canonical_bytes": "passed",
+    "overwrite_refusal": "passed",
+    "read_only_failure": "passed",
+    "argument_and_catalogue_validation": "passed",
+    "test_source_sha256": "f3561ae2d7c362683cdb9ff70b601e179e7fa30631eeb1c78a1ba316703be8b2",
+    "python_optimized_mode": "passed; mandatory checks are not assertions"
+  },
+  "solver_options": [
+    "--lrat",
+    "--binary=false",
+    "-q",
+    "-t",
+    "60"
+  ]
+}
