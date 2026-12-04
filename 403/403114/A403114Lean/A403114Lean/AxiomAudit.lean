@@ -306,3 +306,45 @@ import A403114Lean
 #print axioms A403114.a_twenty_le_of_matching_input_unsat
 
 #print axioms A403114.first_twenty_eight_of_canonical_matching_input
+
+#print axioms A403114.natAbs_encodeDimacsLiteral
+
+#print axioms A403114.encodeDimacsLiteral_pos_iff
+
+#print axioms A403114.encodeDimacsLiteral_ne_zero
+
+#print axioms A403114.decodeDimacsLiteral_zero
+
+#print axioms A403114.decodeDimacsLiteral_none_iff
+
+#print axioms A403114.decode_encodeDimacsLiteral
+
+#print axioms A403114.encode_decodeDimacsLiteral
+
+#print axioms A403114.encodeDimacsLiteral_injective
+
+#print axioms A403114.literalHolds_encodeDimacs
+
+#print axioms A403114.decode_encodeDimacsClause
+
+#print axioms A403114.encode_decodeDimacsClause
+
+#print axioms A403114.decodedDimacsClause_valid
+
+#print axioms A403114.encode_decodeDimacsCNF
+
+#print axioms A403114.decode_encodeDimacsCNF
+
+#print axioms A403114.decodeDimacsClause_zero_rejected
+
+#print axioms A403114.dimacsClauseHolds_encode
+
+#print axioms A403114.dimacsCNFHolds_encode
+
+#print axioms A403114.extendDimacsAssignment_val
+
+#print axioms A403114.encodedDimacsCNF_equisatisfiable
+
+#print axioms A403114.decodedDimacsCNF_equisatisfiable
+
+#print axioms A403114.first_twenty_eight_of_decoded_dimacs
