@@ -502,3 +502,23 @@ import A403114Lean
 #print axioms A403114.countedNumbering937_val
 
 #print axioms A403114.first_twenty_eight_of_counted_937_tokens
+
+#print axioms A403114.flagEntryB_iff
+
+#print axioms A403114.suppliedFlagsCheckB_iff
+
+#print axioms A403114.suppliedFlagSets_eq_counted
+
+#print axioms A403114.checkedFlagList_values
+
+#print axioms A403114.checkedFlagList_nodup
+
+#print axioms A403114.checkedFlagList_length
+
+#print axioms A403114.checkedFlagList_complete
+
+#print axioms A403114.suppliedNumbering937_cross_val
+
+#print axioms A403114.suppliedNumbering937_flag_position
+
+#print axioms A403114.first_twenty_eight_of_supplied_flags

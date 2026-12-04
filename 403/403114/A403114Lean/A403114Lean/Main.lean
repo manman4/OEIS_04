@@ -20,6 +20,7 @@ import A403114Lean.ActiveFiveBlocks
 import A403114Lean.InputCheck
 import A403114Lean.RearCases
 import A403114Lean.FlagCountBridge
+import A403114Lean.SuppliedFlags
 
 /-! Public interface for the completed mathematical results.
 Concrete external data for the upper bounds at orders 12 and 20 remain explicit premises. -/
