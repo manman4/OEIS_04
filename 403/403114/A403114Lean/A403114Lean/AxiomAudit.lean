@@ -404,3 +404,21 @@ import A403114Lean
 #print axioms A403114.length_executableFlagList_le
 
 #print axioms A403114.first_twenty_eight_of_executable_flags
+
+#print axioms A403114.mem_executableFiveList
+
+#print axioms A403114.nodup_executableFiveList
+
+#print axioms A403114.length_executableFiveList_le
+
+#print axioms A403114.mem_disjointFlagPairs
+
+#print axioms A403114.mem_executableDisjointPairs
+
+#print axioms A403114.mem_executableReducedBlocks
+
+#print axioms A403114.executableReducedClauses_iff
+
+#print axioms A403114.executableNumberedClauses_iff
+
+#print axioms A403114.first_twenty_eight_of_executable_blocks
