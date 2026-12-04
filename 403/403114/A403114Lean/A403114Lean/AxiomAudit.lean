@@ -544,3 +544,29 @@ import A403114Lean
 #print axioms A403114.sortedCheckedTwentyTokensB_iff
 
 #print axioms A403114.eraseReps_eq_destutter
+
+#print axioms A403114.graph6Valid16B_iff
+
+#print axioms A403114.graph6Index16_lt
+
+#print axioms A403114.graph6_edge_positions
+
+#print axioms A403114.decodeGraph6_16_eq_some_iff
+
+#print axioms A403114.decodeGraph6_16_eq_none_iff
+
+#print axioms A403114.rearGraph6Line_valid
+
+#print axioms A403114.rearGraph6Line_adj
+
+#print axioms A403114.rearGraph6Line_graph
+
+#print axioms A403114.decode_rearGraph6Line
+
+#print axioms A403114.decoded_rearGraph6Line_no_four
+
+#print axioms A403114.graph6EdgeOrder16_length
+
+#print axioms A403114.graph6EdgeOrder16_index
+
+#print axioms A403114.rearCatalogueComplete_graph6_iff

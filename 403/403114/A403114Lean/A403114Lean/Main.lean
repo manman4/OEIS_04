@@ -19,6 +19,7 @@ import A403114Lean.PairOrientation
 import A403114Lean.ActiveFiveBlocks
 import A403114Lean.InputCheck
 import A403114Lean.RearCases
+import A403114Lean.RearGraph6
 import A403114Lean.FlagCountBridge
 import A403114Lean.SuppliedFlags
 import A403114Lean.SortedInputCheck
