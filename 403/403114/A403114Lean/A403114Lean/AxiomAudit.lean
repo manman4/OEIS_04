@@ -444,3 +444,19 @@ import A403114Lean
 #print axioms A403114.forwardMatchingInput_equisatisfiable
 
 #print axioms A403114.first_twenty_eight_of_forward_pairs
+
+#print axioms A403114.mem_activeFiveList
+
+#print axioms A403114.length_activeFiveList_le
+
+#print axioms A403114.activeFiveBlocks_flatMap
+
+#print axioms A403114.prunedReducedClauses_eq
+
+#print axioms A403114.prunedReducedClauses_iff
+
+#print axioms A403114.prunedNumberedClauses_eq
+
+#print axioms A403114.prunedMatchingInput_iff
+
+#print axioms A403114.first_twenty_eight_of_pruned_blocks

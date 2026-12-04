@@ -16,6 +16,7 @@ import A403114Lean.SequentialNumbering
 import A403114Lean.ExecutableFlags
 import A403114Lean.ExecutableBlocks
 import A403114Lean.PairOrientation
+import A403114Lean.ActiveFiveBlocks
 
 /-! Public interface for the completed mathematical results.
 Concrete external data for the upper bounds at orders 12 and 20 remain explicit premises. -/
