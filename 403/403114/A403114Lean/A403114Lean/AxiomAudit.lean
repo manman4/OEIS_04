@@ -460,3 +460,15 @@ import A403114Lean
 #print axioms A403114.prunedMatchingInput_iff
 
 #print axioms A403114.first_twenty_eight_of_pruned_blocks
+
+#print axioms A403114.clauseLiteralsMatchB_iff
+
+#print axioms A403114.cnfMatchesB_iff
+
+#print axioms A403114.matchingTwentyInputB_iff
+
+#print axioms A403114.checkedTwentyTokensB_iff
+
+#print axioms A403114.checkedPrunedInput_equisatisfiable
+
+#print axioms A403114.first_twenty_eight_of_checked_tokens
