@@ -422,3 +422,25 @@ import A403114Lean
 #print axioms A403114.executableNumberedClauses_iff
 
 #print axioms A403114.first_twenty_eight_of_executable_blocks
+
+#print axioms A403114.flagIndex_injective
+
+#print axioms A403114.activeFour_ne_of_disjoint
+
+#print axioms A403114.mem_forwardDisjointPairs
+
+#print axioms A403114.disjoint_pair_orientation
+
+#print axioms A403114.not_both_pair_orientations
+
+#print axioms A403114.reducedPairBlock_swap_iff
+
+#print axioms A403114.forwardReducedClauses_iff
+
+#print axioms A403114.forwardNumberedClauses_iff
+
+#print axioms A403114.forwardNumberedClauses_equisatisfiable
+
+#print axioms A403114.forwardMatchingInput_equisatisfiable
+
+#print axioms A403114.first_twenty_eight_of_forward_pairs
