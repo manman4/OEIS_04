@@ -484,3 +484,21 @@ import A403114Lean
 #print axioms A403114.rearCase_no_homogeneous_four
 
 #print axioms A403114.first_twenty_eight_of_concrete_rear_cases
+
+#print axioms A403114.fixedPairsCompatible_iff
+
+#print axioms A403114.four_has_internal_pair
+
+#print axioms A403114.extracted_isSome_fixedPairs_iff
+
+#print axioms A403114.mem_countedFlagSets
+
+#print axioms A403114.activeFlagSets_toFinset_eq_counted
+
+#print axioms A403114.executableFlagList_length_eq_counted
+
+#print axioms A403114.executableFlagList_length_eq_873_of_count
+
+#print axioms A403114.countedNumbering937_val
+
+#print axioms A403114.first_twenty_eight_of_counted_937_tokens
