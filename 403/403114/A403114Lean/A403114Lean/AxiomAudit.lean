@@ -264,3 +264,45 @@ import A403114Lean
 #print axioms A403114.a_twenty_le_of_reduced_cnf_unsat
 
 #print axioms A403114.first_twenty_eight_of_reduced_cnf_unsat
+
+#print axioms A403114.clauseHolds_map
+
+#print axioms A403114.cnfHolds_map
+
+#print axioms A403114.cnf_equisatisfiable_of_equiv
+
+#print axioms A403114.clauseHolds_congr_mem
+
+#print axioms A403114.cnfHolds_congr_mem
+
+#print axioms A403114.cnfHolds_congr_literal_sets
+
+#print axioms A403114.cnfHolds_flatMap
+
+#print axioms A403114.reducedClauseBlocks_iff
+
+#print axioms A403114.cnfHolds_indexed_blocks
+
+#print axioms A403114.reducedClauseList_iff
+
+#print axioms A403114.mem_allReducedBlocks
+
+#print axioms A403114.canonicalReducedClauseList_iff
+
+#print axioms A403114.numberedClauseList_iff
+
+#print axioms A403114.numberedClauseList_equisatisfiable
+
+#print axioms A403114.reduced_variable_count
+
+#print axioms A403114.a_twenty_le_of_numbered_cnf_unsat
+
+#print axioms A403114.first_twenty_eight_of_numbered_cnf_unsat
+
+#print axioms A403114.matchingTwentyCNF_iff
+
+#print axioms A403114.matchingTwentyCNF_equisatisfiable
+
+#print axioms A403114.a_twenty_le_of_matching_input_unsat
+
+#print axioms A403114.first_twenty_eight_of_canonical_matching_input

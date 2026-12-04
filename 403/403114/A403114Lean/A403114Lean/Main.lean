@@ -9,6 +9,7 @@ import A403114Lean.CrossEdgeModel
 import A403114Lean.TwentyCNF
 import A403114Lean.CrossConditions
 import A403114Lean.ReducedTwentyCNF
+import A403114Lean.NumberedTwentyInput
 
 /-! Public interface for the completed mathematical results.
-Concrete upper bounds at orders 12 and 20 remain explicit hypotheses. -/
+Concrete external data for the upper bounds at orders 12 and 20 remain explicit premises. -/
