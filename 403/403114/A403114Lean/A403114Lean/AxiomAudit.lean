@@ -348,3 +348,23 @@ import A403114Lean
 #print axioms A403114.decodedDimacsCNF_equisatisfiable
 
 #print axioms A403114.first_twenty_eight_of_decoded_dimacs
+
+#print axioms A403114.parseDimacsTokens_clause_prefix
+
+#print axioms A403114.parse_serializeDimacsClauses
+
+#print axioms A403114.parseDimacsTokens_sound
+
+#print axioms A403114.parseDimacsTokens_accepts_iff
+
+#print axioms A403114.dimacsTokensUnsat_iff
+
+#print axioms A403114.decodeDimacsTokens_success
+
+#print axioms A403114.decode_serialized_encodedDimacsCNF
+
+#print axioms A403114.serialize_encoded_decodedDimacsTokens
+
+#print axioms A403114.decodeDimacsTokens_accepts_iff
+
+#print axioms A403114.first_twenty_eight_of_dimacs_tokens
