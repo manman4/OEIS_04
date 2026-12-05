@@ -2,7 +2,7 @@
  * Erdős Problem #1182  (A403237)
  * a(n) = f(n) = R(K3, G) = 2n - 1 となる n 頂点の連結グラフ G の辺数の最大値。
  * n = 1..N を計算し、"0, 1, 2, 5, 8, 12, ..." の形で 1 項ずつ標準出力に書き出す（ファイルは作らない）。
- * 経過は標準エラーに書く。G の列挙には nauty の geng を使う（パイプで読む）。
+ * 経過はオプション -v のときだけ標準エラーに書く。G の列挙には nauty の geng を使う（パイプで読む）。
  *
  * 記号: N = 2n - 1。G が「良い」とは R(K3, G) = 2n - 1 のこと。H^c は H の補グラフ。
  * 使う事実（どれも証明つき、結果を変えない）:
@@ -34,7 +34,7 @@
  *       論文の表 2 では f(11) = 41, f(12) = 49。
  *
  * コンパイル: g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror 403237_01.cpp -o 403237_01 -lnauty
- * 実行:       ./403237_01 [N]   （既定値 10、1 <= N <= 12）
+ * 実行:       ./403237_01 [-v] [N]   （既定値 10、1 <= N <= 12。-v で経過を標準エラーに書く）
  *             geng のコマンド名は環境変数 GENG で指定できる（既定値 geng。Debian/Ubuntu では nauty-geng）。
  */
 #include <nauty/nauty.h>
@@ -57,7 +57,8 @@
 
 namespace {
 
-constexpr int NMAX = 12;          // 2n - 1 <= 23
+constexpr int NMAX = 12;
+bool verbose = false;            // -v のときだけ経過を標準エラーに書く          // 2n - 1 <= 23
 constexpr int VMAX = 2 * NMAX - 1;
 
 inline uint32_t vb(int i) { return 1u << i; }
@@ -324,7 +325,7 @@ struct Library {
             add(a);
         }
         std::stable_sort(W.begin(), W.end(), [](const Witness &x, const Witness &y) { return x.alpha < y.alpha; });
-        std::fprintf(stderr, "[n=%d: library %zu witnesses, smallest independence number %d]\n", n, W.size(), W.empty() ? -1 : W[0].alpha);
+        if (verbose) std::fprintf(stderr, "[n=%d: library %zu witnesses, smallest independence number %d]\n", n, W.size(), W.empty() ? -1 : W[0].alpha);
     }
 };
 
@@ -383,7 +384,7 @@ bool level_has_good(const std::string &geng, int n, int e, Library &lib, MtfSear
         {
             std::string gs = line;
             while (!gs.empty() && (gs.back() == '\n' || gs.back() == '\r')) gs.pop_back();
-            std::fprintf(stderr, "  [exact check of %s]\n", gs.c_str());
+            if (verbose) std::fprintf(stderr, "  [exact check of %s]\n", gs.c_str());
         }
         std::vector<uint32_t> wit;
         if (MS.good(n, g, wit)) {
@@ -446,7 +447,7 @@ int run(int Nmax) {
             unsigned long long graphs = 0, exact = 0;
             std::string g6;
             const bool has = level_has_good(geng, n, e, lib, MS, graphs, exact, g6);
-            std::fprintf(stderr, "[n=%d e=%d: %llu graphs read, %llu exact checks, library %zu, %.1fs]%s%s\n",
+            if (verbose) std::fprintf(stderr, "[n=%d e=%d: %llu graphs read, %llu exact checks, library %zu, %.1fs]%s%s\n",
                          n, e, graphs, exact, lib.W.size(), elapsed(t0), has ? " good: " : " none good", has ? g6.c_str() : "");
             return has;
         };
@@ -459,7 +460,7 @@ int run(int Nmax) {
         }
         if (f < 0) throw std::runtime_error("internal error: no good graph found (trees are good by Chvatal's theorem)");
         fs[n] = f;
-        std::fprintf(stderr, "[n=%d: f(n) = %d (Brandt-Brinkmann-Harmuth table: %d)]\n", n, fs[n], GUESS[n]);
+        if (verbose) std::fprintf(stderr, "[n=%d: f(n) = %d (Brandt-Brinkmann-Harmuth table: %d)]\n", n, fs[n], GUESS[n]);
         put_term(n, f);
     }
     if (std::printf("\n") < 0 || std::fflush(stdout) != 0) throw std::runtime_error("write standard output failed");
@@ -470,12 +471,14 @@ int run(int Nmax) {
 
 int main(int argc, char **argv) {
     int N = 10;
-    if (argc == 2 && (!std::strcmp(argv[1], "--help") || !std::strcmp(argv[1], "-h"))) {
-        std::printf("Usage: %s [N] (1 <= N <= %d; default 10)\n", argv[0], NMAX);
+    int i = 1;
+    if (i < argc && (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h"))) {
+        std::printf("Usage: %s [-v] [N] (1 <= N <= %d; default 10; -v: progress on standard error)\n", argv[0], NMAX);
         return 0;
     }
-    if (argc > 2 || (argc == 2 && !parse_int(argv[1], 1, NMAX, &N))) {
-        std::fprintf(stderr, "Usage: %s [N]; N must be a decimal integer in 1..%d.\n", argv[0], NMAX);
+    if (i < argc && !std::strcmp(argv[i], "-v")) { verbose = true; i++; }
+    if (argc - i > 1 || (argc - i == 1 && !parse_int(argv[i], 1, NMAX, &N))) {
+        std::fprintf(stderr, "Usage: %s [-v] [N]; N must be a decimal integer in 1..%d.\n", argv[0], NMAX);
         return 1;
     }
     try {
