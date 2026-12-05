@@ -4,8 +4,9 @@
  *   切断集合: 取り除くと残りのグラフが非連結になる頂点集合（残りは 2 頂点以上）。
  *   極小: 包含関係で極小（真部分集合はどれも切断集合でない）。
  *   非連結なグラフでは空集合が唯一の極小な切断集合なので 1 個と数える。1 頂点のグラフは 0 個。
- * n = 1..N を計算し、"0, 1, 1, 2, 5, ..." の形で 1 項ずつ標準出力に書き出す（ファイルは作らない）。
- * 経過は標準エラーに書く。グラフの生成には nauty の geng を使う（パイプで読む）。
+ * 各項の結果は標準エラーに 1 行ずつ書く。終了時には計算済みの項を
+ * "0, 1, 1, 2, 5, ..." の形で標準出力に 1 行でまとめる（中断・エラー時も完了分のみ。ファイルは作らない）。
+ * グラフの生成には nauty の geng を使う（パイプで読む）。
  *
  * 使う事実（どれも証明つき、結果を変えない）。
  *  (1) S が極小な切断集合 ⇔ G - S が非連結で、G - S のどの連結成分 C も N(C) = S（「full」）。
@@ -411,8 +412,15 @@ bool parse_int(const char *text, int lo, int hi, int *value) {
     return true;
 }
 
-void put_term(int n, long v) {
-    if (std::printf(n == 1 ? "%ld" : ", %ld", v) < 0 || std::fflush(stdout) != 0)
+void put_sequence(const long *values, int count) {
+    if (count == 0) return;
+    std::string line;
+    for (int n = 1; n <= count; n++) {
+        if (n > 1) line += ", ";
+        line += std::to_string(values[n]);
+    }
+    line += '\n';
+    if (std::fwrite(line.data(), 1, line.size(), stdout) != line.size() || std::fflush(stdout) != 0)
         throw std::runtime_error("write standard output failed");
 }
 
@@ -420,41 +428,52 @@ int run(int N, int P) {
     const std::string geng = geng_name();
     long c[NMAX + 1];
     c[0] = 0;
-    for (int n = 1; n <= N; n++) {
-        check_interrupted();
-        long value;
-        if (n == 1) value = 0;                                   // 1 頂点は切れない
-        else if (n <= 7) {                                       // 全グラフを調べる
-            Result r = run_parallel(geng, "-q", n, 1);
-            value = r.best;
-            Graph g;
-            if (!parse_graph6(r.g6.c_str(), g) || count_naive(g) != r.best) throw std::runtime_error("witness check failed");
-        } else {
-            long bound = 1;                                      // 事実 (2)(3)
-            for (int a = 2; a <= (n + 1) / 2; a++) {
-                const int b = n + 1 - a;
-                if (1 + c[a] + c[b] > bound) bound = 1 + c[a] + c[b];
+    int completed = 0;
+    try {
+        for (int n = 1; n <= N; n++) {
+            check_interrupted();
+            long value;
+            std::string details;
+            if (n == 1) value = 0;                                   // 1 頂点は切れない
+            else if (n <= 7) {                                       // 全グラフを調べる
+                Result r = run_parallel(geng, "-q", n, 1);
+                value = r.best;
+                Graph g;
+                if (!parse_graph6(r.g6.c_str(), g) || count_naive(g) != r.best) throw std::runtime_error("witness check failed");
+            } else {
+                long bound = 1;                                      // 事実 (2)(3)
+                for (int a = 2; a <= (n + 1) / 2; a++) {
+                    const int b = n + 1 - a;
+                    if (1 + c[a] + c[b] > bound) bound = 1 + c[a] + c[b];
+                }
+                Result r = run_parallel(geng, "-Cq", n, P);
+                if (r.graphs != BICONNECTED[n])
+                    throw std::runtime_error("unexpected number of biconnected graphs from geng");
+                Graph g;
+                if (!parse_graph6(r.g6.c_str(), g) || count_naive(g) != r.best) throw std::runtime_error("witness check failed");
+                details = "; biconnected graphs=" + std::to_string(r.graphs) +
+                          "; witness=" + r.g6 + "; cut-vertex bound=" + std::to_string(bound);
+                if (r.best >= bound) value = r.best;                 // 事実 (4)
+                else {
+                    Result rc = run_parallel(geng, "-cq", n, P);
+                    value = rc.best > 1 ? rc.best : 1;
+                    if (!parse_graph6(rc.g6.c_str(), g) || count_naive(g) != rc.best) throw std::runtime_error("witness check failed");
+                    details = "; connected graphs=" + std::to_string(rc.graphs) + "; witness=" + rc.g6;
+                }
             }
-            Result r = run_parallel(geng, "-Cq", n, P);
-            if (r.graphs != BICONNECTED[n])
-                throw std::runtime_error("unexpected number of biconnected graphs from geng");
-            Graph g;
-            if (!parse_graph6(r.g6.c_str(), g) || count_naive(g) != r.best) throw std::runtime_error("witness check failed");
-            std::fprintf(stderr, "[n=%d: %llu biconnected graphs, max %ld (%s), cut-vertex bound %ld]\n",
-                         n, r.graphs, r.best, r.g6.c_str(), bound);
-            if (r.best >= bound) value = r.best;                 // 事実 (4)
-            else {
-                Result rc = run_parallel(geng, "-cq", n, P);
-                value = rc.best > 1 ? rc.best : 1;
-                if (!parse_graph6(rc.g6.c_str(), g) || count_naive(g) != rc.best) throw std::runtime_error("witness check failed");
-            }
+            check_interrupted();
+            c[n] = value;
+            completed = n;
+            (void)std::fprintf(stderr, "n=%d: a(n)=%ld%s\n", n, value, details.c_str());
+            (void)std::fflush(stderr);
         }
         check_interrupted();
-        c[n] = value;
-        put_term(n, value);
+    } catch (...) {
+        (void)std::fprintf(stderr, "Stopped after n=%d; completed terms only.\n", completed);
+        put_sequence(c, completed);
+        throw;
     }
-    check_interrupted();
-    if (std::printf("\n") < 0 || std::fflush(stdout) != 0) throw std::runtime_error("write standard output failed");
+    put_sequence(c, completed);
     return 0;
 }
 
