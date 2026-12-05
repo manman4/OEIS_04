@@ -11,7 +11,7 @@
  *  (1) S が極小な切断集合 ⇔ G - S が非連結で、G - S のどの連結成分 C も N(C) = S（「full」）。
  *      証明: (⇒) s ∈ S について G - (S - s) は連結なので、s は G - S のすべての成分に隣接する。
  *      (⇐) s を戻すと s がすべての成分に隣接するので G - (S - s) は連結。部分集合 S' ⊂ S を除いても、
- *      ある s ∈ S - S' を含む G - S' は連結（G - (S - s) の上位グラフ）なので切断集合でない。
+ *      ある s ∈ S - S' を含む G - S' は連結（G - (S - s) に加える点も各成分に隣接する）ので切断集合でない。
  *      よって極小な切断集合 S の各点は、G - S の 2 点以上と隣接する（成分が 2 個以上あるため）。
  *  (2) 非連結なグラフ（n >= 2）は空集合だけをもつので 1 個。
  *  (3) 切断点 w をもつ連結グラフ G: G - w の成分の 1 つを D とし、G1 = G[D ∪ {w}]、G2 = G - D とする
@@ -30,25 +30,31 @@
  *    194066, 9743542, 900969091, 153620333545）と照合する。全グラフ・連結グラフを調べた n では照合しない。
  *  ・最大値を与えたグラフは、定義どおりの素朴な数え方（G - S が非連結で、どの s ∈ S についても
  *    G - (S - s) が連結）でも数え直し、一致を確かめる。
- *  ・graph6 の各行は長さ・文字・頂点数を検査し、geng の終了状態も確かめる。
+ *  ・graph6 の各行は埋め込み NUL・長さ・文字・頂点数を検査し、読み取りエラーと geng の終了状態も確かめる。
+ *  ・異常・中断時は今回起動したワーカーと列挙器を停止し、未完了の項は出力しない。
  *
- * 検証: n <= 10 を、全グラフ（geng の出力すべて）を素朴な方法で数えた結果と照合した。
- *       n = 1..10: 0, 1, 1, 2, 5, 9, 14, 20, 28, 39
+ * 検証: n <= 6 の全ラベル付きグラフと n=8 の全同型類で、全真部分集合を調べる独立実装と一致。
+ *       n <= 12 の境界グラフ、直列・並列、読み取りエラー・不正入力・資源不足・中断を検査。
+ *       通常実行の再確認は n <= 9。n=10..12 の全列挙は今回の検証対象外。
+ *       strict warnings・Clang 静的解析・UBSan・integer sanitizer を実行。
+ *       ASan は実行環境の初期化障害により未確認。
  *       時間の目安（CPU 時間）: n = 10 は約 3 分、n = 11 は約 9 時間（8 並列で約 1 時間強）、
- *       n = 12 は約 4 か月（8 並列で約 2 週間）。グラフ数（A002218）が n ごとに 100 倍以上に増えるため。
+ *       n = 12 は約 4 か月（8 並列で約 2 週間）。列挙数と 1 グラフあたりの処理量が増えるため。時間は環境に依存する見積もり。
  *
  * コンパイル: g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror 403216_01.cpp -o 403216_01
  * 実行:       ./403216_01 [N [P]]   （N の既定値 10、1 <= N <= 12。P は並列プロセス数、既定値 1、1 <= P <= 64）
  *             geng のコマンド名は環境変数 GENG で指定できる（既定値 geng。Debian/Ubuntu では nauty-geng）。
  */
 #include <cerrno>
+#include <climits>
+#include <csignal>
+#include <poll.h>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 #include <string>
-#include <vector>
 
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -169,20 +175,109 @@ struct Result {
     std::string g6;
 };
 
-// 1 つの子プロセス: geng の出力（mod 分割の r 番目）を読み、最大値と個数と最良のグラフを返す
-Result worker(const std::string &geng, const char *flags, int n, int r, int P) {
-    char cmd[512];
-    if (P > 1)
-        std::snprintf(cmd, sizeof cmd, "'%s' %s %d %d/%d", geng.c_str(), flags, n, r, P);
-    else
-        std::snprintf(cmd, sizeof cmd, "'%s' %s %d", geng.c_str(), flags, n);
-    FILE *fp = popen(cmd, "r");
-    if (!fp) throw std::runtime_error("popen failed");
+volatile sig_atomic_t interrupted = 0;
+void on_signal(int sig) { interrupted = sig; }
+
+std::runtime_error os_error(const std::string &operation, int error = errno) {
+    return std::runtime_error(operation + ": " + std::strerror(error) +
+                              " (errno=" + std::to_string(error) + ")");
+}
+void check_interrupted() {
+    if (interrupted) throw std::runtime_error("interrupted");
+}
+pid_t wait_child(pid_t pid, int &status) {
+    pid_t got;
+    do { got = waitpid(pid, &status, 0); }
+    while (got < 0 && errno == EINTR && !interrupted);
+    return got;
+}
+void check_exit(int status, const char *name) {
+    if (WIFEXITED(status) && WEXITSTATUS(status) == 0) return;
+    if (WIFEXITED(status))
+        throw std::runtime_error(std::string(name) + " exited with status " + std::to_string(WEXITSTATUS(status)));
+    if (WIFSIGNALED(status))
+        throw std::runtime_error(std::string(name) + " terminated by signal " + std::to_string(WTERMSIG(status)));
+    throw std::runtime_error(std::string(name) + " returned an unexpected wait status");
+}
+
+// 自分で起動した列挙器だけを所有し、例外でも停止・回収する。
+struct Generator {
+    pid_t pid = -1;
+    int fd = -1;
+    FILE *input = nullptr;
+    Generator() = default;
+    Generator(const Generator &) = delete;
+    Generator &operator=(const Generator &) = delete;
+    ~Generator() {
+        if (pid > 0) (void)kill(pid, SIGKILL);
+        if (input) (void)std::fclose(input);
+        if (fd >= 0) (void)close(fd);
+        if (pid > 0) {
+            int status;
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) { }
+        }
+    }
+    void finish() {
+        FILE *stream = input;
+        input = nullptr;
+        if (std::fclose(stream) != 0) throw os_error("close geng stream");
+        int status = 0;
+        if (wait_child(pid, status) != pid) throw os_error("wait for geng");
+        pid = -1; // 回収した PID に後からシグナルを送らない。
+        check_exit(status, "geng");
+    }
+};
+
+// 1 ワーカー: シェルを介さず geng を実行する。列挙器に結果用パイプを継承させない。
+Result worker(const std::string &geng, const char *flags, int n, int r, int P, int result_fd = -1) {
+    check_interrupted();
+    const std::string order = std::to_string(n), part = std::to_string(r) + "/" + std::to_string(P);
+    Generator gen;
+    int pipefd[2];
+    if (pipe(pipefd) != 0) throw os_error("create geng pipe");
+    const pid_t pid = fork();
+    if (pid < 0) {
+        const int error = errno;
+        (void)close(pipefd[0]); (void)close(pipefd[1]);
+        throw os_error("fork geng", error);
+    }
+    if (pid == 0) {
+        if (result_fd >= 0) (void)close(result_fd);
+        (void)close(pipefd[0]);
+        if (dup2(pipefd[1], STDOUT_FILENO) < 0) {
+            const int error = errno;
+            std::fprintf(stderr, "redirect geng output: %s (errno=%d)\n", std::strerror(error), error);
+            _exit(126);
+        }
+        if (pipefd[1] != STDOUT_FILENO) (void)close(pipefd[1]);
+        if (P > 1) execlp(geng.c_str(), geng.c_str(), flags, order.c_str(), part.c_str(), static_cast<char *>(nullptr));
+        else execlp(geng.c_str(), geng.c_str(), flags, order.c_str(), static_cast<char *>(nullptr));
+        const int error = errno;
+        std::fprintf(stderr, "execute geng: %s (errno=%d); check GENG\n", std::strerror(error), error);
+        _exit(127);
+    }
+    gen.pid = pid;
+    (void)close(pipefd[1]);
+    gen.fd = pipefd[0];
+    gen.input = fdopen(gen.fd, "r");
+    if (!gen.input) throw os_error("open geng stream");
+    gen.fd = -1;
     Result res;
     char line[128];
     Graph g;
-    while (std::fgets(line, sizeof line, fp)) {
-        if (!parse_graph6(line, g) || g.n != n) { pclose(fp); throw std::runtime_error("bad graph6 line from geng"); }
+    for (;;) {
+        check_interrupted();
+        // fgets の終端以外の NUL も検出できるよう未使用部分を非ゼロで埋める。
+        std::memset(line, 127, sizeof line);
+        if (!std::fgets(line, sizeof line, gen.input)) {
+            if (std::ferror(gen.input)) throw os_error("read geng stream");
+            break;
+        }
+        const size_t length = std::strlen(line);
+        if (std::memchr(line + length + 1, 0, sizeof line - length - 1))
+            throw std::runtime_error("embedded NUL in graph6 record");
+        if (!parse_graph6(line, g) || g.n != n) throw std::runtime_error("bad graph6 line from geng");
+        if (res.graphs == ULLONG_MAX) throw std::runtime_error("graph counter overflow");
         res.graphs++;
         const long c = count_fast(g);
         if (c > res.best) {
@@ -191,69 +286,117 @@ Result worker(const std::string &geng, const char *flags, int n, int r, int P) {
             while (!res.g6.empty() && (res.g6.back() == '\n' || res.g6.back() == '\r')) res.g6.pop_back();
         }
     }
-    const int st = pclose(fp);
-    if (st == -1 || !WIFEXITED(st) || WEXITSTATUS(st) != 0) throw std::runtime_error("geng failed (set GENG to the geng command)");
+    gen.finish();
     return res;
 }
 
-// P 個のプロセスで分担し、結果をまとめる
+struct Packet {
+    long best;
+    unsigned long long graphs;
+    int n, job;
+    char g6[128];
+};
+static_assert(sizeof(Packet) <= 512, "Worker result must fit the POSIX minimum PIPE_BUF");
+
+void transfer(int fd, void *buffer, size_t size, bool writing) {
+    auto *p = static_cast<unsigned char *>(buffer);
+    while (size) {
+        check_interrupted();
+        const ssize_t got = writing ? write(fd, p, size) : read(fd, p, size);
+        if (got < 0 && errno == EINTR) continue;
+        if (got < 0) throw os_error(writing ? "write worker result" : "read worker result");
+        if (got == 0) throw std::runtime_error(writing ? "worker result write made no progress" : "unexpected EOF in worker result");
+        p += static_cast<size_t>(got); size -= static_cast<size_t>(got);
+    }
+}
+
+// 各ワーカーとその列挙器は専用グループを共有する。PID は回収まで保持する。
+struct ProcessPool {
+    pid_t pids[PMAX] = {};
+    int fds[PMAX];
+    ProcessPool() { for (int &fd : fds) fd = -1; }
+    ProcessPool(const ProcessPool &) = delete;
+    ProcessPool &operator=(const ProcessPool &) = delete;
+    ~ProcessPool() {
+        for (pid_t pid : pids) if (pid > 0) {
+            (void)kill(-pid, SIGTERM); (void)kill(-pid, SIGKILL);
+        }
+        for (int fd : fds) if (fd >= 0) (void)close(fd);
+        for (pid_t pid : pids) if (pid > 0) {
+            int status;
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR) { }
+        }
+    }
+};
+
+// P=1 でも親が監督する。異常・中断時は起動済みの全グループを止めて回収する。
 Result run_parallel(const std::string &geng, const char *flags, int n, int P) {
-    if (P == 1) return worker(geng, flags, n, 0, 1);
-    std::vector<pid_t> pids;
-    std::vector<int> fds;
+    ProcessPool pool;
     for (int r = 0; r < P; r++) {
+        check_interrupted();
         int pfd[2];
-        if (pipe(pfd) != 0) throw std::runtime_error("pipe failed");
-        std::fflush(nullptr);
+        if (pipe(pfd) != 0) throw os_error("create worker result pipe");
+        (void)std::fflush(nullptr);
         const pid_t pid = fork();
-        if (pid < 0) throw std::runtime_error("fork failed");
+        if (pid < 0) {
+            const int error = errno;
+            (void)close(pfd[0]); (void)close(pfd[1]);
+            throw os_error("fork worker", error);
+        }
         if (pid == 0) {
-            close(pfd[0]);
+            if (setpgid(0, 0) != 0) {
+                const int error = errno;
+                std::fprintf(stderr, "worker %d process group: %s (errno=%d)\n", r, std::strerror(error), error);
+                _exit(3);
+            }
+            (void)signal(SIGINT, SIG_DFL); (void)signal(SIGTERM, SIG_DFL); (void)signal(SIGHUP, SIG_DFL);
+            (void)close(pfd[0]);
+            for (int fd : pool.fds) if (fd >= 0) (void)close(fd);
             int code = 0;
-            std::string out;
             try {
-                Result res = worker(geng, flags, n, r, P);
-                out = std::to_string(res.best) + " " + std::to_string(res.graphs) + " " + (res.g6.empty() ? "-" : res.g6) + "\n";
+                Result res = worker(geng, flags, n, r, P, pfd[1]);
+                Packet out{}; out.best = res.best; out.graphs = res.graphs; out.n = n; out.job = r;
+                if (res.g6.size() >= sizeof out.g6) throw std::runtime_error("oversized worker witness");
+                std::memcpy(out.g6, res.g6.c_str(), res.g6.size() + 1);
+                transfer(pfd[1], &out, sizeof out, true);
             } catch (const std::exception &e) {
                 std::fprintf(stderr, "\nworker %d: %s\n", r, e.what());
                 code = 3;
             }
-            size_t off = 0;
-            while (code == 0 && off < out.size()) {
-                const ssize_t w = write(pfd[1], out.data() + off, out.size() - off);
-                if (w < 0) { if (errno == EINTR) continue; code = 4; break; }
-                off += static_cast<size_t>(w);
-            }
-            close(pfd[1]);
+            (void)close(pfd[1]);
             _exit(code);
         }
-        close(pfd[1]);
-        pids.push_back(pid);
-        fds.push_back(pfd[0]);
+        pool.pids[r] = pid;
+        pool.fds[r] = pfd[0];
+        (void)close(pfd[1]);
+        if (setpgid(pid, pid) != 0 && errno != ESRCH) throw os_error("set worker process group");
     }
+    pollfd fds[PMAX]{};
+    for (int r = 0; r < P; r++) { fds[r].fd = pool.fds[r]; fds[r].events = POLLIN; }
     Result total;
-    bool failed = false;
-    for (int r = 0; r < P; r++) {
-        std::string buf;
-        char tmp[256];
-        for (;;) {
-            const ssize_t got = read(fds[static_cast<size_t>(r)], tmp, sizeof tmp);
-            if (got < 0) { if (errno == EINTR) continue; failed = true; break; }
-            if (got == 0) break;
-            buf.append(tmp, static_cast<size_t>(got));
+    for (int remaining = P; remaining;) {
+        check_interrupted();
+        const int ready = poll(fds, static_cast<nfds_t>(P), -1);
+        if (ready < 0 && errno == EINTR) continue;
+        if (ready < 0) throw os_error("poll worker results");
+        for (int r = 0; r < P; r++) if (fds[r].fd >= 0 && fds[r].revents) {
+            Packet result{};
+            transfer(fds[r].fd, &result, sizeof result, false);
+            if (result.n != n || result.job != r || result.best < -1 || result.best > static_cast<long>(vb(n)) ||
+                !std::memchr(result.g6, 0, sizeof result.g6) ||
+                (result.graphs == 0 ? (result.best != -1 || result.g6[0] != 0) : (result.best < 0 || result.g6[0] == 0)))
+                throw std::runtime_error("invalid worker result");
+            if (result.graphs > ULLONG_MAX - total.graphs) throw std::runtime_error("total graph counter overflow");
+            int status = 0;
+            if (wait_child(pool.pids[r], status) != pool.pids[r]) throw os_error("wait for worker");
+            pool.pids[r] = 0; // 完了パケット送信前に列挙器の終了・回収も確認済み。
+            check_exit(status, "worker");
+            (void)close(pool.fds[r]); pool.fds[r] = -1; fds[r].fd = -1;
+            total.graphs += result.graphs;
+            if (result.best > total.best) { total.best = result.best; total.g6 = result.g6; }
+            --remaining;
         }
-        close(fds[static_cast<size_t>(r)]);
-        int st = 0;
-        while (waitpid(pids[static_cast<size_t>(r)], &st, 0) < 0) { if (errno != EINTR) { failed = true; break; } }
-        if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) failed = true;
-        long best = -1;
-        unsigned long long graphs = 0;
-        char g6[128] = {0};
-        if (std::sscanf(buf.c_str(), "%ld %llu %127s", &best, &graphs, g6) != 3) { failed = true; continue; }
-        total.graphs += graphs;
-        if (best > total.best) { total.best = best; total.g6 = g6; }
     }
-    if (failed) throw std::runtime_error("a worker failed");
     return total;
 }
 
@@ -278,6 +421,7 @@ int run(int N, int P) {
     long c[NMAX + 1];
     c[0] = 0;
     for (int n = 1; n <= N; n++) {
+        check_interrupted();
         long value;
         if (n == 1) value = 0;                                   // 1 頂点は切れない
         else if (n <= 7) {                                       // 全グラフを調べる
@@ -305,9 +449,11 @@ int run(int N, int P) {
                 if (!parse_graph6(rc.g6.c_str(), g) || count_naive(g) != rc.best) throw std::runtime_error("witness check failed");
             }
         }
+        check_interrupted();
         c[n] = value;
         put_term(n, value);
     }
+    check_interrupted();
     if (std::printf("\n") < 0 || std::fflush(stdout) != 0) throw std::runtime_error("write standard output failed");
     return 0;
 }
@@ -324,10 +470,19 @@ int main(int argc, char **argv) {
         std::fprintf(stderr, "Usage: %s [N [P]]; 1 <= N <= %d, 1 <= P <= %d.\n", argv[0], NMAX, PMAX);
         return 1;
     }
+    struct sigaction action{};
+    action.sa_handler = on_signal;
+    (void)sigemptyset(&action.sa_mask);
+    if (sigaction(SIGINT, &action, nullptr) != 0 || sigaction(SIGTERM, &action, nullptr) != 0 ||
+        sigaction(SIGHUP, &action, nullptr) != 0) {
+        const int error = errno;
+        std::fprintf(stderr, "install signal handlers: %s (errno=%d)\n", std::strerror(error), error);
+        return 2;
+    }
     try {
         return run(N, P);
     } catch (const std::exception &e) {
         std::fprintf(stderr, "\nError: %s\n", e.what());
-        return 2;
+        return interrupted ? 128 + static_cast<int>(interrupted) : 2;
     }
 }
