@@ -1,6 +1,6 @@
 /*
  * A403258 (Erdős Problem #159)
- * a(n) = R(C4, K_n) = どの n 点以上のグラフにも 4-閉路 C4 か独立な n 点集合があるような最小の頂点数
+ * a(n) = R(C4, K_n) = 任意の N 頂点グラフが 4-閉路 C4 または独立な n 点集合を含むような最小の N
  *      = 1 + max{N : C4 を含まず独立数 <= n-1 の N 頂点グラフがある}。
  * n = 1..M（M <= 10）を "1, 4, 7, ..." の形で 1 項ずつ標準出力に書き出す（ファイルは作らない）。
  * -v のときは経過と各項の根拠を標準エラーに書き、標準出力は 1 行 1 項の "n a(n)"（b-file 形式）にする
@@ -173,17 +173,16 @@ void check_graph(int n, const u64 *A, int k) {
 struct Extender {
     int k = 0, m = 0;
     u64 A[MAXV] = {0};
-    KeySet *out = nullptr;
-    void dfs(int i, u64 S, u64 O, u64 M) {     // S: 近傍, O: 非隣接, M: S に隣接点を持つ頂点
+    void dfs(int i, u64 S, u64 O, u64 M, KeySet &out) {     // S: 近傍, O: 非隣接, M: S に隣接点を持つ頂点
         if (i == m) {
             u64 G[MAXV];
             for (int x = 0; x < m; x++) G[x] = A[x] | (((S >> x) & 1ULL) ? B1(m) : 0ULL);
             G[m] = S;
-            out->insert(canonical(m + 1, G));
+            out.insert(canonical(m + 1, G));
             return;
         }
-        if (!(A[i] & M)) dfs(i + 1, S | B1(i), O, M | A[i]);
-        if (!has_indep(A, O & ~A[i], k - 2)) dfs(i + 1, S, O | B1(i), M);
+        if (!(A[i] & M)) dfs(i + 1, S | B1(i), O, M | A[i], out);
+        if (!has_indep(A, O & ~A[i], k - 2)) dfs(i + 1, S, O | B1(i), M, out);
     }
 };
 // L[N] = (C4,K_k;N)-グラフの一覧（N = 1..R(C4,K_k)、最後は空）
@@ -195,9 +194,8 @@ std::vector<List> extend_all(int k) {
     E.k = k;
     for (int n = 1; n < MAXV; n++) {
         KeySet nxt;
-        E.out = &nxt;
         E.m = n;
-        for (const Key &key : L[static_cast<size_t>(n)]) { unpack(n, key, E.A); E.dfs(0, 0, 0, 0); }
+        for (const Key &key : L[static_cast<size_t>(n)]) { unpack(n, key, E.A); E.dfs(0, 0, 0, 0, nxt); }
         L.emplace_back(nxt.begin(), nxt.end());
         std::sort(L.back().begin(), L.back().end());
         if (verbose) std::fprintf(stderr, "  [(C4,K%d;%d)-graphs by vertex extension: %zu]\n", k, n + 1, L.back().size());
