@@ -47,11 +47,16 @@ FILE as its b-file mirror. Both are atomically replaced; the checkpoint is
 saved first, allowing recovery after a failed mirror update. A stable
 FILE.lock excludes concurrent runs (POSIX/macOS/Linux; do not delete it).
 Symlink aliases of FILE resolve to the same lock; hard-linked outputs and
-symlink checkpoint/lock files are rejected. Smaller M never shortens saved data.
+symlink checkpoint/lock files are rejected. Output names ending in .lock or
+.checkpoint.json (case-insensitive, including symlink targets) are reserved,
+so one run cannot replace another run's sidecar. Smaller M never shortens saved data.
 A nonempty legacy b-file without a checkpoint is refused without modification.
 --verify-existing explicitly checks every legacy term by independent exhaustive
 search before importing it. It may take a long time. Checkpoints bind their
-verification algorithm and data by SHA-256; this detects accidental changes,
+verification algorithm and data by SHA-256. The algorithm identity is captured
+once at module load after comparing the parsed source with the loaded function
+code, and does not change if the source file is edited during a run.
+This detects accidental changes,
 not a hostile party deliberately manufacturing a matching checkpoint.
 
 The previous version reported values through N=90; its timing claims are
@@ -68,6 +73,7 @@ import stat
 import sys
 import tempfile
 import time
+import types
 
 MAX_N = 150
 MAX_FILE_BYTES = 4 * 1024 * 1024
@@ -265,16 +271,44 @@ def _canonical(obj):
                       separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
-def _algorithm_digest():
-    # Bind the mathematical verifier and its mandatory witness checks, not
-    # comments, output wording, or local interpreter paths.
+def _normalised_code(code):
+    """Compare compiled functions without file paths or line-number metadata."""
+    constants = tuple(_normalised_code(value) if isinstance(value, types.CodeType)
+                      else value for value in code.co_consts)
+    return code.replace(co_consts=constants, co_filename="<verification>",
+                        co_firstlineno=1, co_linetable=b"")
+
+
+def _capture_algorithm_digest():
+    # Capture once, before computation or state-file access. Verify that the
+    # parsed source describes the functions actually loaded by this process;
+    # abort if an edit raced with module loading. Keep the existing AST digest
+    # format so unchanged mathematical code retains its checkpoint identity.
     tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
     names = {"is_valid", "independent_search", "check_witness", "compute_next"}
     body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
     if len(body) != len(names):
         raise RuntimeError("verification functions are missing")
-    text = ast.dump(ast.Module(body=body, type_ignores=[]), include_attributes=False)
+    module = ast.Module(body=body, type_ignores=[])
+    compiled = compile(module, "<verification>", "exec", dont_inherit=True,
+                       optimize=sys.flags.optimize)
+    functions = {value.co_name: value for value in compiled.co_consts
+                 if isinstance(value, types.CodeType)}
+    for name in names:
+        loaded = globals().get(name)
+        if (not isinstance(loaded, types.FunctionType) or name not in functions
+                or _normalised_code(loaded.__code__) != _normalised_code(functions[name])):
+            raise RuntimeError("source changed while loading verification functions; restart")
+    text = ast.dump(module, include_attributes=False)
     return hashlib.sha256(text.encode()).hexdigest()
+
+
+_LOADED_ALGORITHM_DIGEST = _capture_algorithm_digest()
+
+
+def _algorithm_digest():
+    # Later edits to the source file cannot relabel an already running verifier.
+    return _LOADED_ALGORITHM_DIGEST
 
 
 def _read_bytes(path):
@@ -393,7 +427,15 @@ def _atomic_write(path, data):
 class OutputStore:
     """Own the canonical output lock before any load, recovery, or write."""
     def __init__(self, path):
-        self.path = Path(path).expanduser().resolve()
+        candidate = Path(path).expanduser()
+        reserved = (".lock", ".checkpoint.json")
+        # Reserve the complete sidecar namespace, including case variants and
+        # symlink targets, before creating or opening any output artifacts.
+        if candidate.name.casefold().endswith(reserved):
+            raise ValueError("output names ending in .lock or .checkpoint.json are reserved")
+        self.path = candidate.resolve()
+        if self.path.name.casefold().endswith(reserved):
+            raise ValueError("output target is a reserved lock or checkpoint name")
         self.checkpoint = Path(str(self.path) + ".checkpoint.json")
         self.lock_path = Path(str(self.path) + ".lock")
         self.fd = None

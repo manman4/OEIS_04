@@ -224,6 +224,77 @@ class AuditTests(unittest.TestCase):
             pass
         self.assertTrue(Path(str(self.path) + ".lock").exists())
 
+    def test_reserved_output_names_cannot_replace_sidecars(self):
+        self.seed()
+        with seq.OutputStore(self.path) as store:
+            before = {p: p.read_bytes() for p in
+                      (store.path, store.lock_path, store.checkpoint)}
+            lock_inode = os.fstat(store.fd).st_ino
+            for target in (store.lock_path, store.checkpoint,
+                           self.path.with_name("upper.LOCK"),
+                           self.path.with_name("upper.CHECKPOINT.JSON")):
+                with self.assertRaises(ValueError):
+                    with seq.OutputStore(target):
+                        self.fail("reserved output path was accepted")
+                r = subprocess.run([sys.executable, "-B", str(SOURCE), "-b", str(target), "1"],
+                                   text=True, capture_output=True, timeout=10)
+                self.assertNotEqual(r.returncode, 0)
+                self.assertIn("reserved", r.stderr)
+            alias = self.path.with_name("sidecar-alias.txt")
+            alias.symlink_to(store.lock_path)
+            with self.assertRaises(ValueError):
+                seq.OutputStore(alias)
+            self.assertEqual(store.lock_path.stat().st_ino, lock_inode)
+            self.assertEqual({p: p.read_bytes() for p in before}, before)
+            # The original lock must still exclude a separate process.
+            r = subprocess.run([sys.executable, "-B", str(SOURCE), "-b", str(self.path), "1"],
+                               text=True, capture_output=True, timeout=10)
+            self.assertNotEqual(r.returncode, 0)
+            self.assertIn("locked by another process", r.stderr)
+
+    def test_digest_remains_bound_to_loaded_code_after_edit(self):
+        copy_path = self.path.with_name("running_copy.py")
+        original = SOURCE.read_text()
+        copy_path.write_text(original)
+        def load_copy(name):
+            spec = importlib.util.spec_from_file_location(name, copy_path)
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            return module
+        running = load_copy("running_copy")
+        digest = running._algorithm_digest()
+        self.assertEqual(digest, seq._algorithm_digest())
+        changed = original.replace("    return visit(1, 0)", "    return None", 1)
+        self.assertNotEqual(changed, original)
+        copy_path.write_text(changed)
+        self.assertEqual(running.independent_search(1, 1), [1])
+        self.assertEqual(running._algorithm_digest(), digest)
+        row = {"n": 1, "value": 1, "witness": [1], "proof": "increase-witness"}
+        with running.OutputStore(self.path) as store:
+            store.save([row], "1 1\n")
+        checkpoint = Path(str(self.path) + ".checkpoint.json")
+        self.assertEqual(json.loads(checkpoint.read_text())["payload"]["algorithm"], digest)
+        restarted = load_copy("restarted_copy")
+        self.assertNotEqual(restarted._algorithm_digest(), digest)
+        before = checkpoint.read_bytes()
+        with restarted.OutputStore(self.path) as store:
+            with self.assertRaises(ValueError):
+                store.load()
+        self.assertEqual(checkpoint.read_bytes(), before)
+
+    def test_digest_is_compatible_with_existing_ast_identity(self):
+        import ast
+        tree = ast.parse(SOURCE.read_text())
+        names = {"is_valid", "independent_search", "check_witness", "compute_next"}
+        body = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in names]
+        expected = hashlib.sha256(ast.dump(ast.Module(body=body, type_ignores=[]),
+                                           include_attributes=False).encode()).hexdigest()
+        self.assertEqual(seq._algorithm_digest(), expected)
+        # A race during module loading is rejected, before any checkpoint I/O.
+        with mock.patch.object(seq, "independent_search", lambda *args: None):
+            with self.assertRaises(RuntimeError):
+                seq._capture_algorithm_digest()
+
     def test_hardlinks_and_symlink_checkpoint_rejected(self):
         self.seed()
         hard = self.path.with_name("hard.txt")
