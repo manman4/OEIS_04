@@ -136,7 +136,6 @@ Key canonical(int n, const u64 *a) {
 struct Gen {
     int k = 0, m = 0;
     u64 A[64] = {0};
-    std::unordered_set<Key, KeyHash> *out = nullptr;
     // S が独立な r 点集合を含むか
     bool has_indep(u64 S, int r) const {
         if (r <= 0) return true;
@@ -145,17 +144,17 @@ struct Gen {
         const u64 rest = S & (S - 1);
         return has_indep(rest & ~A[v], r - 1) || has_indep(rest, r);
     }
-    void dfs(int i, u64 N, u64 O) {
+    void dfs(int i, u64 N, u64 O, std::unordered_set<Key, KeyHash> &out) {
         if (i == m) {
             u64 B[64];
             for (int x = 0; x < m; x++) B[x] = A[x] | (((N >> x) & 1ULL) ? bit64(m) : 0ULL);
             B[m] = N;
-            out->insert(canonical(m + 1, B));
+            out.insert(canonical(m + 1, B));
             return;
         }
-        if (!(N & A[i])) dfs(i + 1, N | bit64(i), O);                   // 近傍は独立集合（三角形なし）
+        if (!(N & A[i])) dfs(i + 1, N | bit64(i), O, out);                   // 近傍は独立集合（三角形なし）
         // 新しい頂点と非隣接の点に独立な k-1 点集合ができない（i を含むものだけ新しく調べればよい）
-        if (!has_indep((O & ~A[i]), k - 2)) dfs(i + 1, N, O | bit64(i));
+        if (!has_indep((O & ~A[i]), k - 2)) dfs(i + 1, N, O | bit64(i), out);
     }
     // R(3,k) を返す。witness に R(3,k)-1 頂点の (3,k)-グラフを 1 個入れる
     int ramsey(int k0, std::vector<u64> &witness) {
@@ -165,8 +164,8 @@ struct Gen {
         cur.push_back(pack(1, a0));
         for (int n = 1; n < GENMAX; n++) {
             std::unordered_set<Key, KeyHash> nxt;
-            out = &nxt; m = n;
-            for (const Key &key : cur) { unpack(n, key, A); dfs(0, 0, 0); }
+            m = n;
+            for (const Key &key : cur) { unpack(n, key, A); dfs(0, 0, 0, nxt); }
             if (nxt.empty()) {
                 witness.assign(static_cast<size_t>(n), 0);
                 unpack(n, cur[0], witness.data());
