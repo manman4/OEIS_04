@@ -125,6 +125,79 @@ int main() {
 '''
         execute(build('boundaries', harness, sanitizer=True), [])
         print('40-vertex mask, hash, equality and dense-target rejection passed.', flush=True)
+
+        # Count releases on normal completion and both failure paths. On
+        # macOS, also repeat the previously leaking query with heap counters.
+        lifetime_prefix = r'''#include <nauty/nauty.h>
+#include <atomic>
+#if defined(__APPLE__)
+#include <malloc/malloc.h>
+#endif
+std::atomic<unsigned> released_nauty{0}, released_util{0}, released_graph{0};
+bool fail_worker = false, fail_launch = false;
+void counted_nauty_free() { ++released_nauty; nauty_freedyn(); }
+void counted_util_free() { ++released_util; nautil_freedyn(); }
+void counted_graph_free() { ++released_graph; naugraph_freedyn(); }
+#define nauty_freedyn counted_nauty_free
+#define nautil_freedyn counted_util_free
+#define naugraph_freedyn counted_graph_free
+#define main sequence_program_main
+'''
+        changed = replace_once(source, launch,
+                               '            if (fail_launch && w == 1) throw std::runtime_error("lifetime launch failure");\n'
+                               + launch)
+        changed = replace_once(changed, worker_call, r'''                    if (fail_worker && w == 0) {
+                        const u64 triangle[3] = {6, 5, 3};
+                        Rows canonical;
+                        (void)accept(3, triangle, canonical);
+                        throw std::runtime_error("lifetime worker failure");
+                    }
+''' + worker_call)
+        lifetime_main = r'''
+#undef main
+bool release_count(unsigned expected) {
+    return released_nauty.load() == expected && released_util.load() == expected
+        && released_graph.load() == expected;
+}
+int main() {
+    nauty_check(WORDSIZE, SETWORDSNEEDED(MAXV), MAXV, NAUTYVERSIONID);
+    nthreads = 1;
+    for (int i = 0; i < 10; ++i) if (!exists(8, 13)) return 1;
+#if defined(__APPLE__)
+    malloc_statistics_t before{}, after{};
+    malloc_zone_statistics(nullptr, &before);
+#endif
+    for (int i = 0; i < 200; ++i) if (!exists(8, 13)) return 1;
+    if (!release_count(210)) return 1;
+#if defined(__APPLE__)
+    malloc_zone_statistics(nullptr, &after);
+    const auto growth = after.size_in_use > before.size_in_use
+        ? after.size_in_use - before.size_in_use : 0;
+    std::printf("Repeated-query live-heap growth: %llu bytes\n", static_cast<unsigned long long>(growth));
+    // Allow allocator caching noise; the old leak was about 1.74 MB.
+    if (growth > 65536) return 1;
+#endif
+    nthreads = 2;
+    fail_worker = true;
+    try { (void)exists(8, 13); return 1; }
+    catch (const std::runtime_error &error) {
+        if (std::string(error.what()) != "lifetime worker failure") return 1;
+    }
+    if (!release_count(212)) return 1;
+    fail_worker = false;
+    fail_launch = true;
+    try { (void)exists(8, 13); return 1; }
+    catch (const std::runtime_error &error) {
+        if (std::string(error.what()) != "lifetime launch failure") return 1;
+    }
+    return release_count(213) ? 0 : 1;
+}
+'''
+        lifetime = execute(build('workspace_lifetime', lifetime_prefix + changed + lifetime_main,
+                                 sanitizer=True), [])
+        print(lifetime.stdout.strip(), flush=True)
+        print('All three nauty workspaces released on normal and exceptional worker exits.', flush=True)
+
     print('All C++ regression checks passed.')
 
 

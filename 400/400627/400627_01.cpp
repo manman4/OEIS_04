@@ -54,6 +54,7 @@
  * 分割カウンタは 10 頂点の同型類ごとの節点数以下、従って標識付き全グラフ数 2^45 以下で long long に収まる。
  * ハッシュは 32 ビットに制限し、中間積 < 2^57。衝突時は Rows の全行を比較する。
  * スレッド内の例外・生成途中の失敗では探索を中止し、全スレッドの終了を待ってからエラーを返す。
+ * nauty の TLS 作業領域は各ワーカー自身が終了時に解放する。正常終了と例外の両方で解放される。
  * これらの入力上限は表現上の制限であり、実用的な実行時間を保証しない。
  */
 #include <nauty/nauty.h>
@@ -108,6 +109,20 @@ struct RowsHash {
             h = ((h ^ fold) * UINT64_C(16777619)) & UINT64_C(0xffffffff);
         }
         return static_cast<size_t>(h);
+    }
+};
+
+// Own nauty's per-thread scratch allocations for the entire worker lifetime.
+// Destruction runs on the owning thread after recursive search has unwound,
+// both on success and on exceptions. No parent-thread cleanup of TLS memory.
+struct NautyWorkspace {
+    NautyWorkspace() = default;
+    NautyWorkspace(const NautyWorkspace &) = delete;
+    NautyWorkspace &operator=(const NautyWorkspace &) = delete;
+    ~NautyWorkspace() noexcept {
+        nauty_freedyn();
+        nautil_freedyn();
+        naugraph_freedyn();
     }
 };
 
@@ -269,6 +284,7 @@ bool exists(int n, int t) {
         for (int w = 0; w < nthreads; w++) {
             ws[static_cast<size_t>(w)].id = w;
             th.emplace_back([&ws, &errors, w]() {
+                const NautyWorkspace workspace;
                 try {
                     const u64 a0[1] = {0};
                     ws[static_cast<size_t>(w)].level(1, a0);
