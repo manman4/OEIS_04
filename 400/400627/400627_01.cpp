@@ -1,6 +1,6 @@
 /*
- * Erdős Problem #614, k = 3
- * a(n) = f(n,3) = n 頂点のグラフで、どの 5 頂点の誘導部分グラフも最大次数 3 以上になるものの辺の最小数。
+ * A400627: Erdős Problem #614, k = 3
+ * a(n) = f(n,3) = n 頂点の単純グラフで、どの 5 頂点の誘導部分グラフも最大次数 3 以上になるものの辺の最小数。
  * n = 1, 2, ... を "0, 0, 0, 0, 3, ..." の形で 1 項ずつ標準出力に書き出す（ファイルは作らない）。
  * -v のときは経過と各項の根拠（補グラフ側の最大グラフの辺）を標準エラーに書き、標準出力は 1 行 1 項の "n a(n)" にする。
  *
@@ -10,10 +10,12 @@
  *      5 頂点で最小次数 2 以上のグラフは必ず C5、K_{2,3}、K1∨2K2（2 つの三角形が 1 点を共有）のどれかを含む
  *      （Ma–Tang のノートの k = 3 の場合）。よって a(n) = C(n,2) - ex(n), ex(n) = ex(n, {C5, K_{2,3}, K1∨2K2})。
  *      このプログラムは ex(n) を求める。以下「F なし」= 3 つのどれも部分グラフに持たない。
- *  (2) F なしの性質は部分グラフで閉じている。ex(n-1) <= ex(n) <= floor(n·ex(n-1)/(n-2))
+ *  (2) F なしの性質は部分グラフで閉じている。孤立点の追加から ex(n-1) <= ex(n)（n >= 2）。
+ *      n >= 3 では ex(n) <= floor(n·ex(n-1)/(n-2))
  *      （各頂点を除いた n 個のグラフの辺数の和は (n-2)e）。
- *  (3) 最小次数の頂点の追加: e 本以上の辺を持つ n 頂点の F なしグラフ G の最小次数 δ は floor(2e/n) 以下で、
- *      G から最小次数の頂点 v を除いたグラフは e - floor(2e/n) 本以上の辺を持つ（e - floor(2e/n) は e について単調）。
+ *  (3) 最小次数の頂点の追加: 実際の辺数を E、探索目標を t（E >= t）とする。最小次数 δ <= floor(2E/n) なので、
+ *      最小次数の頂点を除くと E-floor(2E/n) 本以上の辺が残る。n >= 2 でこの式は E について単調だから、
+ *      残る辺数は t-floor(2t/n) 以上である。
  *      よって「n 頂点で t 本以上」のグラフは、「n-1 頂点で t - floor(2t/n) 本以上」のグラフに次数最小の頂点を
  *      加えて全部得られる。新しい頂点 v の次数 d は、すべての頂点の次数が d 以上になるように選ぶ
  *      （H で次数 d-1 の頂点は必ず v と隣接、次数 d-2 以下の頂点があれば不可）。
@@ -23,26 +25,36 @@
  *                  S の 2 点の共通の隣接点が H に 2 個以上ない（v が 3 点の側）。
  *        K1∨2K2:   H[S] に互いに素な 2 辺がない（v が中心）、S の隣接 2 点 a, c について、c の近傍から a を除いた
  *                  部分に辺がない（c が中心で v を含む三角形 v-a-c と、c を通る別の三角形）。
- *  (5) 同型なものは McKay の canonical augmentation で 1 回ずつ作る: 子 G を受け入れるのは、新しい頂点が
+ *  (5) 中間グラフは McKay の canonical augmentation で同型類ごとに 1 回ずつ作る。受け入れるのは、新しい頂点が
  *      「nauty の標準ラベルで最初に来る最小次数の頂点」と同じ軌道にあるときだけ。同じ親からの重複は親ごとに除く。
  *      どの G も G - w（w は上の頂点）を親として作られるので漏れはなく、違う親から同じ G は作られない。
+ *      最終段では存在するグラフを一つ見つければよいため、標準化を省く。
  *  各 n で、t = (2) の上界から下げながら「t 本以上の F なしグラフがあるか」を調べ、最初にあった t が ex(n)。
  *  見つかったグラフは、5 点集合をすべて調べる素朴なコードで、補グラフが元の条件を満たすことを確かめる（下界）。
- *  別に確かめたこと: n <= 10 は全グラフ（nauty geng）の総当たり、n <= 26 は一覧を全部持つ別実装と一致。
+ *  検証範囲: n <= 8 の辺数別列挙個数を C 版（geng と Burnside 計数で検証済み）と照合。
+ *  6 頂点までの親への近傍追加を直接判定と照合し、n <= 16 の値を C 版および 1・2・8 スレッドで比較した。
+ *  n <= 14 は先行する別方式の計算とも一致。以前記載されていた n <= 26 の別実装照合には再現資料がなく、
+ *  このファイルでは検証済み範囲に含めない。
  *
- * 結果: n = 1..28: 0, 0, 0, 0, 3, 7, 11, 15, 22, 29, 37, 45, 54, 63, 76, 88, 101, 114, 129, 144, 160, 176,
+ * 参考値（元の実装の記録。本修正で n >= 17 を再計算しておらず、探索には使わない）: n = 1..28: 0, 0, 0, 0, 3, 7, 11, 15, 22, 29, 37, 45, 54, 63, 76, 88, 101, 114, 129, 144, 160, 176,
  *       197, 216, 237, 258, 280, 302
  *       （ex(n) = 0, 1, 3, 6, 7, 8, 10, 13, 14, 16, 18, 21, 24, 28, 29, 32, 35, 39, 42, 46, 50, 55, 56, 60, 63, 67, 71, 76）
- *       時間の目安（1 コア）: n = 25 まで約 1 分、n = 26 まで約 3 分、n = 27 まで約 8 分、n = 28 まで約 13 分。
- *       1 項ごとに 2〜3 倍。
- *       -j P で P スレッドに分けて計算できる。
+ *       元の実装で報告された参考時間（1 コア、機種依存、本修正版では未計測）: n = 25 まで約 1 分、n = 26 まで約 3 分、n = 27 まで約 8 分、n = 28 まで約 13 分。
+ *       -j P で P スレッドに分けて計算できる。P > 1 には TLS 対応の nauty が必要。
  *
  * コンパイル（nauty が必要。mac は brew install nauty）:
  *   nauty_prefix=$(brew --prefix nauty)
- *   clang++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -pthread \
- *     -isystem "$nauty_prefix/include" erdos614_01.cpp -L"$nauty_prefix/lib" -lnauty -o erdos614_01
- *   Linux: g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -pthread erdos614_01.cpp -o erdos614_01 -lnauty
- * 実行:       ./erdos614_01 [-v] [-j P] [M]   （M: 最後の n、既定値 30、1 <= M <= 40）
+ *   /usr/bin/xcrun --sdk macosx clang++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -pthread \
+ *     -isystem "$nauty_prefix/include" 400627_01.cpp -L"$nauty_prefix/lib" -lnauty -o 400627_01_cpp
+ *   Linux: g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -pthread 400627_01.cpp -o 400627_01_cpp -lnauty
+ * 実行:       ./400627_01_cpp [-v] [-j P] [M]   （M: 最後の n、既定値 30、1 <= M <= 40、1 <= P <= 256）
+ *
+ * 境界: n <= 40、マスクのシフト幅 <= 40、辺数 <= 780、次数和 <= 1560、n*ex(n-1) <= 29640。
+ * T の計算も 0..1560 内であり、配列は MAXV=48 頂点分を確保する。
+ * 分割カウンタは 10 頂点の同型類ごとの節点数以下、従って標識付き全グラフ数 2^45 以下で long long に収まる。
+ * ハッシュは 32 ビットに制限し、中間積 < 2^57。衝突時は Rows の全行を比較する。
+ * スレッド内の例外・生成途中の失敗では探索を中止し、全スレッドの終了を待ってからエラーを返す。
+ * これらの入力上限は表現上の制限であり、実用的な実行時間を保証しない。
  */
 #include <nauty/nauty.h>
 
@@ -55,6 +67,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <exception>
 #include <mutex>
 #include <stdexcept>
 #include <string>
@@ -66,6 +79,7 @@ namespace {
 
 constexpr int MMAX = 40;
 constexpr int MAXV = 48;
+static_assert(MMAX < 64 && MMAX <= MAXV, "vertex masks and arrays must cover MMAX");
 constexpr int SPLIT = 10;           // スレッドへの分け方: この頂点数の節点を順に配る
 bool verbose = false;
 
@@ -84,10 +98,16 @@ struct Rows {
     }
 };
 struct RowsHash {
-    size_t operator()(const Rows &k) const {
-        u64 h = static_cast<u64>(k.n);
-        for (int i = 0; i < k.n; i++) h = (h ^ k.r[static_cast<size_t>(i)]) * 0x9E3779B97F4A7C15ULL;
-        return static_cast<size_t>(h ^ (h >> 29));
+    size_t operator()(const Rows &k) const noexcept {
+        // Bucket selection only. h and fold are <2^32, so each product is
+        // <2^57; explicit masking replaces implicit unsigned overflow.
+        u64 h = UINT64_C(2166136261) ^ static_cast<u64>(k.n);
+        for (int i = 0; i < k.n; i++) {
+            const u64 row = k.r[static_cast<size_t>(i)];
+            const u64 fold = (row & UINT64_C(0xffffffff)) ^ (row >> 32);
+            h = ((h ^ fold) * UINT64_C(16777619)) & UINT64_C(0xffffffff);
+        }
+        return static_cast<size_t>(h);
     }
 };
 
@@ -95,6 +115,7 @@ struct RowsHash {
 int target_n = 0;
 int T[MAXV + 1];                     // 各頂点数で必要な辺の数（事実 (3)）
 std::atomic<bool> found(false);
+std::atomic<bool> stop_requested(false); // Cancellation is not a positive existence result.
 std::mutex wmutex;
 u64 witness[MAXV];
 int nthreads = 1;
@@ -172,7 +193,7 @@ struct Extender {
         return false;
     }
     void dfs(int i, u64 S, int k, u64 forb, int edges_in_S) {
-        if (found.load(std::memory_order_relaxed)) return;
+        if (found.load(std::memory_order_relaxed) || stop_requested.load(std::memory_order_relaxed)) return;
         if (k == d) { if (!(must & ~S)) emit(S); return; }
         if (i == n || k + pc(allowed & ~(B1(i) - 1)) < d) return;
         const bool can = ((allowed >> i) & 1ULL) && !((forb >> i) & 1ULL);
@@ -206,7 +227,7 @@ struct Extender {
 
 void Worker::level(int n, const u64 *A) {
     if (n == SPLIT && nthreads > 1 && (split_counter++ % nthreads) != id) return;
-    if (found.load(std::memory_order_relaxed)) return;
+    if (found.load(std::memory_order_relaxed) || stop_requested.load(std::memory_order_relaxed)) return;
     int e = 0;
     for (int i = 0; i < n; i++) e += pc(A[i]);
     e /= 2;
@@ -224,7 +245,7 @@ void Worker::level(int n, const u64 *A) {
             if (E.deg[x] >= d - 1) E.allowed |= B1(x);
         }
         E.dfs(0, 0, 0, 0, 0);
-        if (found.load()) return;
+        if (found.load() || stop_requested.load(std::memory_order_relaxed)) return;
     }
 }
 
@@ -235,22 +256,37 @@ bool exists(int n, int t) {
     T[n] = t;
     for (int k = n; k >= 2; k--) T[k - 1] = std::max(0, T[k] - (2 * T[k]) / k);
     found.store(false);
-    std::vector<std::thread> th;
+    stop_requested.store(false);
     std::vector<Worker> ws(static_cast<size_t>(nthreads));
-    std::vector<std::string> errors(static_cast<size_t>(nthreads));
-    for (int w = 0; w < nthreads; w++) {
-        ws[static_cast<size_t>(w)].id = w;
-        th.emplace_back([&ws, &errors, w]() {
-            try {
-                const u64 a0[1] = {0};
-                ws[static_cast<size_t>(w)].level(1, a0);
-            } catch (const std::exception &ex) {
-                errors[static_cast<size_t>(w)] = ex.what();
-            }
-        });
+    std::vector<std::exception_ptr> errors(static_cast<size_t>(nthreads));
+    // Captured data outlives th. Reserve before launching any thread.
+    std::vector<std::thread> th;
+    th.reserve(static_cast<size_t>(nthreads));
+    const auto join_all = [&th]() {
+        for (auto &x : th) if (x.joinable()) x.join();
+    };
+    try {
+        for (int w = 0; w < nthreads; w++) {
+            ws[static_cast<size_t>(w)].id = w;
+            th.emplace_back([&ws, &errors, w]() {
+                try {
+                    const u64 a0[1] = {0};
+                    ws[static_cast<size_t>(w)].level(1, a0);
+                } catch (...) {
+                    // exception_ptr avoids allocating an error-message string
+                    // during allocation failure. Each thread owns its slot.
+                    errors[static_cast<size_t>(w)] = std::current_exception();
+                    stop_requested.store(true, std::memory_order_relaxed);
+                }
+            });
+        }
+    } catch (...) {
+        stop_requested.store(true, std::memory_order_relaxed);
+        join_all();
+        throw;
     }
-    for (auto &x : th) x.join();
-    for (const std::string &s : errors) if (!s.empty()) throw std::runtime_error(s);
+    join_all();
+    for (const auto &error : errors) if (error) std::rethrow_exception(error);
     return found.load();
 }
 
@@ -288,6 +324,10 @@ bool parse_int(const char *text, int lo, int hi, int *value) {
 }
 
 int run(int M) {
+#if !defined(HAVE_TLS) || !HAVE_TLS
+    if (nthreads > 1)
+        throw std::runtime_error("parallel execution requires TLS-enabled nauty; use -j 1");
+#endif
     nauty_check(WORDSIZE, SETWORDSNEEDED(MAXV), MAXV, NAUTYVERSIONID);
     std::vector<int> ex(static_cast<size_t>(M + 1), 0);
     const auto t0 = std::time(nullptr);
@@ -338,6 +378,9 @@ int main(int argc, char **argv) {
         return run(M);
     } catch (const std::exception &e) {
         std::fprintf(stderr, "\nError: %s\n", e.what());
+        return 2;
+    } catch (...) {
+        std::fprintf(stderr, "\nError: unknown exception; unfinished term is not certified\n");
         return 2;
     }
 }
