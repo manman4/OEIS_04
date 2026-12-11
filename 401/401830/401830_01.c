@@ -22,6 +22,20 @@
  * collection of disjoint unhit clauses needs at least as many new labels.
  * Clauses are only cached as an acceleration; a full cache loses no branch.
  *
+ * Stronger necessary bounds use arithmetic progressions X of q vertices.
+ * Their induced graph is again a sum graph after translation and scaling.
+ * If its selected-label count is t and alpha(G)<=r, then t>=f(q+1)-r.
+ * Previously computed exact terms, and elementary lower bounds otherwise,
+ * therefore give at-least constraints on B intersect sums(X).
+ * For q<=14, all B and C are additionally enumerated by a subset transform
+ * to compute the exact least t with alpha<=r. No numerical terms are embedded.
+ * Sum-label residue classes modulo d are disjoint. Their remaining demands
+ * can be added; vertex classes mapping to the same sum class contribute their
+ * maximum demand, never their sum. If all remaining choices must lie in a
+ * mask, restrict to it; if every available label is required, force it.
+ * Forced labels are undone on every return, including interruption.
+ * These are necessary bounds only; final existence uses the exact oracle.
+ *
  * Independent-set decisions are clique decisions in the complement. Greedy
  * proper coloring bounds clique size; reverse-order branching is exhaustive.
  * The greedy coloring groups cliques of the original graph. Returned sets
@@ -35,6 +49,8 @@
  * Empty B and one maximum matching give witnessed upper bounds. Increasing
  * m by one cannot decrease the minimum: restrict any B to the old sums and
  * any graph to the old vertices. A preceding exact term is a lower bound.
+ * Conversely its attaining B embeds in the next graph, adding one vertex,
+ * so f(n)<=f(n-1)+1; its retained B witnesses this upper bound.
  *
  * Build in this directory (C11, GCC or Clang, no libraries):
  *   cc -O3 -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror 401830_01.c -o 401830_01
@@ -51,6 +67,12 @@
  * Mask shifts are 0..63, vertex recursion <=64, outer recursion <=64.
  * Pair indices <=124, arrays are statically bounded, r/K/b <=64. Matching
  * sizes <=32, graph degree <=63, actual sums <=257. No allocation is used.
+ * Static workspace includes a 2^25-byte subset table and <=8192 cardinality
+ * bounds. Small-table masks/indices are <=2^25-1; transform endpoints <=2^25.
+ * AP arithmetic uses valid vertices <=63, sum labels <=124. Residue arrays
+ * have 65 entries, and their summed demands are <=64*125=8000.
+ * Missing cache/card entries only weaken pruning. Exact-term reuse is local
+ * to this process, never imported from an unverified saved table.
  * Progress counters saturate at UINT64_MAX and do not affect search logic.
  * All logical operations are integer-exact. Timing alone uses floating point.
  * Source: https://www.erdosproblems.com/788 (definition only).
@@ -70,10 +92,11 @@
 #define MAXV 64
 #define MAXSUM 125
 #define CACHE 2048
+#define CARD_CAP 8192
 
 typedef struct { uint64_t lo, hi; } Labels;
 static const Labels empty_labels = {0, 0};
-static int m, nsums;
+static int m, nsums, weights[MAXSUM];
 static uint64_t adj[MAXV], vertices;
 static Labels selected, answer, clauses[CACHE];
 static int clause_count, budget, target;
@@ -82,6 +105,18 @@ static unsigned ticks;
 static volatile sig_atomic_t interrupted;
 static bool timed_out;
 static unsigned seconds_limit;
+/* certified[n] stores f(n)+1; zero means no exact value computed here. */
+static int certified[MAXV + 2];
+typedef struct { Labels mask; int need; } Card;
+static Card cards[CARD_CAP];
+static int card_count;
+static int simple_alpha_bound(int b);
+#define SMALL 14
+#define SMALL_MASKS (1u << (2 * SMALL - 3))
+static unsigned char small_best[SMALL_MASKS];
+static int small_cost[SMALL + 1][SMALL + 1];
+static int small_done;
+static int residue_begin[MAXV + 1], residue_end[MAXV + 1];
 static struct timespec started;
 
 static int pc(uint64_t x) { return __builtin_popcountll(x); }
@@ -119,14 +154,17 @@ static double elapsed(void) {
     return (double)(now.tv_sec - started.tv_sec)
          + (double)(now.tv_nsec - started.tv_nsec) / 1000000000.0;
 }
-static bool stopped(void) {
-    if (interrupted || timed_out) return true;
-    ticks = (ticks + 1u) & 1023u;
-    if (ticks == 0 && seconds_limit != 0) {
+static bool deadline_reached(void) {
+    if (seconds_limit != 0 && !timed_out) {
         const double t = elapsed();
         if (t < 0 || t >= (double)seconds_limit) timed_out = true;
     }
     return timed_out;
+}
+static bool stopped(void) {
+    if (interrupted || timed_out) return true;
+    ticks = (ticks + 1u) & 1023u;
+    return ticks == 0 ? deadline_reached() : false;
 }
 static void toggle_edges(int s) {
     for (int i = 0; i < m; ++i) {
@@ -199,9 +237,8 @@ static int edge_count(int s) {
     }
     return count;
 }
-static int label_search(Labels allowed, int used) {
-    count_node(&search_nodes);
-    if (stopped()) return -1;
+static int label_search(Labels allowed, int used);
+static int label_body(Labels allowed, int used) {
     Labels choice = empty_labels, packed = empty_labels;
     int smallest = MAXSUM + 1, packing = 0;
     for (int i = 0; i < clause_count; ++i) {
@@ -231,7 +268,7 @@ static int label_search(Labels allowed, int used) {
         /* Central sums create the most edges and tend to shorten the proof. */
         int s = -1, score = -1;
         for (Labels q = choice; nonempty(q);) {
-            const int v = pop_label(&q), d = edge_count(v);
+            const int v = pop_label(&q), d = weights[v];
             if (d > score) { score = d; s = v; }
         }
         remove_label(&choice, s); remove_label(&allowed, s);
@@ -241,6 +278,154 @@ static int label_search(Labels allowed, int used) {
         if (result != 0) return result;
     }
     return 0;
+}
+/* Every arithmetic progression X with q vertices induces the same type of
+ * sum graph. Thus |B intersect sums(X)| + alpha(G[X]) >= f(q+1).
+ * If alpha(G)<=target, this gives a necessary cardinality constraint.
+ * Only exact values computed in this run, or proved elementary lower bounds,
+ * are used. Restricting an extension to a mask, or forcing its last possible
+ * labels, preserves ALL feasible extensions. The local trail restores edges.
+ */
+static int label_search(Labels allowed, int used) {
+    count_node(&search_nodes);
+    if (stopped()) return -1;
+    Labels forced = empty_labels;
+    int result = 0;
+    bool changed;
+    do {
+        changed = false;
+        for (int d = 2; d <= m; ++d) {
+            int needed = 0;
+            for (int i = residue_begin[d]; i < residue_end[d]; ++i) {
+                const int deficit = cards[i].need
+                    - label_count(intersection(cards[i].mask, selected));
+                if (deficit > 0) needed += deficit;
+            }
+            if (needed > budget - used) goto done;
+        }
+        for (int i = 0; i < card_count; ++i) {
+            const int deficit = cards[i].need
+                              - label_count(intersection(cards[i].mask, selected));
+            if (deficit <= 0) continue;
+            const int remaining = budget - used;
+            if (deficit > remaining) goto done;
+            const Labels free_labels = intersection(cards[i].mask, allowed);
+            const int count = label_count(free_labels);
+            if (count < deficit) goto done;
+            if (deficit == remaining && label_count(allowed) != count) {
+                allowed = free_labels; changed = true;
+            }
+            if (count == deficit) {
+                for (Labels q = free_labels; nonempty(q);) {
+                    const int v = pop_label(&q);
+                    insert(&selected, v); insert(&forced, v);
+                    remove_label(&allowed, v); toggle_edges(v); ++used;
+                }
+                changed = true;
+            }
+        }
+    } while (changed);
+    result = label_body(allowed, used);
+done:
+    for (Labels q = forced; nonempty(q);) {
+        const int v = pop_label(&q); toggle_edges(v); remove_label(&selected, v);
+    }
+    return result;
+}
+static int lower_for_vertices(int q) {
+    if (certified[q + 1]) return certified[q + 1] - 1;
+    /* Same degree and two-matching bounds as simple_alpha_bound, for q. */
+    int lower = q;
+    for (int b = 1; b < q; ++b) {
+        const int alpha = b <= 2 ? (q + 1) / 2 : (q + b) / (b + 1);
+        if (b + alpha < lower) lower = b + alpha;
+    }
+    return lower;
+}
+/* Exhaustive subset transform for all sum graphs on <=14 vertices.
+ * best[S] is the largest |C| whose pair-sum labels are contained in S.
+ * For B, alpha=best[all_labels minus B]. This table is computed, not stored
+ * numerical sequence data. At most 2^25 bytes and 25-bit unsigned masks.
+ */
+static int prepare_small(void) {
+    const int limit = m < SMALL ? m : SMALL;
+    for (int q = small_done + 1; q <= limit; ++q) {
+        const int sums = q >= 2 ? 2 * q - 3 : 0;
+        const unsigned length = 1u << sums;
+        memset(small_best, 0, length);
+        for (unsigned c = 0; c < (1u << q); ++c) {
+            unsigned mask = 0;
+            for (int i = 0; i < q; ++i) if (c & (1u << i))
+                for (int j = i + 1; j < q; ++j) if (c & (1u << j)) mask |= 1u << (i + j - 1);
+            const int size = __builtin_popcount(c);
+            if (size > small_best[mask]) small_best[mask] = (unsigned char)size;
+        }
+        for (unsigned step = 1; step < length; step <<= 1) {
+            if (interrupted || deadline_reached()) return -1;
+            for (unsigned base = 0; base < length; base += 2u * step)
+                for (unsigned offset = 0; offset < step; ++offset) {
+                    const unsigned lo = base + offset, hi = lo + step;
+                    if (small_best[lo] > small_best[hi]) small_best[hi] = small_best[lo];
+                }
+        }
+        for (int r = 0; r <= q; ++r) small_cost[q][r] = sums + 1;
+        for (unsigned bset = 0; bset < length; ++bset) {
+            if ((bset & 65535u) == 0 && (interrupted || deadline_reached())) return -1;
+            const int alpha = small_best[(length - 1u) ^ bset];
+            const int count = __builtin_popcount(bset);
+            if (count < small_cost[q][alpha]) small_cost[q][alpha] = count;
+        }
+        for (int r = 1; r <= q; ++r)
+            if (small_cost[q][r - 1] < small_cost[q][r]) small_cost[q][r] = small_cost[q][r - 1];
+        small_done = q;
+    }
+    return 0;
+}
+static int required_labels(int q) {
+    if (target >= q) return 0;
+    if (q <= small_done) return small_cost[q][target];
+    const int value = lower_for_vertices(q) - target;
+    return value > 0 ? value : 0;
+}
+static void add_card(Labels mask, int need) {
+    if (need > 0 && card_count < CARD_CAP) {
+        cards[card_count].mask = mask; cards[card_count++].need = need;
+    }
+}
+static void build_cards(void) {
+    card_count = 0;
+    /* Each group partitions ALL sum labels by residue modulo d, so its
+     * outstanding requirements can be added without double-counting labels.
+     * Two vertex classes can map to the same sum class (when d is even);
+     * use their maximum requirement, never their sum.
+     */
+    for (int d = 2; d <= m; ++d) {
+        int need[MAXV] = {0};
+        for (int a = 0; a < d && a < m; ++a) {
+            const int q = 1 + (m - 1 - a) / d;
+            const int residue = (2 * a + d - 1) % d;
+            const int value = required_labels(q);
+            if (value > need[residue]) need[residue] = value;
+        }
+        residue_begin[d] = card_count;
+        for (int r = 0; r < d; ++r) if (need[r] > 0) {
+            Labels mask = empty_labels;
+            for (int v = r; v < nsums; v += d) insert(&mask, v);
+            add_card(mask, need[r]);
+        }
+        residue_end[d] = card_count;
+    }
+    for (int q = 2; q < m; ++q) {
+        const int need = required_labels(q);
+        if (need == 0 || (q > 2 && need == required_labels(q - 1))) continue;
+        for (int d = 1; d * (q - 1) < m; ++d) {
+            for (int a = 0; a + d * (q - 1) < m; ++a) {
+                Labels mask = empty_labels;
+                for (int k = 1; k <= 2 * q - 3; ++k) insert(&mask, 2 * a + d * k - 1);
+                add_card(mask, need);
+            }
+        }
+    }
 }
 static int simple_alpha_bound(int b) {
     if (b == 0) return m;
@@ -252,7 +437,7 @@ static int decision(int k) {
     for (int s = 0; s < nsums; ++s) insert(&all, s);
     for (budget = 1; budget < k && budget <= nsums; ++budget) {
         if (budget + simple_alpha_bound(budget) > k) continue;
-        target = k - budget; clause_count = 0; selected = empty_labels;
+        target = k - budget; build_cards(); clause_count = 0; selected = empty_labels;
         memset(adj, 0, sizeof(adj));
         fprintf(stderr, "  target=%d, sum budget=%d\n", k, budget);
         const int result = label_search(all, 0);
@@ -263,13 +448,21 @@ static int decision(int k) {
 static int term(int n, int previous, int *lower, int *upper) {
     m = n - 1; nsums = m >= 2 ? 2 * m - 3 : 0;
     vertices = m == 64 ? UINT64_MAX : bit(m) - 1;
+    const Labels preceding_answer = answer;
     answer = empty_labels; selected = empty_labels;
     search_nodes = 0; independent_nodes = 0; ticks = 0; timed_out = false;
     if (clock_gettime(CLOCK_MONOTONIC, &started) != 0) return -2;
+    for (int s = 0; s < nsums; ++s) weights[s] = edge_count(s);
     *upper = m;
     for (int s = 0; s < nsums; ++s) {
         const int value = 1 + m - edge_count(s);
         if (value < *upper) { *upper = value; answer = empty_labels; insert(&answer, s); }
+    }
+    /* The preceding witnessed sum graph embeds as an induced subgraph.
+     * Adding one vertex increases alpha by at most one, so f(n)<=f(n-1)+1.
+     */
+    if (previous >= 0 && previous + 1 < *upper) {
+        *upper = previous + 1; answer = preceding_answer;
     }
     *lower = *upper;
     for (int b = 0; b < *upper && b <= nsums; ++b) {
@@ -277,6 +470,7 @@ static int term(int n, int previous, int *lower, int *upper) {
         if (bound < *lower) *lower = bound;
     }
     if (previous > *lower) *lower = previous;
+    if (prepare_small() < 0) return -1;
     while (*lower < *upper) {
         const int result = decision(*lower);
         if (result < 0) return -1;
@@ -337,7 +531,7 @@ int main(int argc, char **argv) {
             else { fprintf(stderr, "n=%u unfinished: %d..%d\n", n, lower, upper); status = interrupted ? 130 : 3; }
             break;
         }
-        values[completed++] = lower; previous = lower;
+        values[completed++] = lower; previous = lower; certified[n] = lower + 1;
         fprintf(stderr, "n=%u: f(n)=%d, nodes=%" PRIu64 ", independent nodes=%" PRIu64 ", %.3fs; B={", n, lower, search_nodes, independent_nodes, elapsed());
         for (Labels q = answer; nonempty(q);) {
             const int s = pop_label(&q);
