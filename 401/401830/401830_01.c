@@ -10,7 +10,7 @@
  * For m>=2, exactly 2m-3 labels can matter; for m<=1, none can.
  * Other elements of B can be deleted without changing C, reducing the cost.
  * Thus restricting B to these sums preserves the minimum. C is an independent
- * set of the graph with edge ij iff i+j-1 belongs to B.
+ * set of the graph with edge ij iff the sum label i+j-1 is selected.
  *
  * For a target K<m, try every feasible budget 1<=b<K: B empty costs m,
  * and b>=K cannot work because alpha>=1 for m>0. It suffices to
