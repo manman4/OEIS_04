@@ -26,6 +26,10 @@
  *  (5) 安全性: f(n) = f(n-1) のときは見つけた B の α を厳密に計算し直して |B| + α <= f(n-1) を確かめる。
  *      f(n) = f(n-1) + 1 のときは、上界の B（前の n の B。元の座標では +2）の α も確かめ、下界は全部の K の判定が
  *      「ない」ことによる（SAT の充足不能の判定と、独立集合の厳密な探索に依存する）。
+ *      節番号・変数番号・再始動の整数演算・統計カウンタの上限、またはメモリ確保失敗は例外として扱い、
+ *      終了コード 2 で停止する。これを充足不能とは扱わず、未確定の現在項も出力しない。
+ *      Luby 列は符号なし 64 ビットで計算し、全正整数入力（UINT64_MAX 以下）でシフトと減算が範囲内となる。
+ *      節数 <= INT_MAX、変数数 <= INT_MAX/2 を保つので、節 ID・リテラル・ヒープ・trail の int 変換も範囲内。
  *  別に確かめたこと: n <= 14 は B の全部の部分集合の総当たり、n <= 28 は別の分枝限定、n <= 37 は Python + CaDiCaL 版と一致。
  *
  * 結果: n = 1..40: 0, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 13, 14, 14,
@@ -40,6 +44,8 @@
 #include <array>
 #include <cerrno>
 #include <cstdint>
+#include <cinttypes>
+#include <limits>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -53,12 +59,35 @@ namespace {
 
 bool verbose = false;
 
+// Limits abort the current computation; they never mean UNSAT or optimality.
+uint64_t checked_add(uint64_t a, uint64_t b, const char *what) {
+    if (a > std::numeric_limits<uint64_t>::max() - b) throw std::overflow_error(what);
+    return a + b;
+}
+uint64_t checked_multiply(uint64_t a, uint64_t b, const char *what) {
+    if (b != 0 && a > std::numeric_limits<uint64_t>::max() / b) throw std::overflow_error(what);
+    return a * b;
+}
+int checked_clause_id(size_t count) {
+    // Keep both the clause count and every stored nonnegative ID within int.
+    if (count >= static_cast<size_t>(std::numeric_limits<int>::max()))
+        throw std::length_error("SAT clause ID limit reached; current term unfinished");
+    return static_cast<int>(count);
+}
+
 // =============================== 小さな CDCL SAT ソルバー ===============================
 class Sat {
   public:
-    int new_var() { int v = nvars++; assigns.push_back(0); level.push_back(0); reason.push_back(-1); activity.push_back(0.0);
-                    phase.push_back(0); seen.push_back(0); watches.emplace_back(); watches.emplace_back(); heap_insert(v); return v; }
-    static int lit(int v, bool neg) { return 2 * v + (neg ? 1 : 0); }
+    int new_var() {
+        if (nvars >= variable_limit) throw std::length_error("SAT variable ID limit reached; current term unfinished");
+        const int v = nvars++;
+        assigns.push_back(0); level.push_back(0); reason.push_back(-1); activity.push_back(0.0);
+        phase.push_back(0); seen.push_back(0); watches.emplace_back(); watches.emplace_back(); heap_insert(v); return v;
+    }
+    static int lit(int v, bool neg) {
+        if (v < 0 || v >= variable_limit) throw std::out_of_range("SAT literal ID limit reached; current term unfinished");
+        return 2 * v + (neg ? 1 : 0);
+    }
     bool add_clause(std::vector<int> c) {           // 0 段階で節を加える。矛盾したら false
         if (!ok) return false;
         cancel_until(0);
@@ -73,7 +102,7 @@ class Sat {
         }
         if (d.empty()) { ok = false; return false; }
         if (d.size() == 1) { enqueue(d[0], -1); if (propagate() >= 0) ok = false; return ok; }
-        attach(static_cast<int>(clauses.size()), d, false);
+        attach(d, false);
         return true;
     }
     // 1: 充足（model に値）、0: 充足不能
@@ -81,24 +110,31 @@ class Sat {
         if (!ok) return 0;
         cancel_until(0);
         if (propagate() >= 0) { ok = false; return 0; }
-        long long conflicts = 0, restart_limit = 100;
-        int luby_i = 1;
+        uint64_t conflicts = 0, restart_limit = 100, luby_i = 1;
         size_t max_learnts = clauses.size() / 3 + 1000;
         while (true) {
             const int confl = propagate();
             if (confl >= 0) {
-                conflicts++;
+                conflicts = checked_add(conflicts, 1, "SAT conflict counter limit reached; current term unfinished");
                 if (decision_level() == 0) { ok = false; return 0; }
                 std::vector<int> learnt; int bt;
                 analyze(confl, learnt, bt);
                 cancel_until(bt);
                 if (learnt.size() == 1) enqueue(learnt[0], -1);
-                else { const int ci = static_cast<int>(clauses.size()); attach(ci, learnt, true); enqueue(learnt[0], ci); }
+                else { const int ci = attach(learnt, true); enqueue(learnt[0], ci); }
                 var_inc *= 1.0 / 0.95;
                 if (conflicts >= restart_limit) {
                     cancel_until(0);
-                    restart_limit = conflicts + 100 * luby(luby_i++);
-                    if (num_learnts > max_learnts) { reduce(); max_learnts += max_learnts / 10; }
+                    const uint64_t interval = checked_multiply(100, luby(luby_i), "SAT restart interval limit reached; current term unfinished");
+                    restart_limit = checked_add(conflicts, interval, "SAT restart counter limit reached; current term unfinished");
+                    luby_i = checked_add(luby_i, 1, "SAT Luby index limit reached; current term unfinished");
+                    if (num_learnts > max_learnts) {
+                        reduce();
+                        const size_t increment = max_learnts / 10;
+                        if (max_learnts > std::numeric_limits<size_t>::max() - increment)
+                            throw std::overflow_error("SAT learned-clause threshold limit reached; current term unfinished");
+                        max_learnts += increment;
+                    }
                 }
             } else {
                 int next = -1;
@@ -118,6 +154,8 @@ class Sat {
 
   private:
     struct Clause { std::vector<int> lits; bool learnt; bool deleted; double act; };
+    // This also bounds literal 2*v+1, heap child 2*i+1, and trail indices.
+    static constexpr int variable_limit = std::numeric_limits<int>::max() / 2;
     int nvars = 0;
     bool ok = true;
     std::vector<signed char> assigns;               // 1 真, -1 偽, 0 未定（変数ごと）
@@ -136,11 +174,13 @@ class Sat {
         const size_t v = static_cast<size_t>(l >> 1);
         assigns[v] = (l & 1) ? -1 : 1; level[v] = decision_level(); reason[v] = from; trail.push_back(l);
     }
-    void attach(int ci, const std::vector<int> &c, bool learnt) {
+    int attach(const std::vector<int> &c, bool learnt) {
+        const int ci = checked_clause_id(clauses.size());
         clauses.push_back({c, learnt, false, 0.0});
         if (learnt) num_learnts++;
         watches[static_cast<size_t>(c[0] ^ 1)].push_back(ci);
         watches[static_cast<size_t>(c[1] ^ 1)].push_back(ci);
+        return ci;
     }
     int propagate() {
         while (qhead < trail.size()) {
@@ -232,15 +272,19 @@ class Sat {
             if (!locked) { c.deleted = true; c.lits.clear(); c.lits.shrink_to_fit(); num_learnts--; }
         }
     }
-    static long long luby(int i) {
-        int k = 1;
-        while ((1 << k) - 1 < i) k++;
-        while (true) {
-            if (i == (1 << k) - 1) return 1LL << (k - 1);
-            i -= (1 << (k - 1)) - 1;
-            k = 1;
-            while ((1 << k) - 1 < i) k++;
+    static uint64_t luby(uint64_t i) {
+        if (i == 0) throw std::invalid_argument("Luby index must be positive");
+        // last is 2^k-1. A loop iteration can only shift last<=2^63-1:
+        // UINT64_MAX is already >= every possible i. Hence no bit is lost.
+        uint64_t last = 1;
+        while (last < i) last = (last << 1) | 1;
+        while (i != last) {
+            // last is the smallest such boundary >=i, so i>last/2.
+            i -= last >> 1;
+            last = 1;
+            while (last < i) last = (last << 1) | 1;
         }
+        return (last >> 1) + 1; // At most 2^63, including i=UINT64_MAX.
     }
     // 活動の大きい変数を取り出すヒープ
     void heap_insert(int v) {
@@ -372,7 +416,7 @@ struct Graph {
 };
 
 // =============================== 判定（事実 (4)） ===============================
-long long total_iterations = 0;
+uint64_t total_iterations = 0;
 
 bool decide(int L, int K, int a, std::vector<int> &witness) {
     Sat S;
@@ -416,7 +460,7 @@ bool decide(int L, int K, int a, std::vector<int> &witness) {
     }
     while (true) {
         if (!S.solve()) return false;
-        total_iterations++;
+        total_iterations = checked_add(total_iterations, 1, "SAT iteration counter limit reached; current term unfinished");
         std::vector<int> B;
         for (int s = lo; s <= hi; s++) if (S.model[static_cast<size_t>(var[static_cast<size_t>(s)])]) B.push_back(s);
         const Graph G(L, B);
@@ -466,7 +510,7 @@ int run(int M) {
             const int v = f;                             // f(n) <= v か（事実 (2)）
             std::vector<int> wit;
             bool found = false;
-            long long before = total_iterations;
+            const uint64_t before = total_iterations;
             for (int K = 0; K <= v && !found; K++) {
                 const int a = v - K;
                 if (a < 1) break;
@@ -484,7 +528,7 @@ int run(int M) {
                 f = v + 1;
             }
             if (verbose)
-                std::fprintf(stderr, "[n=%d: f=%d; %s B = 3n + %s (|B|=%zu, alpha=%d); SAT iterations %lld; %lds]\n", n, f,
+                std::fprintf(stderr, "[n=%d: f=%d; %s B = 3n + %s (|B|=%zu, alpha=%d); SAT iterations %" PRIu64 "; %lds]\n", n, f,
                              found ? "f(n)=f(n-1), witness" : "f(n)=f(n-1)+1 (no B reaches f(n-1)); upper bound",
                              show(Bbest, n).c_str(), Bbest.size(), Graph(L, Bbest).alpha(), total_iterations - before,
                              static_cast<long>(std::time(nullptr) - t0));
