@@ -1,7 +1,9 @@
 /*
- * A403580 (Erdos Problem 792). Every n-element set of integers contains a
- * sum-free subset of size a(n). Both repeated and distinct summands are
- * forbidden. Zero cannot belong to the subset.
+ * A403580 (Erdos Problem 792). a(n) is the largest k such that every
+ * n-element set of integers contains a sum-free subset of size k.
+ * A subset S is sum-free if x + y = z has no solution in S, including
+ * solutions with x = y. The ambient set may contain zero. Any subset
+ * containing zero violates the condition because 0 + 0 = 0.
  *
  * clang++ -O3 -std=c++17 -pthread -Wall -Wextra -Wpedantic -Wconversion \
  *   -Wshadow -Werror 403580_01.cpp -o 403580_01
@@ -19,14 +21,24 @@
  * Bounds. Write F(m) for the guarantee on m distinct nonzero integers.
  * Since zero can be adjoined without affecting the maximum, a(n)=F(n-1).
  * Removing one element also gives 0 <= a(n+1)-a(n) <= 1.
- * F(m) >= ceil((m+2)/3) for m>=3 is Bourgain's bound in the signed case
- * (Bourgain, Israel J. Math. 97 (1997), 71-92, DOI 10.1007/BF02774027
- * for the positive case). For signed integers the middle-third proof
- * uses a symmetric open interval modulo 1; its count must accommodate
- * repeated absolute values from opposite pairs. We use the separately
- * proved signed bound and the certified lemma that any 13 distinct nonzero
- * reals contain a sum-free 6-subset. Those proofs are dependencies,
- * and the program does not rerun them. F(0)=0 and F(1)=F(2)=1.
+ * F(0)=0 and F(1)=F(2)=1. For m>=3, the signed bound is
+ * F(m) >= ceil((m+2)/3). Bourgain proved the positive-integer version
+ * (Israel J. Math. 97 (1997), 71-92, Proposition 1.3,
+ * https://doi.org/10.1007/BF02774027). The signed proof adapts the
+ * middle-third argument of Shakan (arXiv:2207.14210v1, Sections 2-4,
+ * https://arxiv.org/abs/2207.14210), counting absolute values with
+ * multiplicity so that both members of an opposite pair are counted.
+ * In particular, a(n) >= ceil((n+1)/3) for n>=4.
+ *
+ * The stronger bound F(m)>=6 for m>=13 uses a separately verified lemma:
+ * any 13 distinct nonzero reals contain a sum-free 6-subset. A hypothetical
+ * counterexample would have a Schur relation in each of its 1716 six-element
+ * subsets. In the proof, the sign and opposite-pair cases give Boolean
+ * constraints on these relations. Rational certificates justify additional
+ * clauses, and checked LRAT proofs rule out satisfying assignments.
+ * For an independent computational report of F(13)=6, see
+ * https://www.erdosproblemaday.com/day/792-f13-equals-6
+ * The implementation applies both lower bounds directly.
  * Upper bounds combine pairwise disjoint dilates of explicit blocks.
  * A sum-free subset meets each block in at most that block's capacity,
  * which is computed here by exact subset search. Extra elements can be
@@ -687,6 +699,7 @@ std::vector<Interval> proven_bounds(unsigned last) {
         const unsigned nonzero=n-1;
         const unsigned baseline=nonzero<3 ? 1 : (nonzero+4)/3;
         auto &b=bounds[n];
+        // Apply the 13-element lemma by restricting to 13 nonzero elements.
         b.lo=std::max(baseline,nonzero>=13 ? 6U : 0U);
         b.hi=nonzero;
         for (const auto &[size,cost]:choices) {
