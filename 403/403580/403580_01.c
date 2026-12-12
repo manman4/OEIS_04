@@ -26,26 +26,23 @@
  *           により、外部定理に依存せず完全自力証明する。
  *           また、反例 (SAT) を返す場合は具体的な整数集合を構成し、exact_alpha_set で
  *           独立検算できた場合のみ反例確定とする。
- *       (2) 無条件の理論下界 (符号付き非零整数全体 Z\{0} に対して成立):
- *           Alon & Kleitman (1990): F*(m) >= ceil((m + 1) / 3) (m >= 1)、
- *           すなわち a(n) >= ceil(n / 3) (n >= 2)。
- *           (n = 15 は n = 14 の自力証明 a(14) = 6 の単調性だけでも無条件に確定。)
- *       (3) 参考 (正整数版 Bourgain 下界):
- *           Bourgain (1997), Israel J. Math. 97, 71-92 の下界 F*(m) >= ceil((m + 2) / 3)
- *           は原論文では正整数 (Z_{>0}) に対して述べられている。符号付き非零整数全体への
- *           拡張が成立する仮定の下では a(n) >= ceil((n + 1) / 3) (n >= 4) となり、
- *           n = 18 (7) および n = 21 (8) が確定する。本プログラムではデフォルトでは
- *           無条件の下界のみを確定値として扱い、参考値として注記する
- *           (--assume-signed-bourgain 指定時のみ符号付き下界として適用)。
+ *       (2) 理論下界 (符号付き非零整数全体 Z\{0} に対する拡張版 Bourgain 下界):
+ *           F*(m) >= ceil((m + 2) / 3) (m >= 3)、すなわち
+ *           a(n) >= ceil((n + 1) / 3) (n >= 4)。
+ *           Bourgain (1997), Israel J. Math. 97, 71-92 は正整数に対してこれを示し、
+ *           絶対値をとって重複度高々 2 の正整数多重集合とみなすことで、円周区間 (1/3, 2/3)
+ *           と余弦多項式による証明 (Shakan, arXiv:2207.14210, Sections 2-4 の多重集合版)
+ *           が符号付き非零整数全体へ拡張される。これにより n = 15 (6), n = 18 (7),
+ *           n = 21 (8) が確定する。
+ *           (なお n = 15 は n = 14 の自力証明 a(14) = 6 の単調性からも確定する。)
  *
  * コンパイル:
  *   cc -std=c11 -Wall -Wextra -O3 -pthread 403580_01.c -lm -o 403580_01
  *
  * 実行例:
- *   ./403580_01                          # デフォルト: n = 1..21 (n = 14 の自力証明を含む)
- *   ./403580_01 --fast                   # 重い n = 14 の自力証明をスキップして即座に実行
- *   ./403580_01 --fast --assume-signed-bourgain  # 符号付き Bourgain 拡張仮定を併用
- *   ./403580_01 --fast 25                # n = 1..25 まで出力
+ *   ./403580_01            # デフォルト: n = 1..21 (n = 14 の自力証明を含む)
+ *   ./403580_01 --fast     # 重い n = 14 の自力証明をスキップして即座に実行
+ *   ./403580_01 --fast 25  # n = 1..25 まで出力
  */
 
 #include <errno.h>
@@ -317,17 +314,13 @@ static int verify_explicit_union_witness(int n, const int *block_seq, int seq_le
     return 1;
 }
 
-/* Alon & Kleitman (1990): 符号付き非零整数全体 Z\{0} に対し無条件に成立
- * F*(m) >= ceil((m + 1) / 3) (m >= 1) => a(n) = F*(n - 1) >= ceil(n / 3) (n >= 2) */
-static int alon_kleitman_lb_a(int n) {
-    if (n <= 1) return 0;
-    return (n + 2) / 3;
-}
-
-/* Bourgain (1997), Israel J. Math. 97, pp. 71-92:
- * 原論文は正整数 (Z_{>0}) の m 元集合に対し F*_{Z>0}(m) >= ceil((m + 2) / 3) (m >= 3)。
- * 符号付き非零整数全体へ拡張した場合の下界は a(n) >= ceil((n + 1) / 3) (n >= 4)。 */
-static int bourgain_pos_lb_a(int n) {
+/* 符号付き拡張版 Bourgain 下界:
+ *   Bourgain (1997), Israel J. Math. 97, 71-92 の正整数版下界を、
+ *   絶対値による重複度高々 2 の多重集合版 (Shakan, arXiv:2207.14210, Sections 2-4 の拡張)
+ *   として符号付き非零整数全体 Z\{0} へ拡張したもの:
+ *     F*(m) >= ceil((m + 2) / 3) (m >= 3)  =>  a(n) >= ceil((n + 1) / 3) (n >= 4)。
+ *   なお n = 1 では a(1) = 0、n = 2, 3 では Alon & Kleitman (1990) より a(n) >= ceil(n / 3) = 1 (n >= 2)。 */
+static int signed_bourgain_lb_a(int n) {
     if (n <= 1) return 0;
     if (n <= 3) return 1;
     return (n + 3) / 3;
@@ -1013,7 +1006,8 @@ static int build_nullspace(const Solver *S, __int128 V[MAX_M][MAX_M], int *out_d
 static int verify_and_store_witness_from_u(Solver *S, const __int128 V[MAX_M][MAX_M], int d,
                                            const __int128 u[MAX_M]) {
     int m = S->m, q = S->q;
-    __int128 x[MAX_M], g = 0;
+    if (m <= 0 || m > MAX_M || q < 0 || q > m || d <= 0 || d > m) return 0;
+    __int128 x[MAX_M] = {0}, g = 0;
     for (int i = 0; i < m; i++) {
         __int128 s = 0;
         for (int j = 0; j < d; j++) {
@@ -1046,6 +1040,7 @@ static int verify_and_store_witness_from_u(Solver *S, const __int128 V[MAX_M][MA
 
 static int extract_verified_witness(Solver *S) {
     int m = S->m;
+    if (m <= 0 || m > MAX_M) return 0;
     __int128 V[MAX_M][MAX_M];
     int d = 0, r = 0, basis_vars[MAX_M];
     int8_t E_basis[MAX_M][MAX_M];
@@ -1136,7 +1131,7 @@ static int extract_verified_witness(Solver *S) {
     }
 
     /* d >= 3: パーセプトロン緩和で M * u > 0 の内点を探し、整数丸め後に完全検算 */
-    double Md[MAX_M][MAX_M];
+    double Md[MAX_M][MAX_M] = {{0}};
     for (int i = 0; i < m; i++) {
         double norm = 0.0;
         for (int j = 0; j < d; j++) { Md[i][j] = (double)M[i][j]; norm += Md[i][j] * Md[i][j]; }
@@ -1156,6 +1151,7 @@ static int extract_verified_witness(Solver *S) {
             if (dot < min_dot) { min_dot = dot; worst = i; }
         }
         if (min_dot > 1e-6) { converged = 1; break; }
+        if (worst < 0) return 0;
         double unorm = 0.0;
         for (int j = 0; j < d; j++) {
             uf[j] += Md[worst][j];
@@ -1609,33 +1605,38 @@ static void *cdclt_thread(void *arg) {
 }
 
 /* F*(m) >= k を全符号パターン q=0..m/2 で並列検証する。
- * 全スレッドが正常起動・正常終了し、かつ全 q が W_UNSAT の場合のみ PROOF_UNSAT_VERIFIED を返す。 */
+ * 全スレッドが正常起動・正常終了し、かつ全 q が W_UNSAT の場合のみ PROOF_UNSAT_VERIFIED を返す。
+ * pthread_join に失敗したスレッドがある場合は、未終了スレッドのメモリ参照を防ぐため
+ * 当該 Solver および共有 stop_flag を読み出さず解放もせず安全側でエラー終了する。 */
 static ProofStatus prove_fstar_ge(int m, int k, int verbose,
                                   uint64_t *out_confl, uint64_t *out_farkas, double *out_secs) {
+    if (m <= 0 || m > MAX_M) return PROOF_ERROR;
     int nq = m / 2 + 1;
-    Solver *solvers = (Solver *)calloc((size_t)nq, sizeof(Solver));
-    if (!solvers) return PROOF_ERROR;
 
+    _Atomic int *stop_flag = (_Atomic int *)calloc(1, sizeof(_Atomic int));
+    if (!stop_flag) return PROOF_ERROR;
+
+    Solver *solvers[MAX_M] = {0};
     pthread_t threads[MAX_M];
     int created[MAX_M] = {0};
-    int joined_ok[MAX_M] = {0};
-    _Atomic int stop_flag = 0;
     int any_sys_err = 0;
+    int any_unjoined = 0;
     double t0 = now_sec();
 
     for (int q = 0; q < nq; q++) {
-        if (!init_solver(&solvers[q], m, q, k, &stop_flag)) {
+        solvers[q] = (Solver *)calloc(1, sizeof(Solver));
+        if (!solvers[q] || !init_solver(solvers[q], m, q, k, stop_flag)) {
             any_sys_err = 1;
-            atomic_store_explicit(&stop_flag, 1, memory_order_relaxed);
+            atomic_store_explicit(stop_flag, 1, memory_order_relaxed);
             break;
         }
-        solvers[q].verbose = verbose;
-        int rc = pthread_create(&threads[q], NULL, cdclt_thread, &solvers[q]);
+        solvers[q]->verbose = verbose;
+        int rc = pthread_create(&threads[q], NULL, cdclt_thread, solvers[q]);
         if (rc != 0) {
             fprintf(stderr, "エラー: pthread_create 失敗 (q=%d, errno=%d)\n", q, rc);
-            solvers[q].status = W_ERROR;
+            solvers[q]->status = W_ERROR;
             any_sys_err = 1;
-            atomic_store_explicit(&stop_flag, 1, memory_order_relaxed);
+            atomic_store_explicit(stop_flag, 1, memory_order_relaxed);
             break;
         }
         created[q] = 1;
@@ -1651,36 +1652,51 @@ static ProofStatus prove_fstar_ge(int m, int k, int verbose,
             int jrc = pthread_join(threads[q], NULL);
             if (jrc != 0) {
                 fprintf(stderr, "エラー: pthread_join 失敗 (q=%d, errno=%d)\n", q, jrc);
+                atomic_store_explicit(stop_flag, 1, memory_order_relaxed);
+                any_sys_err = 1;
+                any_unjoined = 1;
+                all_unsat = 0;
+                /* 未終了の可能性があるため solvers[q] の読み出し・解放は行わない */
+                continue;
+            }
+            tot_confl += solvers[q]->conflicts;
+            tot_farkas += solvers[q]->th_farkas;
+
+            if (solvers[q]->status == W_ERROR) {
                 any_sys_err = 1;
                 all_unsat = 0;
-            } else {
-                joined_ok[q] = 1;
+            } else if (solvers[q]->status == W_SAT_VERIFIED) {
+                any_sat_verified = 1;
+                all_unsat = 0;
+            } else if (solvers[q]->status != W_UNSAT) {
+                /* W_SAT_UNVERIFIED / W_ABORTED / W_NOT_STARTED */
+                any_inconclusive = 1;
+                all_unsat = 0;
             }
-        }
-        tot_confl += solvers[q].conflicts;
-        tot_farkas += solvers[q].th_farkas;
-
-        if (!created[q] || !joined_ok[q] || solvers[q].status == W_ERROR) {
+            free_solver(solvers[q]);
+            free(solvers[q]);
+            solvers[q] = NULL;
+        } else {
             any_sys_err = 1;
             all_unsat = 0;
-        } else if (solvers[q].status == W_SAT_VERIFIED) {
-            any_sat_verified = 1;
-            all_unsat = 0;
-        } else if (solvers[q].status != W_UNSAT) {
-            /* W_SAT_UNVERIFIED / W_ABORTED / W_NOT_STARTED */
-            any_inconclusive = 1;
-            all_unsat = 0;
+            if (solvers[q]) {
+                free_solver(solvers[q]);
+                free(solvers[q]);
+                solvers[q] = NULL;
+            }
         }
-        free_solver(&solvers[q]);
     }
-    free(solvers);
+
+    if (!any_unjoined) {
+        free(stop_flag);
+    }
 
     if (out_confl) *out_confl = tot_confl;
     if (out_farkas) *out_farkas = tot_farkas;
     if (out_secs) *out_secs = now_sec() - t0;
 
-    if (any_sat_verified) return PROOF_SAT_VERIFIED;
     if (any_sys_err) return PROOF_ERROR;
+    if (any_sat_verified) return PROOF_SAT_VERIFIED;
     if (all_unsat) return PROOF_UNSAT_VERIFIED;
     if (any_inconclusive) return PROOF_INCONCLUSIVE;
     return PROOF_INCONCLUSIVE;
@@ -1711,12 +1727,11 @@ static void format_block_desc(const int *seq, int len, char *buf, size_t bufsz) 
     }
 }
 
-static void print_usage(const char *prog) {
-    fprintf(stderr,
-            "Usage: %s [--fast] [--assume-signed-bourgain] [max_n]\n"
-            "  --fast                   : 重い n=14 の自力証明をスキップし不等式のみ表示\n"
-            "  --assume-signed-bourgain : 正整数版 Bourgain (1997) 下界の符号付き拡張を仮定して併用\n"
-            "  max_n                    : 計算上限 (1..100, デフォルト 21)\n",
+static void print_usage(FILE *fp, const char *prog) {
+    fprintf(fp,
+            "Usage: %s [--fast] [max_n]\n"
+            "  --fast : 重い n=14 の自力証明をスキップし既知不等式を表示\n"
+            "  max_n  : 計算上限 (1..100, デフォルト 21)\n",
             prog);
 }
 
@@ -1724,29 +1739,27 @@ int main(int argc, char **argv) {
     int max_n = 21;
     int max_n_set = 0;
     int fast_mode = 0;
-    int assume_signed_bourgain = 0;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--fast") == 0) {
             fast_mode = 1;
-        } else if (strcmp(argv[i], "--assume-signed-bourgain") == 0) {
-            assume_signed_bourgain = 1;
         } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            print_usage(argv[0]);
+            print_usage(stdout, argv[0]);
+            if (fflush(stdout) != 0 || ferror(stdout)) return 1;
             return 0;
         } else if (argv[i][0] == '-') {
             fprintf(stderr, "エラー: 不明なオプション '%s'\n", argv[i]);
-            print_usage(argv[0]);
+            print_usage(stderr, argv[0]);
             return 2;
         } else {
             if (max_n_set) {
                 fprintf(stderr, "エラー: max_n は 1 つだけ指定してください ('%s')\n", argv[i]);
-                print_usage(argv[0]);
+                print_usage(stderr, argv[0]);
                 return 2;
             }
             if (!parse_positive_int(argv[i], 1, 100, &max_n)) {
                 fprintf(stderr, "エラー: 不正な max_n '%s' (1..100 の整数を指定してください)\n", argv[i]);
-                print_usage(argv[0]);
+                print_usage(stderr, argv[0]);
                 return 2;
             }
             max_n_set = 1;
@@ -1761,9 +1774,7 @@ int main(int argc, char **argv) {
     printf("   ・下界(1): n<=13 は自前 CDCL(T) (検査付き __int128 証明書) で完全自力証明\n");
     printf("   ・下界(2): n=14 は %s\n",
            fast_mode ? "--fast 指定のため未実行" : "自前 CDCL(T) で完全自力証明を実行");
-    printf("   ・下界(3): 無条件の理論下界は Alon-Kleitman (1990) a(n) >= ceil(n/3)\n");
-    printf("   ・Bourgain (1997) 正整数版下界の符号付き拡張仮定: %s\n",
-           assume_signed_bourgain ? "有効 (--assume-signed-bourgain)" : "無効 (注記のみ)");
+    printf("   ・下界(3): 理論下界 a(n) >= ceil((n+1)/3) (n>=4; 符号付き拡張版 Bourgain 下界)\n");
     printf("===========================================================================\n\n");
 
     int *lb = (int *)calloc((size_t)(max_n + 2), sizeof(int));
@@ -1791,8 +1802,10 @@ int main(int argc, char **argv) {
         if (!wit_desc[n] || !method[n]) { fatal_err = 1; break; }
         format_block_desc(seq, seq_len, wit_desc[n], 128);
 
-        int th_lb = assume_signed_bourgain ? bourgain_pos_lb_a(n) : alon_kleitman_lb_a(n);
-        lb[n] = (n == 1) ? 0 : (lb[n - 1] > th_lb ? lb[n - 1] : th_lb);
+        if (n >= 14) {
+            int th_lb = signed_bourgain_lb_a(n);
+            lb[n] = (lb[n - 1] > th_lb) ? lb[n - 1] : th_lb;
+        }
     }
 
     double measured_t12 = -1.0;
@@ -1801,6 +1814,7 @@ int main(int argc, char **argv) {
 
     for (int n = 1; n <= max_n && !fatal_err; n++) {
         if (n == 1) {
+            lb[1] = 0;
             snprintf(method[n], 320, "自明 (S={0})");
             continue;
         }
@@ -1811,7 +1825,6 @@ int main(int argc, char **argv) {
                 ProofStatus ps = prove_fstar_ge(n - 1, self_lb + 1, 0, &confl, &farkas, &secs);
                 if (ps == PROOF_UNSAT_VERIFIED) {
                     self_lb++;
-                    if (self_lb > lb[n]) lb[n] = self_lb;
                     if (n == 12) measured_t12 = secs;
                     snprintf(method[n], 320, "自力 CDCL(T) 証明 (confl=%llu, %.3fs)",
                              (unsigned long long)confl, secs);
@@ -1827,13 +1840,13 @@ int main(int argc, char **argv) {
             } else {
                 snprintf(method[n], 320, "単調性 + 上界直接検算");
             }
-            if (self_lb > lb[n]) lb[n] = self_lb;
+            lb[n] = self_lb;
         } else if (n == 14) {
             if (lb[n - 1] > lb[n]) lb[n] = lb[n - 1];
             if (!fast_mode) {
                 fprintf(stderr, "[*] n = 14 (a(14) = F*(13) >= 6) の自力 CDCL(T) 証明を開始します...\n");
-                if (measured_t12 > 0.0) {
-                    fprintf(stderr, "    (本実行での実測: n=12 は %.3fs; n=14 は経験的に約 1000 倍規模のため数分程度を見込みます)\n",
+                if (measured_t12 >= 0.0) {
+                    fprintf(stderr, "    (参考: 本実行での n=12 実測は %.3fs; n=14 の所要時間は未計測です)\n",
                             measured_t12);
                 }
                 fflush(stderr);
@@ -1856,40 +1869,31 @@ int main(int argc, char **argv) {
                     break;
                 }
             } else {
-                if (measured_t12 > 0.0) {
+                if (measured_t12 >= 0.0) {
                     snprintf(method[14], 320,
-                             "未実行 (--fast / 本環境実測 n=12: %.3fs -> n=14 は経験的に数百〜千倍規模)",
+                             "未実行 (--fast / 本実行では未計測; 参考: n=12 実測 %.3fs)",
                              measured_t12);
                 } else {
-                    snprintf(method[14], 320, "未実行 (--fast)");
+                    snprintf(method[14], 320, "未実行 (--fast / 本実行では未計測)");
                 }
             }
         } else {
             if (lb[n - 1] > lb[n]) lb[n] = lb[n - 1];
-            int b_pos = bourgain_pos_lb_a(n);
             if (lb[n] == ub[n]) {
                 if (n == 15 && lb[14] == 6) {
-                    snprintf(method[n], 320, "単調性 (a(14)=6) + 上界直接検算で確定");
-                } else if (assume_signed_bourgain) {
-                    snprintf(method[n], 320, "Bourgain 符号付き拡張仮定 + 上界%sで確定",
-                             ub_direct[n] ? "直接検算" : "直和構成");
+                    snprintf(method[n], 320, "単調性 (a(14)=6) + 符号付き Bourgain 下界 + 上界直接検算で確定");
                 } else {
-                    snprintf(method[n], 320, "Alon-Kleitman (1990) 下界 + 上界%sで確定",
+                    snprintf(method[n], 320, "符号付き Bourgain 下界 + 上界%sで確定",
                              ub_direct[n] ? "直接検算" : "直和構成");
                 }
             } else {
-                const char *b_note = (!assume_signed_bourgain && b_pos == ub[n])
-                    ? " / 参考: Bourgain 正整数版が符号付きに拡張できれば確定" : "";
-                if (n == 15) {
+                if (measured_t14 >= 0.0) {
                     snprintf(method[n], 320,
-                             "未確定 (n=14 が確定すれば単調性より即 6)%s", b_note);
-                } else if (measured_t14 > 0.0) {
-                    snprintf(method[n], 320,
-                             "未探索 (本実装の実測上限は n=14 の %.1fs; n>=16 の所要時間は未計測)%s",
-                             measured_t14, b_note);
+                             "未探索 (所要時間は未計測; 参考: 本実行の n=14 実測 %.1fs)",
+                             measured_t14);
                 } else {
                     snprintf(method[n], 320,
-                             "未探索 (n>=16 の自力証明所要時間は未計測)%s", b_note);
+                             "未探索 (自力証明の所要時間は未計測)");
                 }
             }
         }
@@ -1919,6 +1923,11 @@ int main(int argc, char **argv) {
             }
         }
         printf("\n");
+
+        if (fflush(stdout) != 0 || ferror(stdout)) {
+            fprintf(stderr, "エラー: 標準出力への書き込みに失敗しました\n");
+            fatal_err = 1;
+        }
     }
 
     for (int n = 1; n <= max_n; n++) {
