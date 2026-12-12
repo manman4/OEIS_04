@@ -23,7 +23,8 @@
  *       (1) n <= 14 のジャンプ点 (n = 2, 4, 6, 9, 12, 14):
  *           自前 CDCL(T) ソルバ (全符号パターン並列 + 1-UIP + 単調性伝播 +
  *           オーバーフロー検査付き __int128 厳密 Farkas 証明書 / 線形含意証明書)
- *           により、外部定理に依存せず完全自力証明する。
+ *           により、外部定理を使わずに下界の証明を試みる。
+ *           全符号パターンで矛盾を導出できた場合に限り、その下界を採用する。
  *           また、反例 (SAT) を返す場合は具体的な整数集合を構成し、exact_alpha_set で
  *           独立検算できた場合のみ反例確定とする。
  *       (2) 理論下界 (符号付き非零整数全体 Z\{0} に対する拡張版 Bourgain 下界):
@@ -131,10 +132,25 @@ static int i128_gcd_checked(__int128 a, __int128 b, __int128 *out) {
     return 1;
 }
 
+/* 計時に失敗した場合は -1.0 を返す。証明の判定には時刻を使わない。 */
 static double now_sec(void) {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return -1.0;
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+static double elapsed_since(double start_sec) {
+    if (start_sec < 0.0) return -1.0;
+    double end_sec = now_sec();
+    return end_sec < start_sec ? -1.0 : end_sec - start_sec;
+}
+
+static void format_elapsed(char *buf, size_t size, double secs, int precision) {
+    if (secs < 0.0) {
+        snprintf(buf, size, "計時不能");
+    } else {
+        snprintf(buf, size, "%.*fs", precision, secs);
+    }
 }
 
 /* ==================== 独立の厳密 alpha(A) 検算器 (n <= 32) ==================== */
@@ -1593,12 +1609,13 @@ static void *cdclt_thread(void *arg) {
     Solver *S = (Solver *)arg;
     double t0 = now_sec();
     S->status = solve_cdclt(S);
-    S->wall_secs = now_sec() - t0;
+    S->wall_secs = elapsed_since(t0);
     if (S->verbose) {
-        fprintf(stderr, "    [n=%d, q=%d/%d] %s (confl=%llu, farkas=%llu, %.2fs)\n",
+        char timing[64];
+        format_elapsed(timing, sizeof(timing), S->wall_secs, 2);
+        fprintf(stderr, "    [n=%d, q=%d/%d] %s (confl=%llu, farkas=%llu, %s)\n",
                 S->m + 1, S->q, S->m / 2, worker_status_str(S->status),
-                (unsigned long long)S->conflicts, (unsigned long long)S->th_farkas,
-                S->wall_secs);
+                (unsigned long long)S->conflicts, (unsigned long long)S->th_farkas, timing);
         fflush(stderr);
     }
     return NULL;
@@ -1615,6 +1632,7 @@ static ProofStatus prove_fstar_ge(int m, int k, int verbose,
 
     _Atomic int *stop_flag = (_Atomic int *)calloc(1, sizeof(_Atomic int));
     if (!stop_flag) return PROOF_ERROR;
+    atomic_init(stop_flag, 0);
 
     Solver *solvers[MAX_M] = {0};
     pthread_t threads[MAX_M];
@@ -1693,7 +1711,7 @@ static ProofStatus prove_fstar_ge(int m, int k, int verbose,
 
     if (out_confl) *out_confl = tot_confl;
     if (out_farkas) *out_farkas = tot_farkas;
-    if (out_secs) *out_secs = now_sec() - t0;
+    if (out_secs) *out_secs = elapsed_since(t0);
 
     if (any_sys_err) return PROOF_ERROR;
     if (any_sat_verified) return PROOF_SAT_VERIFIED;
@@ -1771,9 +1789,9 @@ int main(int argc, char **argv) {
     printf("===========================================================================\n");
     printf(" OEIS A403580 (Erdős Problem 792): a(n) 厳密値および既知不等式\n");
     printf("   ・上界   : 基本ブロック (A1,A2,A4,A7,A10) 検算済; n<=21 は全体集合も直接検算\n");
-    printf("   ・下界(1): n<=13 は自前 CDCL(T) (検査付き __int128 証明書) で完全自力証明\n");
+    printf("   ・下界(1): n<=13 の必要な下界は自前 CDCL(T) (検査付き __int128 証明書) で証明を試みる\n");
     printf("   ・下界(2): n=14 は %s\n",
-           fast_mode ? "--fast 指定のため未実行" : "自前 CDCL(T) で完全自力証明を実行");
+           fast_mode ? "--fast 指定のため未実行" : "自前 CDCL(T) で下界の証明を試みる");
     printf("   ・下界(3): 理論下界 a(n) >= ceil((n+1)/3) (n>=4; 符号付き拡張版 Bourgain 下界)\n");
     printf("===========================================================================\n\n");
 
@@ -1826,8 +1844,10 @@ int main(int argc, char **argv) {
                 if (ps == PROOF_UNSAT_VERIFIED) {
                     self_lb++;
                     if (n == 12) measured_t12 = secs;
-                    snprintf(method[n], 320, "自力 CDCL(T) 証明 (confl=%llu, %.3fs)",
-                             (unsigned long long)confl, secs);
+                    char timing[64];
+                    format_elapsed(timing, sizeof(timing), secs, 3);
+                    snprintf(method[n], 320, "自力 CDCL(T) 証明 (confl=%llu, %s)",
+                             (unsigned long long)confl, timing);
                 } else if (ps == PROOF_SAT_VERIFIED) {
                     snprintf(method[n], 320, "反例検算済 + 単調性");
                 } else if (ps == PROOF_INCONCLUSIVE) {
@@ -1856,9 +1876,11 @@ int main(int argc, char **argv) {
                 if (ps == PROOF_UNSAT_VERIFIED) {
                     lb[14] = 6;
                     measured_t14 = secs;
+                    char timing[64];
+                    format_elapsed(timing, sizeof(timing), secs, 1);
                     snprintf(method[14], 320,
-                             "自力 CDCL(T) 証明 (confl=%llu, Farkas=%llu, %.1fs)",
-                             (unsigned long long)confl, (unsigned long long)farkas, secs);
+                             "自力 CDCL(T) 証明 (confl=%llu, Farkas=%llu, %s)",
+                             (unsigned long long)confl, (unsigned long long)farkas, timing);
                 } else if (ps == PROOF_SAT_VERIFIED) {
                     snprintf(method[14], 320, "反例検算済 (a(14) <= 5)");
                 } else if (ps == PROOF_INCONCLUSIVE) {
