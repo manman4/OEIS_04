@@ -12,30 +12,44 @@
  *   特に 0 + 0 = 0 より 0 は sum-free 部分集合に含まれないため、非零整数版の
  *   関数 F*(m) と a(n) = F*(n - 1) (n >= 1) の関係にある。
  *
- * 計算方針:
- *   - 上界: 独立の全探索で厳密検算した基本ブロック (A1, A2, A4, A7, A10) の
- *           直和構成により、任意の n に対して具体的な整数集合と厳密上界を構成・検算。
+ * 計算・検証方針:
+ *   - 上界:
+ *       独立の全探索関数 exact_alpha_set で実行時に厳密検算した基本ブロック
+ *       (A1, A2, A4, A7, A10) の直和構成により上界を計算する。
+ *       ・n <= 21: 具体的な n 元整数集合 A_n を組み立てて exact_alpha_set で直接検算。
+ *       ・n >= 22: 検算済み基本ブロックの直和不等式 alpha(S1 ⊔ S2) <= alpha(S1) + alpha(S2)
+ *                  による構成的上界 (全体集合の直接全探索は未実行)。
  *   - 下界:
- *       (1) 自前 CDCL(T) ソルバ (全符号パターン並列 + 1-UIP + 単調性伝播 +
- *           __int128 厳密 Farkas 証明書 / 線形含意証明書) により、
- *           n = 1..14 のジャンプ点 (n = 4, 6, 9, 12, 14) を外部定理なしで完全自力証明。
- *       (2) 査読済み定理 Bourgain (1997), Israel J. Math. 97, 71-92:
- *           F*(m) >= ceil((m + 2) / 3) (m >= 3)、すなわち
- *           a(n) >= ceil((n + 1) / 3) (n >= 4) を併用することで、
- *           n = 15, 18, 21 を即座に確定。
- *       (3) 現実的な時間で自力証明できない n (n = 16, 17, 19, 20, n >= 22 等) は、
- *           確定している不等式と処理時間見込みを出力。
+ *       (1) n <= 14 のジャンプ点 (n = 2, 4, 6, 9, 12, 14):
+ *           自前 CDCL(T) ソルバ (全符号パターン並列 + 1-UIP + 単調性伝播 +
+ *           オーバーフロー検査付き __int128 厳密 Farkas 証明書 / 線形含意証明書)
+ *           により、外部定理に依存せず完全自力証明する。
+ *           また、反例 (SAT) を返す場合は具体的な整数集合を構成し、exact_alpha_set で
+ *           独立検算できた場合のみ反例確定とする。
+ *       (2) 無条件の理論下界 (符号付き非零整数全体 Z\{0} に対して成立):
+ *           Alon & Kleitman (1990): F*(m) >= ceil((m + 1) / 3) (m >= 1)、
+ *           すなわち a(n) >= ceil(n / 3) (n >= 2)。
+ *           (n = 15 は n = 14 の自力証明 a(14) = 6 の単調性だけでも無条件に確定。)
+ *       (3) 参考 (正整数版 Bourgain 下界):
+ *           Bourgain (1997), Israel J. Math. 97, 71-92 の下界 F*(m) >= ceil((m + 2) / 3)
+ *           は原論文では正整数 (Z_{>0}) に対して述べられている。符号付き非零整数全体への
+ *           拡張が成立する仮定の下では a(n) >= ceil((n + 1) / 3) (n >= 4) となり、
+ *           n = 18 (7) および n = 21 (8) が確定する。本プログラムではデフォルトでは
+ *           無条件の下界のみを確定値として扱い、参考値として注記する
+ *           (--assume-signed-bourgain 指定時のみ符号付き下界として適用)。
  *
  * コンパイル:
  *   cc -std=c11 -Wall -Wextra -O3 -pthread 403580_01.c -lm -o 403580_01
  *
  * 実行例:
- *   ./403580_01           # デフォルト: n = 1..21 (n = 14 の自力証明を含む: 約数分)
- *   ./403580_01 --fast    # 重い n = 14 の自力証明を省略して即座に実行 (< 1 秒)
- *   ./403580_01 25        # n = 1..25 まで出力
+ *   ./403580_01                          # デフォルト: n = 1..21 (n = 14 の自力証明を含む)
+ *   ./403580_01 --fast                   # 重い n = 14 の自力証明をスキップして即座に実行
+ *   ./403580_01 --fast --assume-signed-bourgain  # 符号付き Bourgain 拡張仮定を併用
+ *   ./403580_01 --fast 25                # n = 1..25 まで出力
  */
 
-#include <assert.h>
+#include <errno.h>
+#include <limits.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -49,9 +63,51 @@
 #define MAX_VARS 512
 #define MAX_VERIFY_N 32
 
-/* ==================== 共通ユーティリティ ==================== */
+/* ==================== オーバーフロー検査付き __int128 演算 ==================== */
 
-static inline __int128 i128_abs(__int128 x) { return x < 0 ? -x : x; }
+static const __int128 I128_MAX = (const __int128)((~(unsigned __int128)0) >> 1);
+static const __int128 I128_MIN = -((const __int128)((~(unsigned __int128)0) >> 1)) - 1;
+
+static inline int i128_abs_checked(__int128 x, __int128 *out) {
+    if (x == I128_MIN) return 0;
+    *out = (x < 0) ? -x : x;
+    return 1;
+}
+
+static inline int i128_neg_checked(__int128 x, __int128 *out) {
+    if (x == I128_MIN) return 0;
+    *out = -x;
+    return 1;
+}
+
+static inline int i128_add_checked(__int128 a, __int128 b, __int128 *out) {
+    if ((b > 0 && a > I128_MAX - b) || (b < 0 && a < I128_MIN - b)) return 0;
+    *out = a + b;
+    return 1;
+}
+
+static inline int i128_sub_checked(__int128 a, __int128 b, __int128 *out) {
+    if ((b < 0 && a > I128_MAX + b) || (b > 0 && a < I128_MIN + b)) return 0;
+    *out = a - b;
+    return 1;
+}
+
+static inline int i128_mul_checked(__int128 a, __int128 b, __int128 *out) {
+    if (a == 0 || b == 0) {
+        *out = 0;
+        return 1;
+    }
+    if (a == I128_MIN || b == I128_MIN) {
+        if (a == 1) { *out = b; return 1; }
+        if (b == 1) { *out = a; return 1; }
+        return 0;
+    }
+    __int128 aa = (a < 0) ? -a : a;
+    __int128 bb = (b < 0) ? -b : b;
+    if (aa > I128_MAX / bb) return 0;
+    *out = a * b;
+    return 1;
+}
 
 static uint64_t u64_gcd(uint64_t a, uint64_t b) {
     while (b != 0) {
@@ -62,18 +118,20 @@ static uint64_t u64_gcd(uint64_t a, uint64_t b) {
     return a;
 }
 
-static __int128 i128_gcd(__int128 a, __int128 b) {
-    a = i128_abs(a);
-    b = i128_abs(b);
-    if (a <= UINT64_MAX && b <= UINT64_MAX) {
-        return (__int128)u64_gcd((uint64_t)a, (uint64_t)b);
+static int i128_gcd_checked(__int128 a, __int128 b, __int128 *out) {
+    __int128 aa, bb;
+    if (!i128_abs_checked(a, &aa) || !i128_abs_checked(b, &bb)) return 0;
+    if (aa <= UINT64_MAX && bb <= UINT64_MAX) {
+        *out = (__int128)u64_gcd((uint64_t)aa, (uint64_t)bb);
+        return 1;
     }
-    while (b != 0) {
-        __int128 t = a % b;
-        a = b;
-        b = t;
+    while (bb != 0) {
+        __int128 t = aa % bb;
+        aa = bb;
+        bb = t;
     }
-    return a;
+    *out = aa;
+    return 1;
 }
 
 static double now_sec(void) {
@@ -91,12 +149,17 @@ typedef struct {
     int best_size;
 } AlphaVerifier;
 
+/* idx..31 ビットが 1 のマスク (unsigned-shift-base 回避のため ~((1u<<idx)-1u) を使用) */
+static inline uint32_t mask_from_bit(int idx) {
+    return ~((1u << idx) - 1u);
+}
+
 static void verify_dfs(AlphaVerifier *V, int idx, int cur,
                        uint32_t chosen, uint32_t allowed) {
     if (cur > V->best_size) V->best_size = cur;
     if (idx >= V->n) return;
 
-    uint32_t rem = allowed & (~0u << idx);
+    uint32_t rem = allowed & mask_from_bit(idx);
     if (cur + __builtin_popcount(rem) <= V->best_size) return;
 
     while (rem) {
@@ -112,8 +175,9 @@ static void verify_dfs(AlphaVerifier *V, int idx, int cur,
     }
 }
 
+/* 失敗時 (範囲外または重複要素) は -1 を返す (assert に依存しない) */
 static int exact_alpha_set(const long long *a, int n) {
-    assert(n >= 0 && n <= MAX_VERIFY_N);
+    if (n < 0 || n > MAX_VERIFY_N) return -1;
     if (n == 0) return 0;
 
     AlphaVerifier V;
@@ -123,22 +187,26 @@ static int exact_alpha_set(const long long *a, int n) {
 
     for (int i = 0; i < n; i++) {
         if (a[i] == 0) allowed &= ~(1u << i);
-        for (int j = i + 1; j < n; j++) assert(a[i] != a[j]);
+        for (int j = i + 1; j < n; j++) {
+            if (a[i] == a[j]) return -1;
+        }
     }
     for (int i = 0; i < n; i++) {
+        __int128 ai2 = 2 * (__int128)a[i];
         for (int j = 0; j < n; j++) {
-            if (i != j && (2 * a[i] == a[j] || 2 * a[j] == a[i])) {
+            if (i != j && (ai2 == (__int128)a[j] || 2 * (__int128)a[j] == (__int128)a[i])) {
                 V.pair_forbid[i] |= (1u << j);
             }
         }
     }
     for (int i = 0; i < n; i++) {
         for (int j = i + 1; j < n; j++) {
+            __int128 sum_ij = (__int128)a[i] + (__int128)a[j];
             for (int k = 0; k < n; k++) {
                 if (k == i || k == j) continue;
-                if (a[i] + a[j] == a[k] ||
-                    a[i] + a[k] == a[j] ||
-                    a[j] + a[k] == a[i]) {
+                if (sum_ij == (__int128)a[k] ||
+                    (__int128)a[i] + (__int128)a[k] == (__int128)a[j] ||
+                    (__int128)a[j] + (__int128)a[k] == (__int128)a[i]) {
                     V.triple_forbid[i][j] |= (1u << k);
                     V.triple_forbid[j][i] |= (1u << k);
                 }
@@ -166,21 +234,32 @@ static const Block g_blocks[5] = {
     {10, 4, {1, 2, 3, 4, 5, 6, 8, 9, 10, 18},  "A10" }
 };
 
-static void verify_all_blocks(void) {
+/* 全基本ブロックを独立全探索で検算。失敗時は 0 を返す */
+static int verify_all_blocks(void) {
     for (int i = 0; i < 5; i++) {
         int a = exact_alpha_set(g_blocks[i].elems, g_blocks[i].size);
-        assert(a == g_blocks[i].alpha);
+        if (a != g_blocks[i].alpha) {
+            fprintf(stderr, "内部エラー: 基本ブロック %s の検算に失敗 (got=%d, expected=%d)\n",
+                    g_blocks[i].name, a, g_blocks[i].alpha);
+            return 0;
+        }
     }
+    return 1;
 }
 
-/* m = n - 1 個の非零要素に対する最良直和上界とブロック分解を計算 */
-static int compute_block_ub(int m, int *block_seq, int *seq_len) {
+/* m = n - 1 個の非零要素に対する最良直和上界とブロック分解を計算。失敗時は -1 */
+static int compute_block_ub(int m, int *block_seq, int max_seq, int *seq_len) {
     int *dp = (int *)malloc((size_t)(m + 1) * sizeof(int));
     int *prev = (int *)malloc((size_t)(m + 1) * sizeof(int));
+    if (!dp || !prev) {
+        free(dp);
+        free(prev);
+        return -1;
+    }
     dp[0] = 0;
     prev[0] = -1;
     for (int s = 1; s <= m; s++) {
-        dp[s] = 1000000000;
+        dp[s] = INT_MAX / 2;
         prev[s] = -1;
         for (int b = 0; b < 5; b++) {
             int sz = g_blocks[b].size;
@@ -193,6 +272,11 @@ static int compute_block_ub(int m, int *block_seq, int *seq_len) {
     int ans = dp[m];
     int len = 0;
     for (int cur = m; cur > 0; cur -= g_blocks[prev[cur]].size) {
+        if (prev[cur] < 0 || len >= max_seq) {
+            free(dp);
+            free(prev);
+            return -1;
+        }
         block_seq[len++] = prev[cur];
     }
     *seq_len = len;
@@ -201,35 +285,71 @@ static int compute_block_ub(int m, int *block_seq, int *seq_len) {
     return ans;
 }
 
-/* n <= 21 では実際に整数集合 A_n (0 を含む) を構成し、exact_alpha_set で直接検算する */
-static void verify_explicit_union_witness(int n, const int *block_seq, int seq_len, int expected_ub) {
-    if (n > 21) return;
+/* n <= 21 では実際に整数集合 A_n (0 を含む) を構成し、exact_alpha_set で直接検算する。
+ * 1: 直接検算 OK、0: 範囲外 (n > 21 のため未直接検算)、-1: 検算不一致/エラー */
+static int verify_explicit_union_witness(int n, const int *block_seq, int seq_len, int expected_ub) {
+    if (n > 21) return 0;
     long long setA[MAX_VERIFY_N];
     int idx = 0;
     setA[idx++] = 0;
-    long long scale = 1;
+    __int128 scale = 1;
     for (int i = 0; i < seq_len; i++) {
         const Block *B = &g_blocks[block_seq[i]];
         for (int j = 0; j < B->size; j++) {
-            setA[idx++] = B->elems[j] * scale;
+            __int128 val;
+            if (!i128_mul_checked((__int128)B->elems[j], scale, &val) ||
+                val > LLONG_MAX || val < LLONG_MIN || idx >= MAX_VERIFY_N) {
+                return -1;
+            }
+            setA[idx++] = (long long)val;
         }
-        scale *= 100; /* max(elems) <= 18 なので 100 倍ずつ離せばブロック間は干渉しない */
+        if (i + 1 < seq_len) {
+            if (!i128_mul_checked(scale, 100, &scale)) return -1;
+        }
     }
-    assert(idx == n);
+    if (idx != n) return -1;
     int actual = exact_alpha_set(setA, n);
-    assert(actual == expected_ub);
+    if (actual != expected_ub) {
+        fprintf(stderr, "内部エラー: n=%d の上界集合直接検算に失敗 (got=%d, expected=%d)\n",
+                n, actual, expected_ub);
+        return -1;
+    }
+    return 1;
 }
 
-/* 査読済み定理: Bourgain (1997), Israel J. Math. 97, pp. 71-92
- * 任意の非零 m 元集合 (m >= 3) で F*(m) >= ceil((m+2)/3)。
- * よって A403580 の a(n) = F*(n-1) >= ceil((n+1)/3) (n >= 4)。 */
-static int bourgain_lb_a(int n) {
+/* Alon & Kleitman (1990): 符号付き非零整数全体 Z\{0} に対し無条件に成立
+ * F*(m) >= ceil((m + 1) / 3) (m >= 1) => a(n) = F*(n - 1) >= ceil(n / 3) (n >= 2) */
+static int alon_kleitman_lb_a(int n) {
+    if (n <= 1) return 0;
+    return (n + 2) / 3;
+}
+
+/* Bourgain (1997), Israel J. Math. 97, pp. 71-92:
+ * 原論文は正整数 (Z_{>0}) の m 元集合に対し F*_{Z>0}(m) >= ceil((m + 2) / 3) (m >= 3)。
+ * 符号付き非零整数全体へ拡張した場合の下界は a(n) >= ceil((n + 1) / 3) (n >= 4)。 */
+static int bourgain_pos_lb_a(int n) {
     if (n <= 1) return 0;
     if (n <= 3) return 1;
     return (n + 3) / 3;
 }
 
 /* ==================== 厳密 __int128 Farkas 証明書付き CDCL(T) ソルバ ==================== */
+
+typedef enum {
+    W_NOT_STARTED    = 0,
+    W_UNSAT          = 1, /* 探索を完走しレベル 0 矛盾を導出 */
+    W_SAT_VERIFIED   = 2, /* 具体的な整数反例を構成し exact_alpha_set < k を独立検算済み */
+    W_SAT_UNVERIFIED = 3, /* 全節充足だが具体整数反例の抽出・検算に失敗 (未確定) */
+    W_ABORTED        = 4, /* 他スレッドからの停止要求による中断 */
+    W_ERROR          = 5  /* メモリ確保失敗・算術オーバーフロー・内部エラー */
+} WorkerStatus;
+
+typedef enum {
+    PROOF_UNSAT_VERIFIED = 0,
+    PROOF_SAT_VERIFIED   = 1,
+    PROOF_INCONCLUSIVE   = 2,
+    PROOF_ERROR          = 3
+} ProofStatus;
 
 typedef uint16_t Lit;
 static inline Lit mk_lit(int v, int neg) { return (Lit)((v << 1) | neg); }
@@ -297,7 +417,9 @@ typedef struct {
     uint64_t th_farkas;
     uint64_t th_imply_conf;
     uint64_t th_props;
-    int sat;
+    int err;
+    WorkerStatus status;
+    long long witness[MAX_M];
     double wall_secs;
 } Solver;
 
@@ -317,38 +439,58 @@ static inline int lit_val(const Solver *S, Lit l) {
     return lit_neg(l) ? -v : v;
 }
 
-static void watch_add(Solver *S, Lit l, int cid) {
+static int watch_add(Solver *S, Lit l, int cid) {
     if (S->w_len[l] == S->w_cap[l]) {
+        if (S->w_cap[l] > INT_MAX / 2) { S->err = 1; return 0; }
         int nc = S->w_cap[l] ? S->w_cap[l] * 2 : 16;
-        S->watches[l] = (int *)realloc(S->watches[l], (size_t)nc * sizeof(int));
+        int *nw = (int *)realloc(S->watches[l], (size_t)nc * sizeof(int));
+        if (!nw) { S->err = 1; return 0; }
+        S->watches[l] = nw;
         S->w_cap[l] = nc;
     }
     S->watches[l][S->w_len[l]++] = cid;
+    return 1;
 }
 
+/* 失敗時 (メモリ不足) は -1 を返す */
 static int add_clause(Solver *S, const Lit *lits, int len, int is_learned, int lbd) {
+    if (S->err) return -1;
     if (S->nclauses >= S->cap_clauses) {
-        S->cap_clauses *= 2;
-        S->clauses = (Clause *)realloc(S->clauses, (size_t)S->cap_clauses * sizeof(Clause));
+        if (S->cap_clauses > INT_MAX / 2) { S->err = 1; return -1; }
+        int nc = S->cap_clauses * 2;
+        Clause *ncl = (Clause *)realloc(S->clauses, (size_t)nc * sizeof(Clause));
+        if (!ncl) { S->err = 1; return -1; }
+        S->clauses = ncl;
+        S->cap_clauses = nc;
     }
+    if (S->pool_len > INT_MAX - len) { S->err = 1; return -1; }
     if (S->pool_len + len >= S->cap_pool) {
-        S->cap_pool = (S->cap_pool + len) * 2;
-        S->lit_pool = (Lit *)realloc(S->lit_pool, (size_t)S->cap_pool * sizeof(Lit));
+        if ((S->cap_pool + len) > INT_MAX / 2) { S->err = 1; return -1; }
+        int np = (S->cap_pool + len) * 2;
+        Lit *nl = (Lit *)realloc(S->lit_pool, (size_t)np * sizeof(Lit));
+        if (!nl) { S->err = 1; return -1; }
+        S->lit_pool = nl;
+        S->cap_pool = np;
     }
-    int cid = S->nclauses++;
+    int cid = S->nclauses;
     int off = S->pool_len;
-    memcpy(S->lit_pool + off, lits, (size_t)len * sizeof(Lit));
-    S->pool_len += len;
+    if (len > 0) memcpy(S->lit_pool + off, lits, (size_t)len * sizeof(Lit));
     S->clauses[cid].off = off;
     S->clauses[cid].len = len;
     S->clauses[cid].lbd = lbd;
     S->clauses[cid].is_learned = (uint8_t)is_learned;
     S->clauses[cid].deleted = 0;
-    if (is_learned) S->n_learned_active++;
+
     if (len >= 2) {
-        watch_add(S, lit_not(lits[0]), cid);
-        watch_add(S, lit_not(lits[1]), cid);
+        if (!watch_add(S, lit_not(lits[0]), cid)) return -1;
+        if (!watch_add(S, lit_not(lits[1]), cid)) {
+            S->w_len[lit_not(lits[0])]--;
+            return -1;
+        }
     }
+    S->nclauses++;
+    S->pool_len += len;
+    if (is_learned) S->n_learned_active++;
     return cid;
 }
 
@@ -389,6 +531,7 @@ static void bump_var(Solver *S, int v) {
 
 static void reduce_db(Solver *S) {
     uint8_t *locked = (uint8_t *)calloc((size_t)S->nclauses, 1);
+    if (!locked) { S->err = 1; return; }
     for (int i = 0; i < S->trail_len; i++) {
         int r = S->reason[S->trail[i]];
         if (r >= 0) locked[r] = 1;
@@ -434,7 +577,14 @@ static int propagate(Solver *S) {
             for (int k = 2; k < cl->len; k++) {
                 if (lit_val(S, lits[k]) != -1) {
                     Lit tmp = lits[1]; lits[1] = lits[k]; lits[k] = tmp;
-                    watch_add(S, lit_not(lits[1]), cid);
+                    if (!watch_add(S, lit_not(lits[1]), cid)) {
+                        /* 元に戻して安全にエラー終了 */
+                        lits[k] = lits[1]; lits[1] = tmp;
+                        while (i < n) ws[j++] = ws[i++];
+                        S->w_len[p] = j;
+                        return -1;
+                    }
+                    ws = S->watches[p]; /* watch_add が同リストを再確保した可能性に備える */
                     found_new = 1;
                     break;
                 }
@@ -455,6 +605,7 @@ static int propagate(Solver *S) {
     return -1;
 }
 
+/* オーバーフロー検査付き __int128 線形結合ソルバ */
 static int solve_exact_comb(int m, int r, const int8_t E[MAX_M][MAX_M],
                             const __int128 rhs[MAX_M],
                             __int128 *out_L, __int128 out_lam[MAX_M]) {
@@ -471,21 +622,37 @@ static int solve_exact_comb(int m, int r, const int8_t E[MAX_M][MAX_M],
     int piv_row = 0;
     for (int col = 0; col < r; col++) {
         int p = -1;
+        __int128 best_abs = 0;
         for (int row = piv_row; row < m; row++) {
-            if (A[row][col] != 0 && (p == -1 || i128_abs(A[row][col]) < i128_abs(A[p][col]))) p = row;
+            if (A[row][col] != 0) {
+                __int128 ab;
+                if (!i128_abs_checked(A[row][col], &ab)) return 0;
+                if (p == -1 || ab < best_abs) { p = row; best_abs = ab; }
+            }
         }
         if (p == -1) return 0;
         if (p != piv_row) {
-            for (int k = col; k <= r; k++) { __int128 t = A[piv_row][k]; A[piv_row][k] = A[p][k]; A[p][k] = t; }
+            for (int k = col; k <= r; k++) {
+                __int128 t = A[piv_row][k]; A[piv_row][k] = A[p][k]; A[p][k] = t;
+            }
         }
         __int128 piv = A[piv_row][col];
         for (int row = 0; row < m; row++) {
             if (row == piv_row || A[row][col] == 0) continue;
-            __int128 f = A[row][col], g = i128_gcd(piv, f);
+            __int128 f = A[row][col], g;
+            if (!i128_gcd_checked(piv, f, &g) || g == 0) return 0;
             __int128 pm = piv / g, fm = f / g, rg = 0;
             for (int k = 0; k <= r; k++) {
-                A[row][k] = A[row][k] * pm - A[piv_row][k] * fm;
-                if (rg != 1 && A[row][k] != 0) rg = i128_gcd(rg, A[row][k]);
+                __int128 t1, t2, diff;
+                if (!i128_mul_checked(A[row][k], pm, &t1) ||
+                    !i128_mul_checked(A[piv_row][k], fm, &t2) ||
+                    !i128_sub_checked(t1, t2, &diff)) {
+                    return 0;
+                }
+                A[row][k] = diff;
+                if (rg != 1 && diff != 0) {
+                    if (!i128_gcd_checked(rg, diff, &rg)) return 0;
+                }
             }
             if (rg > 1) for (int k = 0; k <= r; k++) A[row][k] /= rg;
         }
@@ -495,22 +662,41 @@ static int solve_exact_comb(int m, int r, const int8_t E[MAX_M][MAX_M],
 
     __int128 L = 1;
     for (int i = 0; i < r; i++) {
-        __int128 diag = i128_abs(A[i][i]), g = i128_gcd(L, diag);
-        if (L / g > (__int128)1000000000000000000LL / diag) return 0;
-        L = (L / g) * diag;
+        __int128 diag, g;
+        if (!i128_abs_checked(A[i][i], &diag) || diag == 0) return 0;
+        if (!i128_gcd_checked(L, diag, &g) || g == 0) return 0;
+        if (!i128_mul_checked(L / g, diag, &L)) return 0;
     }
     for (int i = 0; i < r; i++) {
-        __int128 diag = A[i][i], rv = A[i][r];
-        out_lam[i] = (L / i128_abs(diag)) * (diag < 0 ? -rv : rv);
+        __int128 diag = A[i][i], ad, rv = A[i][r], sv, prod;
+        if (!i128_abs_checked(diag, &ad) || ad == 0) return 0;
+        if (diag < 0) {
+            if (!i128_neg_checked(rv, &sv)) return 0;
+        } else {
+            sv = rv;
+        }
+        if (!i128_mul_checked(L / ad, sv, &prod)) return 0;
+        out_lam[i] = prod;
     }
     __int128 g = L;
-    for (int i = 0; i < r; i++) g = i128_gcd(g, out_lam[i]);
-    if (g > 1) { L /= g; for (int i = 0; i < r; i++) out_lam[i] /= g; }
+    for (int i = 0; i < r; i++) {
+        if (!i128_gcd_checked(g, out_lam[i], &g)) return 0;
+    }
+    if (g > 1) {
+        L /= g;
+        for (int i = 0; i < r; i++) out_lam[i] /= g;
+    }
 
+    /* オーバーフロー検査付きの独立検算 */
     for (int c = 0; c < m; c++) {
-        __int128 s = 0;
-        for (int i = 0; i < r; i++) s += out_lam[i] * E[i][c];
-        if (s != L * rhs[c]) return 0;
+        __int128 s = 0, target;
+        for (int i = 0; i < r; i++) {
+            __int128 term;
+            if (!i128_mul_checked(out_lam[i], (__int128)E[i][c], &term) ||
+                !i128_add_checked(s, term, &s)) return 0;
+        }
+        if (!i128_mul_checked(L, rhs[c], &target)) return 0;
+        if (s != target) return 0;
     }
     *out_L = L;
     return 1;
@@ -523,19 +709,37 @@ static int build_farkas_clause(Solver *S, int r, const int *basis_vars,
     __int128 neg_w[MAX_M];
     for (int c = 0; c < m; c++) {
         __int128 s = 0;
-        for (int j = 0; j < m; j++) s += y[j] * S->M0[j][c];
-        neg_w[c] = -s;
+        for (int j = 0; j < m; j++) {
+            __int128 term;
+            if (!i128_mul_checked(y[j], (__int128)S->M0[j][c], &term) ||
+                !i128_add_checked(s, term, &s)) return -1;
+        }
+        if (!i128_neg_checked(s, &neg_w[c])) return -1;
     }
     __int128 L = 1, lam[MAX_M];
     if (!solve_exact_comb(m, r, E_basis, neg_w, &L, lam)) return -1;
 
     __int128 sum_y = 0;
-    for (int j = 0; j < m; j++) { if (y[j] < 0) return -1; sum_y += y[j]; }
+    for (int j = 0; j < m; j++) {
+        if (y[j] < 0) return -1;
+        if (!i128_add_checked(sum_y, y[j], &sum_y)) return -1;
+    }
     if (sum_y <= 0 || L <= 0) return -1;
+
+    /* 最終の独立厳密検算: L * (y^T M0) + sum(lam_i * e_i) == 0 */
     for (int c = 0; c < m; c++) {
         __int128 tot = 0;
-        for (int j = 0; j < m; j++) tot += L * y[j] * S->M0[j][c];
-        for (int i = 0; i < r; i++) tot += lam[i] * E_basis[i][c];
+        for (int j = 0; j < m; j++) {
+            __int128 ly, term;
+            if (!i128_mul_checked(L, y[j], &ly) ||
+                !i128_mul_checked(ly, (__int128)S->M0[j][c], &term) ||
+                !i128_add_checked(tot, term, &tot)) return -1;
+        }
+        for (int i = 0; i < r; i++) {
+            __int128 term;
+            if (!i128_mul_checked(lam[i], (__int128)E_basis[i][c], &term) ||
+                !i128_add_checked(tot, term, &tot)) return -1;
+        }
         if (tot != 0) return -1;
     }
 
@@ -563,8 +767,10 @@ static int find_exact_farkas_y(const __int128 M[MAX_M][MAX_M], int m, int d,
             else if (M[r][0] < 0) neg = r;
         }
         if (pos != -1 && neg != -1) {
-            __int128 g = i128_gcd(M[pos][0], -M[neg][0]);
-            out_y[pos] = (-M[neg][0]) / g;
+            __int128 nval, g;
+            if (!i128_neg_checked(M[neg][0], &nval) ||
+                !i128_gcd_checked(M[pos][0], nval, &g) || g == 0) return 0;
+            out_y[pos] = nval / g;
             out_y[neg] = M[pos][0] / g;
             return 1;
         }
@@ -609,7 +815,7 @@ static int find_exact_farkas_y(const __int128 M[MAX_M][MAX_M], int m, int d,
         for (int r = 0; r < R; r++) {
             if (T[r][enter] > 1e-11) {
                 double ratio = T[r][N] / T[r][enter];
-                if (ratio < min_ratio - 1e-12 ||
+                if (leave == -1 || ratio < min_ratio - 1e-12 ||
                     (fabs(ratio - min_ratio) <= 1e-12 && basis[r] < basis[leave])) {
                     min_ratio = ratio; leave = r;
                 }
@@ -648,8 +854,13 @@ static int find_exact_farkas_y(const __int128 M[MAX_M][MAX_M], int m, int d,
     int piv_col[MAX_M + 1], rank = 0;
     for (int c = 0; c < C && rank < R; c++) {
         int p = -1;
+        __int128 best_abs = 0;
         for (int r = rank; r < R; r++) {
-            if (A[r][c] != 0 && (p == -1 || i128_abs(A[r][c]) < i128_abs(A[p][c]))) p = r;
+            if (A[r][c] != 0) {
+                __int128 ab;
+                if (!i128_abs_checked(A[r][c], &ab)) return 0;
+                if (p == -1 || ab < best_abs) { p = r; best_abs = ab; }
+            }
         }
         if (p == -1) continue;
         if (p != rank) {
@@ -658,11 +869,18 @@ static int find_exact_farkas_y(const __int128 M[MAX_M][MAX_M], int m, int d,
         __int128 piv = A[rank][c];
         for (int r = 0; r < R; r++) {
             if (r == rank || A[r][c] == 0) continue;
-            __int128 f = A[r][c], g = i128_gcd(piv, f);
+            __int128 f = A[r][c], g;
+            if (!i128_gcd_checked(piv, f, &g) || g == 0) return 0;
             __int128 pm = piv / g, fm = f / g, rg = 0;
             for (int k = 0; k <= C; k++) {
-                A[r][k] = A[r][k] * pm - A[rank][k] * fm;
-                if (rg != 1 && A[r][k] != 0) rg = i128_gcd(rg, A[r][k]);
+                __int128 t1, t2, diff;
+                if (!i128_mul_checked(A[r][k], pm, &t1) ||
+                    !i128_mul_checked(A[rank][k], fm, &t2) ||
+                    !i128_sub_checked(t1, t2, &diff)) return 0;
+                A[r][k] = diff;
+                if (rg != 1 && diff != 0) {
+                    if (!i128_gcd_checked(rg, diff, &rg)) return 0;
+                }
             }
             if (rg > 1) for (int k = 0; k <= C; k++) A[r][k] /= rg;
         }
@@ -673,44 +891,47 @@ static int find_exact_farkas_y(const __int128 M[MAX_M][MAX_M], int m, int d,
 
     __int128 L = 1;
     for (int r = 0; r < C; r++) {
-        __int128 diag = i128_abs(A[r][piv_col[r]]), g = i128_gcd(L, diag);
-        if (L / g > (__int128)1000000000000000000LL / diag) return 0;
-        L = (L / g) * diag;
+        __int128 diag, g;
+        if (!i128_abs_checked(A[r][piv_col[r]], &diag) || diag == 0) return 0;
+        if (!i128_gcd_checked(L, diag, &g) || g == 0) return 0;
+        if (!i128_mul_checked(L / g, diag, &L)) return 0;
     }
 
     __int128 sum_y = 0, gy = 0;
     for (int r = 0; r < C; r++) {
-        __int128 diag = A[r][piv_col[r]], rhs = A[r][C];
-        __int128 yi = (L / i128_abs(diag)) * (diag < 0 ? -rhs : rhs);
-        if (yi < 0) return 0;
+        __int128 diag = A[r][piv_col[r]], ad, rhs = A[r][C], srhs, yi;
+        if (!i128_abs_checked(diag, &ad) || ad == 0) return 0;
+        if (diag < 0) {
+            if (!i128_neg_checked(rhs, &srhs)) return 0;
+        } else {
+            srhs = rhs;
+        }
+        if (!i128_mul_checked(L / ad, srhs, &yi) || yi < 0) return 0;
         out_y[b_rows[piv_col[r]]] = yi;
-        sum_y += yi;
-        gy = i128_gcd(gy, yi);
+        if (!i128_add_checked(sum_y, yi, &sum_y) || !i128_gcd_checked(gy, yi, &gy)) return 0;
     }
     if (sum_y <= 0) return 0;
     if (gy > 1) for (int i = 0; i < m; i++) out_y[i] /= gy;
 
     for (int j = 0; j < d; j++) {
         __int128 dot = 0;
-        for (int i = 0; i < m; i++) dot += out_y[i] * M[i][j];
+        for (int i = 0; i < m; i++) {
+            __int128 term;
+            if (!i128_mul_checked(out_y[i], M[i][j], &term) ||
+                !i128_add_checked(dot, term, &dot)) return 0;
+        }
         if (dot != 0) return 0;
     }
     return 1;
 }
 
-static int check_theory(Solver *S, int *did_propagate) {
-    *did_propagate = 0;
-    if (S->true_cnt == S->th_checked_true_cnt) return -1;
-    int m = S->m;
-
-    __int128 V[MAX_M][MAX_M];
-    memset(V, 0, sizeof(V));
-    int d = m;
+/* 現在の TRUE 変数集合 E の零空間 V (m x d) をオーバーフロー検査付きで構築。
+ * 返り値: 1=成功, 0=次元が 0 に到達 (basis_vars[0..r-1] で矛盾), -1=算術オーバーフロー */
+static int build_nullspace(const Solver *S, __int128 V[MAX_M][MAX_M], int *out_d,
+                           int basis_vars[MAX_M], int8_t E_basis[MAX_M][MAX_M], int *out_r) {
+    int m = S->m, d = m, r = 0;
+    memset(V, 0, sizeof(__int128) * MAX_M * MAX_M);
     for (int i = 0; i < m; i++) V[i][i] = 1;
-
-    int basis_vars[MAX_M];
-    int8_t E_basis[MAX_M][MAX_M];
-    int r = 0;
 
     for (int ti = 0; ti < S->trail_len; ti++) {
         int v = S->trail[ti];
@@ -718,12 +939,25 @@ static int check_theory(Solver *S, int *did_propagate) {
 
         __int128 coeff[MAX_M];
         int p = -1;
+        __int128 best_abs = 0;
         const Rel *rel = &S->rels[v];
         for (int j = 0; j < d; j++) {
-            coeff[j] = (rel->type == 0)
-                ? (2 * V[rel->a][j] - V[rel->b][j])
-                : (V[rel->a][j] + V[rel->b][j] - V[rel->c][j]);
-            if (coeff[j] != 0 && (p == -1 || i128_abs(coeff[j]) < i128_abs(coeff[p]))) p = j;
+            __int128 cval;
+            if (rel->type == 0) {
+                __int128 t2;
+                if (!i128_mul_checked(2, V[rel->a][j], &t2) ||
+                    !i128_sub_checked(t2, V[rel->b][j], &cval)) return -1;
+            } else {
+                __int128 s;
+                if (!i128_add_checked(V[rel->a][j], V[rel->b][j], &s) ||
+                    !i128_sub_checked(s, V[rel->c][j], &cval)) return -1;
+            }
+            coeff[j] = cval;
+            if (cval != 0) {
+                __int128 ab;
+                if (!i128_abs_checked(cval, &ab)) return -1;
+                if (p == -1 || ab < best_abs) { p = j; best_abs = ab; }
+            }
         }
         if (p == -1) continue;
 
@@ -732,17 +966,18 @@ static int check_theory(Solver *S, int *did_propagate) {
         r++;
 
         if (d == 1) {
-            __int128 y[MAX_M] = {0};
-            y[0] = 1;
-            Lit cl[MAX_M];
-            int clen = build_farkas_clause(S, r, basis_vars, E_basis, y, cl);
-            assert(clen > 0);
-            S->th_farkas++;
-            return add_clause(S, cl, clen, 1, clen);
+            *out_d = 0;
+            *out_r = r;
+            return 0;
         }
 
         __int128 cg = 0;
-        for (int j = 0; j < d; j++) if (coeff[j] != 0) { cg = i128_gcd(cg, coeff[j]); if (cg == 1) break; }
+        for (int j = 0; j < d; j++) {
+            if (coeff[j] != 0) {
+                if (!i128_gcd_checked(cg, coeff[j], &cg)) return -1;
+                if (cg == 1) break;
+            }
+        }
         if (cg > 1) for (int j = 0; j < d; j++) coeff[j] /= cg;
 
         __int128 cp = coeff[p];
@@ -753,15 +988,216 @@ static int check_theory(Solver *S, int *did_propagate) {
             int col = 0;
             for (int j = 0; j < d; j++) {
                 if (j == p) continue;
-                __int128 val = cp * V[i][j] - coeff[j] * vip;
+                __int128 t1, t2, val;
+                if (!i128_mul_checked(cp, V[i][j], &t1) ||
+                    !i128_mul_checked(coeff[j], vip, &t2) ||
+                    !i128_sub_checked(t1, t2, &val)) return -1;
                 tmpV[i][col++] = val;
-                if (all_g != 1 && val != 0) all_g = i128_gcd(all_g, val);
+                if (all_g != 1 && val != 0) {
+                    if (!i128_gcd_checked(all_g, val, &all_g)) return -1;
+                }
             }
         }
         d = new_d;
         for (int i = 0; i < m; i++)
             for (int j = 0; j < d; j++)
                 V[i][j] = (all_g > 1) ? (tmpV[i][j] / all_g) : tmpV[i][j];
+    }
+
+    *out_d = d;
+    *out_r = r;
+    return 1;
+}
+
+/* 具体的な整数反例 x ∈ (Z\{0})^m を構成し、順序条件と exact_alpha_set(x, m) < k を独立検算する */
+static int verify_and_store_witness_from_u(Solver *S, const __int128 V[MAX_M][MAX_M], int d,
+                                           const __int128 u[MAX_M]) {
+    int m = S->m, q = S->q;
+    __int128 x[MAX_M], g = 0;
+    for (int i = 0; i < m; i++) {
+        __int128 s = 0;
+        for (int j = 0; j < d; j++) {
+            __int128 term;
+            if (!i128_mul_checked(V[i][j], u[j], &term) ||
+                !i128_add_checked(s, term, &s)) return 0;
+        }
+        x[i] = s;
+        if (!i128_gcd_checked(g, s, &g)) return 0;
+    }
+    if (g > 1) for (int i = 0; i < m; i++) x[i] /= g;
+
+    /* 順序条件 x_0 < ... < x_{q-1} < 0 < x_q < ... < x_{m-1} を厳密確認 */
+    for (int i = 0; i < q - 1; i++) if (!(x[i] < x[i + 1])) return 0;
+    if (q > 0 && !(x[q - 1] < 0)) return 0;
+    if (q < m && !(x[q] > 0)) return 0;
+    for (int i = q + 1; i < m; i++) if (!(x[i - 1] < x[i])) return 0;
+
+    long long xll[MAX_M];
+    for (int i = 0; i < m; i++) {
+        if (x[i] > LLONG_MAX || x[i] < LLONG_MIN || x[i] == 0) return 0;
+        xll[i] = (long long)x[i];
+    }
+    int alpha = exact_alpha_set(xll, m);
+    if (alpha < 0 || alpha >= S->k) return 0;
+
+    memcpy(S->witness, xll, (size_t)m * sizeof(long long));
+    return 1;
+}
+
+static int extract_verified_witness(Solver *S) {
+    int m = S->m;
+    __int128 V[MAX_M][MAX_M];
+    int d = 0, r = 0, basis_vars[MAX_M];
+    int8_t E_basis[MAX_M][MAX_M];
+
+    int ns = build_nullspace(S, V, &d, basis_vars, E_basis, &r);
+    if (ns != 1 || d <= 0) return 0;
+
+    __int128 M[MAX_M][MAX_M];
+    for (int i = 0; i < m; i++) {
+        for (int j = 0; j < d; j++) {
+            __int128 s = 0;
+            for (int c = 0; c < m; c++) {
+                if (S->M0[i][c] != 0) {
+                    __int128 term;
+                    if (!i128_mul_checked((__int128)S->M0[i][c], V[c][j], &term) ||
+                        !i128_add_checked(s, term, &s)) return 0;
+                }
+            }
+            M[i][j] = s;
+        }
+    }
+
+    if (d == 1) {
+        __int128 u[MAX_M] = {0};
+        u[0] = 1;
+        if (verify_and_store_witness_from_u(S, V, d, u)) return 1;
+        u[0] = -1;
+        if (verify_and_store_witness_from_u(S, V, d, u)) return 1;
+        return 0;
+    }
+
+    if (d == 2) {
+        __int128 u[MAX_M] = {0};
+        u[0] = 0; u[1] = 1;
+        if (verify_and_store_witness_from_u(S, V, d, u)) return 1;
+        u[0] = 0; u[1] = -1;
+        if (verify_and_store_witness_from_u(S, V, d, u)) return 1;
+
+        for (int sgn = 1; sgn >= -1; sgn -= 2) {
+            int has_lb = 0, has_ub = 0, ok = 1;
+            __int128 lb_n = 0, lb_d = 1, ub_n = 0, ub_d = 1;
+            for (int row = 0; row < m; row++) {
+                __int128 a, b = M[row][1];
+                if (!i128_mul_checked(sgn, M[row][0], &a)) { ok = 0; break; }
+                if (b == 0) {
+                    if (a <= 0) { ok = 0; break; }
+                } else if (b > 0) {
+                    __int128 n;
+                    if (!i128_neg_checked(a, &n)) { ok = 0; break; }
+                    __int128 lhs, rhs;
+                    if (!has_lb) { lb_n = n; lb_d = b; has_lb = 1; }
+                    else if (i128_mul_checked(n, lb_d, &lhs) && i128_mul_checked(lb_n, b, &rhs)) {
+                        if (lhs > rhs) { lb_n = n; lb_d = b; }
+                    } else { ok = 0; break; }
+                } else {
+                    __int128 den;
+                    if (!i128_neg_checked(b, &den)) { ok = 0; break; }
+                    __int128 lhs, rhs;
+                    if (!has_ub) { ub_n = a; ub_d = den; has_ub = 1; }
+                    else if (i128_mul_checked(a, ub_d, &lhs) && i128_mul_checked(ub_n, den, &rhs)) {
+                        if (lhs < rhs) { ub_n = a; ub_d = den; }
+                    } else { ok = 0; break; }
+                }
+            }
+            if (!ok) continue;
+            if (has_lb && has_ub) {
+                __int128 t1, t2, num, den, u0;
+                if (i128_mul_checked(lb_n, ub_d, &t1) &&
+                    i128_mul_checked(ub_n, lb_d, &t2) && t1 < t2 &&
+                    i128_add_checked(t1, t2, &num) &&
+                    i128_mul_checked(lb_d, ub_d, &den) &&
+                    i128_mul_checked(2 * sgn, den, &u0)) {
+                    u[0] = u0; u[1] = num;
+                    if (verify_and_store_witness_from_u(S, V, d, u)) return 1;
+                }
+            } else if (has_lb) {
+                u[0] = sgn; u[1] = lb_n / lb_d + 2;
+                if (verify_and_store_witness_from_u(S, V, d, u)) return 1;
+            } else if (has_ub) {
+                u[0] = sgn; u[1] = ub_n / ub_d - 2;
+                if (verify_and_store_witness_from_u(S, V, d, u)) return 1;
+            } else {
+                u[0] = sgn; u[1] = 0;
+                if (verify_and_store_witness_from_u(S, V, d, u)) return 1;
+            }
+        }
+        return 0;
+    }
+
+    /* d >= 3: パーセプトロン緩和で M * u > 0 の内点を探し、整数丸め後に完全検算 */
+    double Md[MAX_M][MAX_M];
+    for (int i = 0; i < m; i++) {
+        double norm = 0.0;
+        for (int j = 0; j < d; j++) { Md[i][j] = (double)M[i][j]; norm += Md[i][j] * Md[i][j]; }
+        norm = sqrt(norm);
+        if (norm == 0.0) return 0;
+        for (int j = 0; j < d; j++) Md[i][j] /= norm;
+    }
+
+    double uf[MAX_M] = {0};
+    int converged = 0;
+    for (int step = 0; step < 50000; step++) {
+        int worst = -1;
+        double min_dot = 1e300;
+        for (int i = 0; i < m; i++) {
+            double dot = 0.0;
+            for (int j = 0; j < d; j++) dot += Md[i][j] * uf[j];
+            if (dot < min_dot) { min_dot = dot; worst = i; }
+        }
+        if (min_dot > 1e-6) { converged = 1; break; }
+        double unorm = 0.0;
+        for (int j = 0; j < d; j++) {
+            uf[j] += Md[worst][j];
+            unorm += uf[j] * uf[j];
+        }
+        unorm = sqrt(unorm);
+        if (unorm > 1e-12) for (int j = 0; j < d; j++) uf[j] /= unorm;
+    }
+    if (!converged) return 0;
+
+    static const double scales[6] = {10.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0};
+    for (int si = 0; si < 6; si++) {
+        __int128 ui[MAX_M];
+        for (int j = 0; j < d; j++) ui[j] = (__int128)llround(uf[j] * scales[si]);
+        if (verify_and_store_witness_from_u(S, V, d, ui)) return 1;
+    }
+    return 0;
+}
+
+static int check_theory(Solver *S, int *did_propagate) {
+    *did_propagate = 0;
+    if (S->err) return -1;
+    if (S->true_cnt == S->th_checked_true_cnt) return -1;
+    int m = S->m;
+
+    __int128 V[MAX_M][MAX_M];
+    int d = 0, r = 0, basis_vars[MAX_M];
+    int8_t E_basis[MAX_M][MAX_M];
+
+    int ns = build_nullspace(S, V, &d, basis_vars, E_basis, &r);
+    if (ns == -1) {
+        S->err = 1; /* 中間 __int128 演算がオーバーフロー -> エラー扱い */
+        return -1;
+    }
+    if (ns == 0) {
+        __int128 y[MAX_M] = {0};
+        y[0] = 1;
+        Lit cl[MAX_M];
+        int clen = build_farkas_clause(S, r, basis_vars, E_basis, y, cl);
+        if (clen <= 0) { S->err = 1; return -1; }
+        S->th_farkas++;
+        return add_clause(S, cl, clen, 1, clen);
     }
 
     if (r == 0) {
@@ -773,7 +1209,16 @@ static int check_theory(Solver *S, int *did_propagate) {
     for (int i = 0; i < m; i++) {
         for (int j = 0; j < d; j++) {
             __int128 s = 0;
-            for (int c = 0; c < m; c++) if (S->M0[i][c] != 0) s += S->M0[i][c] * V[c][j];
+            for (int c = 0; c < m; c++) {
+                if (S->M0[i][c] != 0) {
+                    __int128 term;
+                    if (!i128_mul_checked((__int128)S->M0[i][c], V[c][j], &term) ||
+                        !i128_add_checked(s, term, &s)) {
+                        S->err = 1;
+                        return -1;
+                    }
+                }
+            }
             M[i][j] = s;
         }
     }
@@ -793,9 +1238,17 @@ static int check_theory(Solver *S, int *did_propagate) {
         const Rel *rel = &S->rels[v];
         int holds = 1;
         if (rel->type == 0) {
-            for (int j = 0; j < d; j++) if (2 * V[rel->a][j] != V[rel->b][j]) { holds = 0; break; }
+            for (int j = 0; j < d; j++) {
+                __int128 t2;
+                if (!i128_mul_checked(2, V[rel->a][j], &t2)) { S->err = 1; return -1; }
+                if (t2 != V[rel->b][j]) { holds = 0; break; }
+            }
         } else {
-            for (int j = 0; j < d; j++) if (V[rel->a][j] + V[rel->b][j] != V[rel->c][j]) { holds = 0; break; }
+            for (int j = 0; j < d; j++) {
+                __int128 s;
+                if (!i128_add_checked(V[rel->a][j], V[rel->b][j], &s)) { S->err = 1; return -1; }
+                if (s != V[rel->c][j]) { holds = 0; break; }
+            }
         }
         if (!holds) continue;
 
@@ -819,6 +1272,7 @@ static int check_theory(Solver *S, int *did_propagate) {
             }
             if (best_i != 1) { Lit tmp = cl[1]; cl[1] = cl[best_i]; cl[best_i] = tmp; }
             int cid = add_clause(S, cl, clen, 1, clen <= 4 ? 2 : clen);
+            if (cid < 0) return -1;
             enqueue(S, mk_lit(v, 0), cid);
             S->th_props++;
             *did_propagate = 1;
@@ -932,6 +1386,7 @@ static int pick_decision(Solver *S, Lit *out_lit) {
 }
 
 static void add_k_subset_clauses(Solver *S, int idx, int sz, int *elems) {
+    if (S->err) return;
     if (sz == S->k) {
         Lit lits[64];
         int nl = 0;
@@ -944,9 +1399,9 @@ static void add_k_subset_clauses(Solver *S, int idx, int sz, int *elems) {
                 for (int ic = 0; ic < sz; ic++)
                     if (ic != ia && ic != ib && S->rid_sum[elems[ia]][elems[ib]][elems[ic]] >= 0)
                         lits[nl++] = mk_lit(S->rid_sum[elems[ia]][elems[ib]][elems[ic]], 0);
-        if (nl == 0) add_clause(S, lits, 0, 0, 0);
-        else if (nl == 1) enqueue(S, lits[0], -1);
-        else add_clause(S, lits, nl, 0, nl);
+        if (nl == 0) { (void)add_clause(S, lits, 0, 0, 0); }
+        else if (nl == 1) { enqueue(S, lits[0], -1); }
+        else { (void)add_clause(S, lits, nl, 0, nl); }
         return;
     }
     if (idx >= S->m || sz + (S->m - idx) < S->k) return;
@@ -955,15 +1410,21 @@ static void add_k_subset_clauses(Solver *S, int idx, int sz, int *elems) {
     add_k_subset_clauses(S, idx + 1, sz, elems);
 }
 
-static void init_solver(Solver *S, int m, int q, int k, _Atomic int *stop_flag) {
+static int init_solver(Solver *S, int m, int q, int k, _Atomic int *stop_flag) {
     memset(S, 0, sizeof(*S));
     S->m = m; S->q = q; S->k = k; S->stop_flag = stop_flag;
+    S->status = W_NOT_STARTED;
     S->var_inc = 1.0;
     S->th_checked_true_cnt = -1;
     S->cap_clauses = 16384;
     S->clauses = (Clause *)malloc((size_t)S->cap_clauses * sizeof(Clause));
     S->cap_pool = 131072;
     S->lit_pool = (Lit *)malloc((size_t)S->cap_pool * sizeof(Lit));
+    if (!S->clauses || !S->lit_pool) {
+        S->err = 1;
+        S->status = W_ERROR;
+        return 0;
+    }
     memset(S->rid_double, -1, sizeof(S->rid_double));
     memset(S->rid_sum, -1, sizeof(S->rid_sum));
 
@@ -972,7 +1433,7 @@ static void init_solver(Solver *S, int m, int q, int k, _Atomic int *stop_flag) 
     if (q > 0) { S->M0[row][q - 1] = -1; row++; }
     if (q < m) { S->M0[row][q] = 1; row++; }
     for (int i = q + 1; i < m; i++) { S->M0[row][i] = 1; S->M0[row][i - 1] = -1; row++; }
-    assert(row == m);
+    if (row != m) { S->err = 1; S->status = W_ERROR; return 0; }
 
     for (int a = 0; a < m; a++) {
         for (int b = 0; b < m; b++) {
@@ -981,6 +1442,7 @@ static void init_solver(Solver *S, int m, int q, int k, _Atomic int *stop_flag) 
             if (na != nb) continue;
             if (!na && !(a < b)) continue;
             if (na && !(b < a)) continue;
+            if (S->nvars >= MAX_VARS) { S->err = 1; S->status = W_ERROR; return 0; }
             Rel r; memset(&r, 0, sizeof(r));
             r.type = 0; r.a = (int8_t)a; r.b = (int8_t)b; r.c = -1;
             r.row[a] = 2; r.row[b] = -1;
@@ -996,6 +1458,7 @@ static void init_solver(Solver *S, int m, int q, int k, _Atomic int *stop_flag) 
                 if (!na && !nb) { if (nc || !(b < c)) continue; }
                 else if (na && nb) { if (!nc || !(c < a)) continue; }
                 else { if (!(a < c && c < b)) continue; }
+                if (S->nvars >= MAX_VARS) { S->err = 1; S->status = W_ERROR; return 0; }
                 Rel r; memset(&r, 0, sizeof(r));
                 r.type = 1; r.a = (int8_t)a; r.b = (int8_t)b; r.c = (int8_t)c;
                 r.row[a] = 1; r.row[b] = 1; r.row[c] = -1;
@@ -1004,40 +1467,47 @@ static void init_solver(Solver *S, int m, int q, int k, _Atomic int *stop_flag) 
             }
         }
     }
-    assert(S->nvars <= MAX_VARS);
     for (int i = 0; i < S->nvars; i++) S->reason[i] = -1;
 
     int elems[MAX_M];
     add_k_subset_clauses(S, 0, 0, elems);
     S->k_nclauses = S->nclauses;
 
-    for (int i = 0; i < S->nvars; i++) {
+    for (int i = 0; i < S->nvars && !S->err; i++) {
         int a1 = S->rels[i].a;
         int b1 = (S->rels[i].type == 0) ? S->rels[i].a : S->rels[i].b;
         int c1 = (S->rels[i].type == 0) ? S->rels[i].b : S->rels[i].c;
-        for (int j = i + 1; j < S->nvars; j++) {
+        for (int j = i + 1; j < S->nvars && !S->err; j++) {
             int a2 = S->rels[j].a;
             int b2 = (S->rels[j].type == 0) ? S->rels[j].a : S->rels[j].b;
             int c2 = (S->rels[j].type == 0) ? S->rels[j].b : S->rels[j].c;
             if ((a2 >= a1 && b2 >= b1 && c2 <= c1) ||
                 (a2 <= a1 && b2 <= b1 && c2 >= c1)) {
                 Lit pair[2] = { mk_lit(i, 1), mk_lit(j, 1) };
-                add_clause(S, pair, 2, 0, 2);
+                if (add_clause(S, pair, 2, 0, 2) < 0) break;
             }
         }
     }
+    if (S->err) { S->status = W_ERROR; return 0; }
     S->orig_nclauses = S->nclauses;
+    return 1;
 }
 
 static void free_solver(Solver *S) {
     free(S->clauses);
+    S->clauses = NULL;
     free(S->lit_pool);
-    for (int l = 0; l < 2 * S->nvars; l++) free(S->watches[l]);
+    S->lit_pool = NULL;
+    for (int l = 0; l < 2 * S->nvars; l++) {
+        free(S->watches[l]);
+        S->watches[l] = NULL;
+    }
 }
 
-static int solve_cdclt(Solver *S) {
+static WorkerStatus solve_cdclt(Solver *S) {
+    if (S->err) return W_ERROR;
     for (int cid = 0; cid < S->orig_nclauses; cid++) {
-        if (S->clauses[cid].len == 0) return 0;
+        if (S->clauses[cid].len == 0) return W_UNSAT;
     }
 
     uint64_t luby_idx = 0;
@@ -1045,12 +1515,17 @@ static int solve_cdclt(Solver *S) {
     int next_reduce = 8000;
 
     while (1) {
-        if (S->stop_flag && atomic_load_explicit(S->stop_flag, memory_order_relaxed)) return 0;
+        if (S->err) return W_ERROR;
+        if (S->stop_flag && atomic_load_explicit(S->stop_flag, memory_order_relaxed)) {
+            return W_ABORTED;
+        }
 
         int confl = propagate(S);
+        if (S->err) return W_ERROR;
         if (confl == -1) {
             int did_prop = 0;
             confl = check_theory(S, &did_prop);
+            if (S->err) return W_ERROR;
             if (confl == -1 && did_prop) continue;
         }
 
@@ -1065,7 +1540,7 @@ static int solve_cdclt(Solver *S) {
                     if (lv > max_lvl) max_lvl = lv;
                 }
             }
-            if (max_lvl == 0) return 0;
+            if (max_lvl == 0) return W_UNSAT;
             if (max_lvl < S->dec_level) backtrack(S, max_lvl);
 
             Lit learnt[MAX_VARS];
@@ -1073,13 +1548,15 @@ static int solve_cdclt(Solver *S) {
             analyze(S, confl, learnt, &llen, &bt_level, &lbd);
             backtrack(S, bt_level);
             if (llen == 1) {
-                if (!enqueue(S, learnt[0], -1)) return 0;
+                if (!enqueue(S, learnt[0], -1)) return W_UNSAT;
             } else {
                 int lcid = add_clause(S, learnt, llen, 1, lbd);
+                if (lcid < 0) return W_ERROR;
                 enqueue(S, learnt[0], lcid);
             }
             if (S->n_learned_active >= next_reduce) {
                 reduce_db(S);
+                if (S->err) return W_ERROR;
                 next_reduce = S->n_learned_active + 6000;
             }
             if (S->conflicts >= next_restart) {
@@ -1090,9 +1567,13 @@ static int solve_cdclt(Solver *S) {
         } else {
             Lit dec;
             if (!pick_decision(S, &dec)) {
-                S->sat = 1;
+                /* 全 k-部分集合節が充足。具体的な整数反例を構成・独立検算する */
+                if (extract_verified_witness(S)) {
+                    if (S->stop_flag) atomic_store_explicit(S->stop_flag, 1, memory_order_relaxed);
+                    return W_SAT_VERIFIED;
+                }
                 if (S->stop_flag) atomic_store_explicit(S->stop_flag, 1, memory_order_relaxed);
-                return 1;
+                return W_SAT_UNVERIFIED;
             }
             S->trail_lim[S->dec_level] = S->trail_len;
             S->dec_level++;
@@ -1101,14 +1582,25 @@ static int solve_cdclt(Solver *S) {
     }
 }
 
+static const char *worker_status_str(WorkerStatus st) {
+    switch (st) {
+        case W_UNSAT:          return "UNSAT";
+        case W_SAT_VERIFIED:   return "SAT(検算済)";
+        case W_SAT_UNVERIFIED: return "INCONCLUSIVE(反例未検算)";
+        case W_ABORTED:        return "ABORTED";
+        case W_ERROR:          return "ERROR";
+        default:               return "NOT_STARTED";
+    }
+}
+
 static void *cdclt_thread(void *arg) {
     Solver *S = (Solver *)arg;
     double t0 = now_sec();
-    solve_cdclt(S);
+    S->status = solve_cdclt(S);
     S->wall_secs = now_sec() - t0;
     if (S->verbose) {
         fprintf(stderr, "    [n=%d, q=%d/%d] %s (confl=%llu, farkas=%llu, %.2fs)\n",
-                S->m + 1, S->q, S->m / 2, S->sat ? "SAT" : "UNSAT",
+                S->m + 1, S->q, S->m / 2, worker_status_str(S->status),
                 (unsigned long long)S->conflicts, (unsigned long long)S->th_farkas,
                 S->wall_secs);
         fflush(stderr);
@@ -1116,28 +1608,69 @@ static void *cdclt_thread(void *arg) {
     return NULL;
 }
 
-/* F*(m) >= k を全符号パターン q=0..m/2 で並列証明。UNSAT なら 1、反例ありなら 0。 */
-static int prove_fstar_ge(int m, int k, int verbose,
-                          uint64_t *out_confl, uint64_t *out_farkas, double *out_secs) {
+/* F*(m) >= k を全符号パターン q=0..m/2 で並列検証する。
+ * 全スレッドが正常起動・正常終了し、かつ全 q が W_UNSAT の場合のみ PROOF_UNSAT_VERIFIED を返す。 */
+static ProofStatus prove_fstar_ge(int m, int k, int verbose,
+                                  uint64_t *out_confl, uint64_t *out_farkas, double *out_secs) {
     int nq = m / 2 + 1;
     Solver *solvers = (Solver *)calloc((size_t)nq, sizeof(Solver));
+    if (!solvers) return PROOF_ERROR;
+
     pthread_t threads[MAX_M];
+    int created[MAX_M] = {0};
+    int joined_ok[MAX_M] = {0};
     _Atomic int stop_flag = 0;
+    int any_sys_err = 0;
     double t0 = now_sec();
 
     for (int q = 0; q < nq; q++) {
-        init_solver(&solvers[q], m, q, k, &stop_flag);
+        if (!init_solver(&solvers[q], m, q, k, &stop_flag)) {
+            any_sys_err = 1;
+            atomic_store_explicit(&stop_flag, 1, memory_order_relaxed);
+            break;
+        }
         solvers[q].verbose = verbose;
-        pthread_create(&threads[q], NULL, cdclt_thread, &solvers[q]);
+        int rc = pthread_create(&threads[q], NULL, cdclt_thread, &solvers[q]);
+        if (rc != 0) {
+            fprintf(stderr, "エラー: pthread_create 失敗 (q=%d, errno=%d)\n", q, rc);
+            solvers[q].status = W_ERROR;
+            any_sys_err = 1;
+            atomic_store_explicit(&stop_flag, 1, memory_order_relaxed);
+            break;
+        }
+        created[q] = 1;
     }
 
-    int any_sat = 0;
+    int all_unsat = !any_sys_err;
+    int any_sat_verified = 0;
+    int any_inconclusive = 0;
     uint64_t tot_confl = 0, tot_farkas = 0;
+
     for (int q = 0; q < nq; q++) {
-        pthread_join(threads[q], NULL);
-        if (solvers[q].sat) any_sat = 1;
+        if (created[q]) {
+            int jrc = pthread_join(threads[q], NULL);
+            if (jrc != 0) {
+                fprintf(stderr, "エラー: pthread_join 失敗 (q=%d, errno=%d)\n", q, jrc);
+                any_sys_err = 1;
+                all_unsat = 0;
+            } else {
+                joined_ok[q] = 1;
+            }
+        }
         tot_confl += solvers[q].conflicts;
         tot_farkas += solvers[q].th_farkas;
+
+        if (!created[q] || !joined_ok[q] || solvers[q].status == W_ERROR) {
+            any_sys_err = 1;
+            all_unsat = 0;
+        } else if (solvers[q].status == W_SAT_VERIFIED) {
+            any_sat_verified = 1;
+            all_unsat = 0;
+        } else if (solvers[q].status != W_UNSAT) {
+            /* W_SAT_UNVERIFIED / W_ABORTED / W_NOT_STARTED */
+            any_inconclusive = 1;
+            all_unsat = 0;
+        }
         free_solver(&solvers[q]);
     }
     free(solvers);
@@ -1145,18 +1678,26 @@ static int prove_fstar_ge(int m, int k, int verbose,
     if (out_confl) *out_confl = tot_confl;
     if (out_farkas) *out_farkas = tot_farkas;
     if (out_secs) *out_secs = now_sec() - t0;
-    return !any_sat;
+
+    if (any_sat_verified) return PROOF_SAT_VERIFIED;
+    if (any_sys_err) return PROOF_ERROR;
+    if (all_unsat) return PROOF_UNSAT_VERIFIED;
+    if (any_inconclusive) return PROOF_INCONCLUSIVE;
+    return PROOF_INCONCLUSIVE;
 }
 
-/* ==================== メイン処理 ==================== */
+/* ==================== 引数パーサ・出力補助 ==================== */
 
-static const char *estimate_time_note(int n) {
-    if (n == 14) return "見込み: 約数分 (マルチスレッド並列, 全7符号パターン)";
-    if (n == 16) return "見込み: 数十〜百時間以上 (n=14 の約数百倍)";
-    if (n == 17) return "見込み: a(16)=7 が確定すれば単調性より即 7 (単独証明は百時間超)";
-    if (n == 19) return "見込み: 数百〜数千時間以上";
-    if (n == 20) return "見込み: 数千時間以上";
-    return "見込み: 現実的時間での自力証明は極めて困難 (指数的増大)";
+static int parse_positive_int(const char *s, int min_v, int max_v, int *out) {
+    if (!s || s[0] == '\0' || s[0] == '+' || s[0] == '-' ||
+        (unsigned char)s[0] <= ' ') return 0;
+    errno = 0;
+    char *end = NULL;
+    long val = strtol(s, &end, 10);
+    if (errno == ERANGE || end == s || *end != '\0') return 0;
+    if (val < min_v || val > max_v) return 0;
+    *out = (int)val;
+    return 1;
 }
 
 static void format_block_desc(const int *seq, int len, char *buf, size_t bufsz) {
@@ -1170,136 +1711,215 @@ static void format_block_desc(const int *seq, int len, char *buf, size_t bufsz) 
     }
 }
 
+static void print_usage(const char *prog) {
+    fprintf(stderr,
+            "Usage: %s [--fast] [--assume-signed-bourgain] [max_n]\n"
+            "  --fast                   : 重い n=14 の自力証明をスキップし不等式のみ表示\n"
+            "  --assume-signed-bourgain : 正整数版 Bourgain (1997) 下界の符号付き拡張を仮定して併用\n"
+            "  max_n                    : 計算上限 (1..100, デフォルト 21)\n",
+            prog);
+}
+
 int main(int argc, char **argv) {
     int max_n = 21;
+    int max_n_set = 0;
     int fast_mode = 0;
+    int assume_signed_bourgain = 0;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--fast") == 0) {
             fast_mode = 1;
+        } else if (strcmp(argv[i], "--assume-signed-bourgain") == 0) {
+            assume_signed_bourgain = 1;
         } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            printf("Usage: %s [--fast] [max_n]\n"
-                   "  --fast : 重い n=14 (約数分) の自力証明をスキップし不等式のみ表示\n"
-                   "  max_n  : 計算上限 (デフォルト 21)\n", argv[0]);
+            print_usage(argv[0]);
             return 0;
+        } else if (argv[i][0] == '-') {
+            fprintf(stderr, "エラー: 不明なオプション '%s'\n", argv[i]);
+            print_usage(argv[0]);
+            return 2;
         } else {
-            int v = atoi(argv[i]);
-            if (v >= 1 && v <= 100) max_n = v;
+            if (max_n_set) {
+                fprintf(stderr, "エラー: max_n は 1 つだけ指定してください ('%s')\n", argv[i]);
+                print_usage(argv[0]);
+                return 2;
+            }
+            if (!parse_positive_int(argv[i], 1, 100, &max_n)) {
+                fprintf(stderr, "エラー: 不正な max_n '%s' (1..100 の整数を指定してください)\n", argv[i]);
+                print_usage(argv[0]);
+                return 2;
+            }
+            max_n_set = 1;
         }
     }
 
-    /* まず上界用の基本ブロックを独立全探索で厳密検算 */
-    verify_all_blocks();
+    if (!verify_all_blocks()) return 1;
 
-    printf("=========================================================================\n");
+    printf("===========================================================================\n");
     printf(" OEIS A403580 (Erdős Problem 792): a(n) 厳密値および既知不等式\n");
-    printf("   ・n <= 13: 自前 CDCL(T) (__int128 Farkas 証明書) で完全自力証明\n");
-    printf("   ・n = 14 : %s\n",
-           fast_mode ? "--fast 指定のため自力証明スキップ (不等式＋見込み表示)"
-                     : "自前 CDCL(T) で完全自力証明 (見込み: 約数分)");
-    printf("   ・n = 15, 18, 21: Bourgain (1997) 下界 + 検算済み上界構成で即確定\n");
-    printf("   ・その他未確定 n : 確定している不等式 + 自力証明の処理時間見込み\n");
-    printf("=========================================================================\n\n");
+    printf("   ・上界   : 基本ブロック (A1,A2,A4,A7,A10) 検算済; n<=21 は全体集合も直接検算\n");
+    printf("   ・下界(1): n<=13 は自前 CDCL(T) (検査付き __int128 証明書) で完全自力証明\n");
+    printf("   ・下界(2): n=14 は %s\n",
+           fast_mode ? "--fast 指定のため未実行" : "自前 CDCL(T) で完全自力証明を実行");
+    printf("   ・下界(3): 無条件の理論下界は Alon-Kleitman (1990) a(n) >= ceil(n/3)\n");
+    printf("   ・Bourgain (1997) 正整数版下界の符号付き拡張仮定: %s\n",
+           assume_signed_bourgain ? "有効 (--assume-signed-bourgain)" : "無効 (注記のみ)");
+    printf("===========================================================================\n\n");
 
     int *lb = (int *)calloc((size_t)(max_n + 2), sizeof(int));
     int *ub = (int *)calloc((size_t)(max_n + 2), sizeof(int));
+    int *ub_direct = (int *)calloc((size_t)(max_n + 2), sizeof(int));
     char **method = (char **)calloc((size_t)(max_n + 2), sizeof(char *));
     char **wit_desc = (char **)calloc((size_t)(max_n + 2), sizeof(char *));
-
-    /* まず全 n について上界と Bourgain 下界を計算 */
-    for (int n = 1; n <= max_n; n++) {
-        int seq[64], seq_len = 0;
-        ub[n] = compute_block_ub(n - 1, seq, &seq_len);
-        verify_explicit_union_witness(n, seq, seq_len, ub[n]);
-
-        wit_desc[n] = (char *)malloc(128);
-        format_block_desc(seq, seq_len, wit_desc[n], 128);
-        method[n] = (char *)malloc(256);
-
-        int b_lb = bourgain_lb_a(n);
-        lb[n] = (n == 1) ? 0 : (lb[n - 1] > b_lb ? lb[n - 1] : b_lb);
+    if (!lb || !ub || !ub_direct || !method || !wit_desc) {
+        fprintf(stderr, "エラー: メモリ確保に失敗しました\n");
+        free(lb); free(ub); free(ub_direct); free(method); free(wit_desc);
+        return 1;
     }
 
-    /* ステップ 1: n <= 13 の自前 CDCL(T) 下界証明 (ジャンプ点 n = 4, 6, 9, 12) */
-    int self_lb = 0;
+    int fatal_err = 0;
     for (int n = 1; n <= max_n; n++) {
+        int seq[64], seq_len = 0;
+        ub[n] = compute_block_ub(n - 1, seq, 64, &seq_len);
+        if (ub[n] < 0) { fatal_err = 1; break; }
+        int vd = verify_explicit_union_witness(n, seq, seq_len, ub[n]);
+        if (vd < 0) { fatal_err = 1; break; }
+        ub_direct[n] = vd;
+
+        wit_desc[n] = (char *)malloc(128);
+        method[n] = (char *)malloc(320);
+        if (!wit_desc[n] || !method[n]) { fatal_err = 1; break; }
+        format_block_desc(seq, seq_len, wit_desc[n], 128);
+
+        int th_lb = assume_signed_bourgain ? bourgain_pos_lb_a(n) : alon_kleitman_lb_a(n);
+        lb[n] = (n == 1) ? 0 : (lb[n - 1] > th_lb ? lb[n - 1] : th_lb);
+    }
+
+    double measured_t12 = -1.0;
+    double measured_t14 = -1.0;
+    int self_lb = 0;
+
+    for (int n = 1; n <= max_n && !fatal_err; n++) {
         if (n == 1) {
-            snprintf(method[n], 256, "自明 (S={0})");
+            snprintf(method[n], 320, "自明 (S={0})");
             continue;
         }
         if (n <= 13) {
             if (ub[n] > self_lb) {
                 uint64_t confl = 0, farkas = 0;
                 double secs = 0.0;
-                int ok = prove_fstar_ge(n - 1, self_lb + 1, 0, &confl, &farkas, &secs);
-                if (ok) {
+                ProofStatus ps = prove_fstar_ge(n - 1, self_lb + 1, 0, &confl, &farkas, &secs);
+                if (ps == PROOF_UNSAT_VERIFIED) {
                     self_lb++;
                     if (self_lb > lb[n]) lb[n] = self_lb;
-                    snprintf(method[n], 256, "自力 CDCL(T) 証明 (confl=%llu, %.3fs)",
+                    if (n == 12) measured_t12 = secs;
+                    snprintf(method[n], 320, "自力 CDCL(T) 証明 (confl=%llu, %.3fs)",
                              (unsigned long long)confl, secs);
+                } else if (ps == PROOF_SAT_VERIFIED) {
+                    snprintf(method[n], 320, "反例検算済 + 単調性");
+                } else if (ps == PROOF_INCONCLUSIVE) {
+                    snprintf(method[n], 320, "未確定 (探索中断/未検算)");
                 } else {
-                    snprintf(method[n], 256, "単調性 + 上界検算");
+                    fprintf(stderr, "エラー: n=%d の自力証明実行中にエラーが発生しました\n", n);
+                    fatal_err = 1;
+                    break;
                 }
             } else {
-                snprintf(method[n], 256, "単調性 + 上界検算");
+                snprintf(method[n], 320, "単調性 + 上界直接検算");
             }
             if (self_lb > lb[n]) lb[n] = self_lb;
         } else if (n == 14) {
+            if (lb[n - 1] > lb[n]) lb[n] = lb[n - 1];
             if (!fast_mode) {
                 fprintf(stderr, "[*] n = 14 (a(14) = F*(13) >= 6) の自力 CDCL(T) 証明を開始します...\n");
-                fprintf(stderr, "    %s\n", estimate_time_note(14));
+                if (measured_t12 > 0.0) {
+                    fprintf(stderr, "    (本実行での実測: n=12 は %.3fs; n=14 は経験的に約 1000 倍規模のため数分程度を見込みます)\n",
+                            measured_t12);
+                }
                 fflush(stderr);
                 uint64_t confl = 0, farkas = 0;
                 double secs = 0.0;
-                int ok = prove_fstar_ge(13, 6, 1, &confl, &farkas, &secs);
-                if (ok) {
+                ProofStatus ps = prove_fstar_ge(13, 6, 1, &confl, &farkas, &secs);
+                if (ps == PROOF_UNSAT_VERIFIED) {
                     lb[14] = 6;
-                    snprintf(method[14], 256,
+                    measured_t14 = secs;
+                    snprintf(method[14], 320,
                              "自力 CDCL(T) 証明 (confl=%llu, Farkas=%llu, %.1fs)",
                              (unsigned long long)confl, (unsigned long long)farkas, secs);
+                } else if (ps == PROOF_SAT_VERIFIED) {
+                    snprintf(method[14], 320, "反例検算済 (a(14) <= 5)");
+                } else if (ps == PROOF_INCONCLUSIVE) {
+                    snprintf(method[14], 320, "未確定 (探索中断/未検算)");
                 } else {
-                    snprintf(method[14], 256, "反例発見 (想定外)");
+                    fprintf(stderr, "エラー: n=14 の自力証明実行中にエラーが発生しました\n");
+                    fatal_err = 1;
+                    break;
                 }
             } else {
-                snprintf(method[14], 256, "未実行 (--fast) / %s", estimate_time_note(14));
+                if (measured_t12 > 0.0) {
+                    snprintf(method[14], 320,
+                             "未実行 (--fast / 本環境実測 n=12: %.3fs -> n=14 は経験的に数百〜千倍規模)",
+                             measured_t12);
+                } else {
+                    snprintf(method[14], 320, "未実行 (--fast)");
+                }
             }
         } else {
-            /* 単調性を伝播 */
             if (lb[n - 1] > lb[n]) lb[n] = lb[n - 1];
+            int b_pos = bourgain_pos_lb_a(n);
             if (lb[n] == ub[n]) {
                 if (n == 15 && lb[14] == 6) {
-                    snprintf(method[n], 256, "単調性 (および Bourgain 下界) + 直和上界で確定");
+                    snprintf(method[n], 320, "単調性 (a(14)=6) + 上界直接検算で確定");
+                } else if (assume_signed_bourgain) {
+                    snprintf(method[n], 320, "Bourgain 符号付き拡張仮定 + 上界%sで確定",
+                             ub_direct[n] ? "直接検算" : "直和構成");
                 } else {
-                    snprintf(method[n], 256, "Bourgain (1997) 下界 + 直和上界で即確定");
+                    snprintf(method[n], 320, "Alon-Kleitman (1990) 下界 + 上界%sで確定",
+                             ub_direct[n] ? "直接検算" : "直和構成");
                 }
             } else {
-                snprintf(method[n], 256, "未確定 / %s", estimate_time_note(n));
+                const char *b_note = (!assume_signed_bourgain && b_pos == ub[n])
+                    ? " / 参考: Bourgain 正整数版が符号付きに拡張できれば確定" : "";
+                if (n == 15) {
+                    snprintf(method[n], 320,
+                             "未確定 (n=14 が確定すれば単調性より即 6)%s", b_note);
+                } else if (measured_t14 > 0.0) {
+                    snprintf(method[n], 320,
+                             "未探索 (本実装の実測上限は n=14 の %.1fs; n>=16 の所要時間は未計測)%s",
+                             measured_t14, b_note);
+                } else {
+                    snprintf(method[n], 320,
+                             "未探索 (n>=16 の自力証明所要時間は未計測)%s", b_note);
+                }
             }
         }
     }
 
-    /* 結果一覧表の出力 */
-    printf(" n | 結果 / 既知不等式  | 上界構成 (検算済)    | 根拠 / 処理時間見込み\n");
-    printf("---+--------------------+----------------------+------------------------------------------------\n");
-    for (int n = 1; n <= max_n; n++) {
-        char res[32];
-        if (lb[n] == ub[n]) {
-            snprintf(res, sizeof(res), "a(%2d) = %d", n, lb[n]);
-        } else {
-            snprintf(res, sizeof(res), "%d <= a(%2d) <= %d", lb[n], n, ub[n]);
+    if (!fatal_err) {
+        printf(" n | 結果 / 既知不等式  | 上界構成 (検算区分)        | 根拠 / 注記\n");
+        printf("---+--------------------+----------------------------+--------------------------------------------------\n");
+        for (int n = 1; n <= max_n; n++) {
+            char res[32], wbuf[64];
+            if (lb[n] == ub[n]) {
+                snprintf(res, sizeof(res), "a(%2d) = %d", n, lb[n]);
+            } else {
+                snprintf(res, sizeof(res), "%d <= a(%2d) <= %d", lb[n], n, ub[n]);
+            }
+            snprintf(wbuf, sizeof(wbuf), "%s [%s]",
+                     wit_desc[n], ub_direct[n] ? "直接" : "直和");
+            printf("%2d | %-18s | %-26s | %s\n", n, res, wbuf, method[n]);
         }
-        printf("%2d | %-18s | %-20s | %s\n", n, res, wit_desc[n], method[n]);
-    }
 
-    printf("\n確定した値の一覧 (A403580): ");
-    int first = 1;
-    for (int n = 1; n <= max_n; n++) {
-        if (lb[n] == ub[n]) {
-            printf("%sa(%d)=%d", first ? "" : ", ", n, lb[n]);
-            first = 0;
+        printf("\n確定した値の一覧 (A403580): ");
+        int first = 1;
+        for (int n = 1; n <= max_n; n++) {
+            if (lb[n] == ub[n]) {
+                printf("%sa(%d)=%d", first ? "" : ", ", n, lb[n]);
+                first = 0;
+            }
         }
+        printf("\n");
     }
-    printf("\n");
 
     for (int n = 1; n <= max_n; n++) {
         free(method[n]);
@@ -1307,7 +1927,8 @@ int main(int argc, char **argv) {
     }
     free(lb);
     free(ub);
+    free(ub_direct);
     free(method);
     free(wit_desc);
-    return 0;
+    return fatal_err ? 1 : 0;
 }
