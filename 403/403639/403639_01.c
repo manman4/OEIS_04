@@ -7,8 +7,9 @@
  * ./403639_01 [NMAX]           (default 10000, supported range 1..10000)
  *
  * Writes b403639.txt in the working directory when all terms are verified.
- * An existing file is accepted if byte-for-byte identical and preserved
- * otherwise. The program uses POSIX file operations for atomic publication.
+ * An existing b-file is accepted only if it is a regular file and its
+ * contents match byte for byte. Existing paths are preserved. Publication
+ * uses atomic POSIX link().
  *
  * Two vertices conflict when their difference is >= 2 and divides both.
  * All odds and the powers 2^k with k odd form an independent set. A
@@ -19,19 +20,21 @@
  * For a matching upper bound, partition the vertices into cliques. Pair
  * the positive powers of two in increasing order, leaving a singleton
  * when necessary. Put each other even in a clique rooted at an odd.
- * The greedy search chooses the even with the fewest remaining roots
- * and tries the root that removes the fewest choices from other evens.
+ * The greedy search chooses the even with the fewest remaining roots and
+ * assigns it to the root that removes the fewest choices from other evens.
+ * If no root is available, the program stops without creating a b-file.
  * It verifies each completed partition using the original definition.
- * A failed search produces no new b-file.
  */
 
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 enum {
@@ -249,12 +252,39 @@ static int lower_bound(int n)
     return size;
 }
 
+static FILE *open_regular_for_read(const char *path)
+{
+    /* Nonblocking open handles FIFOs. Check the type on the opened descriptor. */
+    int fd = open(path, O_RDONLY | O_NONBLOCK);
+    if (fd < 0) {
+        perror(path);
+        return NULL;
+    }
+    struct stat info;
+    if (fstat(fd, &info) != 0) {
+        perror(path);
+        close(fd);
+        return NULL;
+    }
+    if (!S_ISREG(info.st_mode)) {
+        fprintf(stderr, "%s is not a regular file.\n", path);
+        close(fd);
+        return NULL;
+    }
+    FILE *file = fdopen(fd, "rb");
+    if (!file) {
+        perror(path);
+        close(fd);
+    }
+    return file;
+}
+
 static bool identical_files(const char *a, const char *b)
 {
-    FILE *left = fopen(a, "rb");
+    FILE *left = open_regular_for_read(a);
     if (!left)
         return false;
-    FILE *right = fopen(b, "rb");
+    FILE *right = open_regular_for_read(b);
     if (!right) {
         fclose(left);
         return false;
@@ -298,7 +328,7 @@ static bool save_bfile(int limit)
         if (errno == EEXIST) {
             ok = identical_files(path, temporary);
             if (!ok)
-                fprintf(stderr, "Existing %s differs. It was preserved.\n", path);
+                fprintf(stderr, "Could not confirm a match with existing %s. It was preserved.\n", path);
         } else {
             perror(path);
             ok = false;
