@@ -2,15 +2,18 @@
  * A403639（Erdős Problem #635, t = 2）
  * a(N) = {1..N} の部分集合 A で、「a, b ∈ A, b - a >= 2 なら b - a は b を割らない」を満たすものの最大の大きさ。
  * N = 1, ..., M を計算し、b-file b403639_01.txt（1 行 "N a(N)"）に保存する。標準出力にも "1, 2, 3, 3, ..." の形で書く。
- * -v のときは各項の根拠（下界の集合と上界のクリーク被覆の要約）を標準エラーに書き、標準出力は 1 行 1 項の "N a(N)" にする。
+ * -v のときは標準出力を 1 行 1 項の "N a(N)" にする。N <= 64 と N が 1000 の倍数のときは、
+ * 下界の構成と上界の被覆の要約も標準エラーに書く。
  *
  * 保存の安全性:
  *  - b403639_01.txt.lock を flock して、同時に 2 つ動かないようにする。
  *  - 既存の b403639_01.txt があれば読み、改行で終わる行だけを使う。番号が 1 から連続、ceil(N/2) <= a(N) <= N、
  *    隣の差が 0 か 1 であることを確かめ、おかしければファイルを変えずに止める。
- *  - 既存の値は使わず N = 1 から計算し直して照合する（食い違えばファイルを変えずに止める）。M より後ろの既存の行は残す。
+ *  - 既存の値は使わず N = 1 から照合する。食い違えばファイルを変えずに止める。
+ *    M より後ろの既存の項は照合せず、ファイルをそのまま残す。
  *  - 書き込みは同じフォルダの一時ファイル（mkstemp）に全体を書き、fflush・fsync・fclose を確かめてから rename で置き換える。
- *    N が 100000 の倍数のときと最後に保存する。途中で止めても、確定した項だけが残る。
+ *    新しい確定項があれば N が 100000 の倍数のときと最後に保存する。
+ *    中断しても最後に保存したファイルが残り、未確定の項は追加されない。
  *  - b403639_01.txt がシンボリックリンクや通常ファイル以外なら、読み書きしない。
  *
  * 使う事実（証明つき）:
@@ -26,7 +29,7 @@
  *        各奇数 o について {o} ∪ (o に割り当てた偶数)、および s(N) 個の偶数だけのクリーク（「枠」）。
  *      各偶数 b を「b と隣接する奇数」か枠に割り当て、同じ所に割り当てた偶数どうしが隣接すれば、これはクリーク被覆で、
  *      個数は ceil(N/2) + s(N) = L(N)。b = 2^e q（q 奇数）と隣接する奇数は b ± d（d は q の 3 以上の約数）。
- *  (4) 被覆の作り方: N を 1 ずつ増やし、前の被覆を直して使う（N で辺は増えず、頂点 N が加わるだけ）。
+ *  (4) 被覆の作り方: N を 1 ずつ増やし、前の被覆を直して使う（既存の頂点どうしの隣接関係は変わらない）。
  *        N が奇数: {N} を加える。N = 2^k（k 奇数）: 新しい枠 {N} を加える。それ以外の偶数: N を割り当て、
  *        衝突（同じ所の隣接しない 2 点）がなくなるまで、衝突している偶数を衝突が最少になる所へ移す（min-conflicts、
  *        直前に動かした所へは少しの間戻さない、乱数は固定の種）。
@@ -52,6 +55,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cerrno>
+#include <cctype>
+#include <charconv>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -65,7 +70,7 @@
 namespace {
 
 bool verbose = false;
-constexpr long long MAX_MOVES_PER_N = 50000000;   // 1 つの N で許す移動の数
+constexpr long long MAX_REPAIR_ATTEMPTS_PER_N = 50000000;   // 1 つの N で許す修復の試行回数
 
 inline bool adjacent(int a, int b) {              // 事実 (1)
     if (a > b) std::swap(a, b);
@@ -81,7 +86,7 @@ struct Cover {
     std::vector<std::vector<int>> mem_slot;       // 枠 i の偶数
     std::vector<int> dirty;                       // この N で変更のあった割り当て先
     std::mt19937_64 rng{12345};
-    long long total_moves = 0;
+    long long total_repair_attempts = 0;
     int assigned = 0;                             // 割り当て済みの偶数の数
 
     explicit Cover(int M) : spf(static_cast<size_t>(M) + 1, 0), host(static_cast<size_t>(M) + 1, 0),
@@ -161,7 +166,7 @@ struct Cover {
             cur.erase(std::unique(cur.begin(), cur.end()), cur.end());
             bad.swap(cur);
             if (bad.empty()) break;
-            if (++it > MAX_MOVES_PER_N) return false;
+            if (++it > MAX_REPAIR_ATTEMPTS_PER_N) return false;
             const int x = bad[static_cast<size_t>(rng() % bad.size())];
             const int from = host[static_cast<size_t>(x)];
             hosts(x, hs);
@@ -180,7 +185,7 @@ struct Cover {
             bad.push_back(x);
             for (int y : members(bh)) if (y != x && !adjacent(x, y)) bad.push_back(y);
         }
-        total_moves += it;
+        total_repair_attempts += it;
         return true;
     }
     // 変更のあった所を確かめる（事実 (3)）
@@ -241,7 +246,7 @@ const char *const LOCKFILE = "b403639_01.txt.lock";
 [[noreturn]] void fail(const std::string &msg) { throw std::runtime_error(msg); }
 
 void lock_or_die() {                               // 閉じずに持ち続ける（終了で解放）
-    const int fd = open(LOCKFILE, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    const int fd = open(LOCKFILE, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0644);
     if (fd < 0) fail(std::string("cannot open ") + LOCKFILE + ": " + std::strerror(errno));
     struct stat st;
     if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_nlink != 1) fail(std::string(LOCKFILE) + " is not a plain file");
@@ -251,7 +256,7 @@ void lock_or_die() {                               // 閉じずに持ち続け�
 // 既存の b-file を読む（無ければ空）。値は照合にだけ使い、計算には使わない。
 std::vector<int> read_existing() {
     std::vector<int> v{0};                         // v[N] = a(N)、v[0] は未使用
-    const int fd = open(BFILE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    const int fd = open(BFILE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0) {
         if (errno == ENOENT) return v;
         fail(std::string("cannot open ") + BFILE + ": " + std::strerror(errno));
@@ -262,7 +267,12 @@ std::vector<int> read_existing() {
     char buf[1 << 16];
     for (;;) {
         const ssize_t r = read(fd, buf, sizeof buf);
-        if (r < 0) { close(fd); fail(std::string("read failed: ") + std::strerror(errno)); }
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            const int error = errno;
+            close(fd);
+            fail(std::string("read failed: ") + std::strerror(error));
+        }
         if (r == 0) break;
         text.append(buf, static_cast<size_t>(r));
     }
@@ -273,21 +283,33 @@ std::vector<int> read_existing() {
         if (nl == std::string::npos) break;        // 改行で終わらない最後の行は捨てる
         const std::string line = text.substr(pos, nl - pos);
         pos = nl + 1;
-        long long n = 0, a = 0;
-        int k = 0;
-        if (std::sscanf(line.c_str(), "%lld %lld%n", &n, &a, &k) != 2 || static_cast<size_t>(k) != line.size())
-            fail(std::string(BFILE) + ": malformed line: " + line);
-        const long long expect = static_cast<long long>(v.size());
-        if (n != expect || n > 100000000) fail(std::string(BFILE) + ": line numbers are not 1, 2, 3, ...: " + line);
+        const char *field = line.data();
+        const char *const end = field + line.size();
+        auto at_space = [&]() {
+            return field != end && std::isspace(static_cast<unsigned char>(*field));
+        };
+        auto read_number = [&](int &value) {
+            while (at_space()) ++field;
+            if (field != end && *field == '+') ++field;
+            if (field == end || *field < '0' || *field > '9') return false;
+            const auto parsed = std::from_chars(field, end, value);
+            field = parsed.ptr;
+            return parsed.ec == std::errc{};
+        };
+        int n = 0, a = 0;
+        if (!read_number(n) || !at_space() || !read_number(a) || field != end)
+            fail(std::string(BFILE) + ": malformed or out-of-range integer at line " + std::to_string(v.size()));
+        if (n > 100000000 || static_cast<size_t>(n) != v.size())
+            fail(std::string(BFILE) + ": line numbers are not 1, 2, 3, ...: " + line);
         if (a < (n + 1) / 2 || a > n) fail(std::string(BFILE) + ": value out of range: " + line);
         if (n > 1 && a - v.back() != 0 && a - v.back() != 1) fail(std::string(BFILE) + ": consecutive values differ by not 0 or 1: " + line);
-        v.push_back(static_cast<int>(a));
+        v.push_back(a);
     }
     return v;
 }
 
-// 計算した 1..K と、既存の K+1.. を合わせて原子的に保存する
-void save(const std::vector<int> &computed, const std::vector<int> &old) {
+// 既存の全項を照合し、新しい確定項が加わった時点でだけ保存する。
+void save(const std::vector<int> &computed) {
     struct stat st;
     if (lstat(BFILE, &st) == 0 && (!S_ISREG(st.st_mode) || st.st_nlink != 1)) fail(std::string(BFILE) + " is not a plain file; not replaced");
     char tmpl[] = "b403639_01.txt.XXXXXX";
@@ -296,9 +318,8 @@ void save(const std::vector<int> &computed, const std::vector<int> &old) {
     FILE *f = fdopen(fd, "w");
     if (!f) { close(fd); unlink(tmpl); fail("fdopen failed"); }
     bool ok = true;
-    const size_t total = std::max(computed.size(), old.size());
-    for (size_t n = 1; n < total && ok; n++)
-        ok = std::fprintf(f, "%zu %d\n", n, n < computed.size() ? computed[n] : old[n]) > 0;
+    for (size_t n = 1; n < computed.size() && ok; n++)
+        ok = std::fprintf(f, "%zu %d\n", n, computed[n]) > 0;
     ok = ok && std::fflush(f) == 0 && fsync(fd) == 0;
     ok = (std::fclose(f) == 0) && ok;
     if (!ok || chmod(tmpl, 0644) != 0 || rename(tmpl, BFILE) != 0) {
@@ -314,7 +335,19 @@ int run(int M) {
     std::vector<int> computed{0};
     bool dirty_file = false;                        // まだ保存していない新しい項がある
     auto checkpoint = [&]() {
-        if (dirty_file) { save(computed, old); dirty_file = false; }
+        if (dirty_file) { save(computed); dirty_file = false; }
+    };
+    auto report_file_status = [&]() {
+        const size_t checked = computed.size() - 1;
+        const size_t previous_last = old.size() - 1;
+        if (checked > previous_last) {
+            std::fprintf(stderr, "Saved verified a(1..%zu) to %s.\n", checked, BFILE);
+        } else if (checked > 0) {
+            std::fprintf(stderr, "Verified a(1..%zu) against %s.\n", checked, BFILE);
+        }
+        if (checked < previous_last)
+            std::fprintf(stderr, "Existing a(%zu..%zu) were preserved without rechecking.\n",
+                         checked + 1, previous_last);
     };
     Cover C(M);
     for (int N = 1; N <= M; N++) {
@@ -328,8 +361,8 @@ int run(int M) {
             } else if (!C.add_even(N)) {
                 if (!verbose && std::printf("\n") < 0) throw std::runtime_error("write standard output failed");
                 checkpoint();
-                std::fprintf(stderr, "Stopped: no clique cover of size L(N) was found for N = %d within the move limit; "
-                                     "%s keeps only confirmed terms.\n", N, BFILE);
+                std::fprintf(stderr, "Stopped: no clique cover of size L(N) was found for N = %d within the repair limit.\n", N);
+                report_file_status();
                 return 3;
             }
         }
@@ -339,28 +372,26 @@ int run(int M) {
         if (C.assigned != N / 2) throw std::runtime_error("internal error: an even number is unassigned");
         const int a = (N + 1) / 2 + s;                 // 下界 = 上界
         if (static_cast<size_t>(N) < old.size() && old[static_cast<size_t>(N)] != a) {
-            checkpoint();
             fail(std::string(BFILE) + " has a(" + std::to_string(N) + ") = " + std::to_string(old[static_cast<size_t>(N)]) +
-                 " but the computed value is " + std::to_string(a) + "; the file was not changed beyond the confirmed terms");
+                 " but the computed value is " + std::to_string(a) + "; the file was not changed");
         }
         computed.push_back(a);
         if (static_cast<size_t>(N) >= old.size()) dirty_file = true;
         if (N % 100000 == 0) checkpoint();
-        if (verbose) {
-            size_t maxg = 0;
-            if (N % 1000 == 0 || N <= 64) {
-                for (int o = 1; o <= N; o += 2) maxg = std::max(maxg, C.mem_odd[static_cast<size_t>(o)].size() + 1);
-                std::fprintf(stderr, "[N=%d: a(N)=%d = %d odd + %d powers 2^k (k odd); clique cover of size %d verified "
-                                     "(largest clique %zu, total moves %lld)]\n",
-                             N, a, (N + 1) / 2, s, a, maxg, C.total_moves);
-            }
+        if (verbose && (N % 1000 == 0 || N <= 64)) {
+            size_t maxg = 1;
+            for (int o = 1; o <= N; o += 2) maxg = std::max(maxg, C.mem_odd[static_cast<size_t>(o)].size() + 1);
+            for (const auto &slot : C.mem_slot) maxg = std::max(maxg, slot.size());
+            std::fprintf(stderr, "[N=%d: a(N)=%d = %d odd + %d powers 2^k (k odd); clique cover of size %d verified "
+                                 "(largest clique %zu, total repair attempts %lld)]\n",
+                         N, a, (N + 1) / 2, s, a, maxg, C.total_repair_attempts);
         }
         const int rc = verbose ? std::printf("%d %d\n", N, a) : std::printf(N == 1 ? "%d" : ", %d", a);
         if (rc < 0 || (N % 1000 == 0 && std::fflush(stdout) != 0)) throw std::runtime_error("write standard output failed");
     }
     if ((!verbose && std::printf("\n") < 0) || std::fflush(stdout) != 0) throw std::runtime_error("write standard output failed");
     checkpoint();
-    std::fprintf(stderr, "Saved a(1..%zu) to %s.\n", std::max(computed.size(), old.size()) - 1, BFILE);
+    report_file_status();
     return 0;
 }
 
