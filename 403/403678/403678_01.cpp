@@ -23,7 +23,7 @@
  *      J を「上から貪欲に選んだ独立集合」とする（x は、J の元（x より大きい）のどれとも結ばれないときだけ J に入れる）。
  *      J は独立なので |J| <= k。新しい元 x（いちばん小さい）は次のどれか:
  *        (a) x ∉ J: ある j ∈ J と上側の元 w で x + j = w。そのような (w, j) のうち辞書式で最初のものを選ぶ分岐、
- *        (b) x ∈ J で、x = w - y（w < y、y ∉ J）となる上側の組がある: そのような組のうち最初のものを選ぶ分岐
+ *        (b) x ∈ J で、x = w - y（値として w > y、y ∉ J）となる上側の組がある: そのような組のうち最初のものを選ぶ分岐
  *            （y ∈ J の組はありえない。あれば x は J の元と結ばれる）、
  *        (c) x ∈ J で、そのような組がない（x の辺は上側に 1 本もない）: x を新しいパラメータとする分岐。
  *      (b), (c) は |J| < k のときだけ。値はすべてパラメータ（(c) の元、高々 k 個）の整数係数の線形式で持つ。
@@ -36,15 +36,12 @@
  *      u の差の基底で係数の部分和が全部 <= 0 の差 y_i - y_l があれば即座に不可能（パラメータ p_j 自身の大小は使わない）。それ以外は
  *      倍精度の単体法で候補（整数の点、または一次従属の係数）を作り、整数で厳密に確かめる。確かめられなければ有理数の
  *      単体法（__int128、桁あふれは検出して停止）で決める。全部の枝が失敗すれば大きさ N の例はない。
- *      見つかった例（N - 1 個）は整数で実現して α を素朴に確かめる。例は組み込みの P_k でも与え、α を計算で確かめる。
+ *      大きさ N の例が見つかったら整数で実現して α を確かめる。大きさ N - 1 の例は組み込みの P_k を直接検算する。
  *
- * 結果: n⁺(1..6) = 1, 3, 6, 10, 15, 21。W_6（43 元）で φ = 6、W_7（59 元）で φ = 7。よって
- *   g(1..59) = 1, 1, 1, 2 (n = 4..7), 3 (n = 8..13), 4 (n = 14..21), 5 (n = 22..31), 6 (n = 32..43), 7 (n = 44..59)。
- *   g(58) = 7（下界は n⁺(6) = 21 から 58 >= 2·21 + 2、上界は W_7 から作った 58 元集合で φ = 7）。
- *   既定（-k 5）は k <= 5 だけを探索して g(1..43) を出す（約 3 秒）。
- *   -k 6 は n⁺(6) = 21 の探索も行い g(1..59) を出す（7195 万節、2 スレッドで約 44 分、1 コアでは約 1.5 時間の見込み）。
- *   別に確かめたこと: k <= 4 は正の整数の総当たり（最大値 30 まで）と一致。J を使わない版の探索（k <= 5）とも一致。
- *   探索は大きさ n⁺(k) の例を実際に見つけられる（k <= 5 で確認）。上界の集合の φ は最大独立集合の厳密計算。
+ * 既定（-k 5）は n⁺(1..5) = 1, 3, 6, 10, 15 を検証して g(1..43) を出す。
+ * -k 6 は n⁺(6) = 21 の検証も行う。探索が完了し、上界も検算できれば g(44..59) = 7 まで出す。
+ *   -k 6 の所要時間の参考値は過去の版で 2 スレッド約 44 分。
+ * 別に確かめたこと: k <= 4 は正の整数の総当たり（最大値 30 まで）と一致。J を使わない版の探索（k <= 5）とも一致。
  *
  * コンパイル: g++ -O2 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -pthread 403678_01.cpp -o 403678_01
  *            （mac は clang++ でも同じ）
@@ -59,8 +56,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <exception>
 #include <functional>
 #include <mutex>
+#include <numeric>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -75,7 +74,22 @@ typedef unsigned long long u64;
 bool verbose = false;
 
 // ======================= 有理数（__int128、桁あふれ検出） =======================
-i128 iabs(i128 x) { return x < 0 ? -x : x; }
+i128 checked_add(i128 a, i128 b) {
+    i128 result;
+    if (__builtin_add_overflow(a, b, &result)) throw std::runtime_error("integer overflow in addition");
+    return result;
+}
+i128 checked_sub(i128 a, i128 b) {
+    i128 result;
+    if (__builtin_sub_overflow(a, b, &result)) throw std::runtime_error("integer overflow in subtraction");
+    return result;
+}
+i128 checked_mul(i128 a, i128 b) {
+    i128 result;
+    if (__builtin_mul_overflow(a, b, &result)) throw std::runtime_error("integer overflow in multiplication");
+    return result;
+}
+i128 iabs(i128 x) { return x < 0 ? checked_sub(0, x) : x; }
 i128 gcd128(i128 a, i128 b) { a = iabs(a); b = iabs(b); while (b) { const i128 t = a % b; a = b; b = t; } return a; }
 const i128 QLIM = static_cast<i128>(1) << 100;
 struct Q {
@@ -84,19 +98,29 @@ struct Q {
     explicit Q(i128 a, i128 b = 1) : n(a), d(b) { norm(); }
     void norm() {
         if (d == 0) throw std::runtime_error("internal error: division by zero");
-        if (d < 0) { n = -n; d = -d; }
+        if (d < 0) { n = checked_sub(0, n); d = checked_sub(0, d); }
         const i128 g = gcd128(n, d);
         if (g > 1) { n /= g; d /= g; }
         if (iabs(n) > QLIM || d > QLIM) throw std::runtime_error("rational number too large (stopped for safety)");
     }
 };
-Q add(const Q &a, const Q &b) { return Q(a.n * b.d + b.n * a.d, a.d * b.d); }
-Q sub(const Q &a, const Q &b) { return Q(a.n * b.d - b.n * a.d, a.d * b.d); }
+Q add(const Q &a, const Q &b) {
+    const i128 g = gcd128(a.d, b.d);
+    if (g <= 0) throw std::runtime_error("internal error: invalid denominator");
+    const i128 l = a.d / g, r = b.d / g;
+    return Q(checked_add(checked_mul(a.n, r), checked_mul(b.n, l)), checked_mul(l, b.d));
+}
+Q sub(const Q &a, const Q &b) {
+    const i128 g = gcd128(a.d, b.d);
+    if (g <= 0) throw std::runtime_error("internal error: invalid denominator");
+    const i128 l = a.d / g, r = b.d / g;
+    return Q(checked_sub(checked_mul(a.n, r), checked_mul(b.n, l)), checked_mul(l, b.d));
+}
 Q mul(const Q &a, const Q &b) {
     i128 g1 = gcd128(a.n, b.d), g2 = gcd128(b.n, a.d);
     if (g1 == 0) g1 = 1;
     if (g2 == 0) g2 = 1;
-    return Q((a.n / g1) * (b.n / g2), (a.d / g2) * (b.d / g1));
+    return Q(checked_mul(a.n / g1, b.n / g2), checked_mul(a.d / g2, b.d / g1));
 }
 Q divq(const Q &a, const Q &b) { return mul(a, Q(b.d, b.n)); }
 int sgn(const Q &a) { return a.n > 0 ? 1 : (a.n < 0 ? -1 : 0); }
@@ -192,7 +216,7 @@ bool nullvec(const std::vector<const std::vector<i64> *> &S, int r, std::vector<
         for (int i = 0; i < r; i++) if (i != row && M[z(i)][z(col)] != 0) {
             const i128 a = M[z(row)][z(col)], b = M[z(i)][z(col)];
             i128 g = 0;
-            for (int j = 0; j < s; j++) { M[z(i)][z(j)] = a * M[z(i)][z(j)] - b * M[z(row)][z(j)]; g = gcd128(g, M[z(i)][z(j)]); }
+            for (int j = 0; j < s; j++) { M[z(i)][z(j)] = checked_sub(checked_mul(a, M[z(i)][z(j)]), checked_mul(b, M[z(row)][z(j)])); g = gcd128(g, M[z(i)][z(j)]); }
             if (g > 1) for (int j = 0; j < s; j++) M[z(i)][z(j)] /= g;
             for (int j = 0; j < s; j++) if (iabs(M[z(i)][z(j)]) > QLIM) throw std::runtime_error("overflow in circuit test");
         }
@@ -203,10 +227,10 @@ bool nullvec(const std::vector<const std::vector<i64> *> &S, int r, std::vector<
     int fc = -1;
     { std::vector<char> isp(z(s), 0); for (int c : pivcol) isp[z(c)] = 1; for (int j = 0; j < s; j++) if (!isp[z(j)]) fc = j; }
     i128 L = 1;
-    for (size_t k = 0; k < pivcol.size(); k++) { const i128 d = iabs(M[k][z(pivcol[k])]); L = L / gcd128(L, d) * d; if (L > QLIM) throw std::runtime_error("overflow in circuit test"); }
+    for (size_t k = 0; k < pivcol.size(); k++) { const i128 d = iabs(M[k][z(pivcol[k])]); const i128 g = gcd128(L, d); if (g <= 0) throw std::runtime_error("invalid pivot in circuit test"); L = checked_mul(L / g, d); if (L > QLIM) throw std::runtime_error("overflow in circuit test"); }
     y.assign(z(s), 0);
     y[z(fc)] = L;
-    for (size_t k = 0; k < pivcol.size(); k++) y[z(pivcol[k])] = -M[k][z(fc)] * (L / M[k][z(pivcol[k])]);
+    for (size_t k = 0; k < pivcol.size(); k++) y[z(pivcol[k])] = checked_mul(checked_sub(0, M[k][z(fc)]), L / M[k][z(pivcol[k])]);
     return true;
 }
 // 速い判定: 倍精度の単体法で候補を作り、厳密に確かめる。1: 可能（点を返す）、0: 不可能（確認済み）、-1: 決まらない
@@ -258,7 +282,8 @@ int fast_order(const Rows &rows, int r, std::vector<i64> &pout) {
     std::vector<double> p(z(r));                                 // 双対から点の候補: p = -π
     double mx = 0;
     for (int j = 0; j < r; j++) { p[z(j)] = -(1 - T[z(R)][z(m + j)]); mx = std::max(mx, std::fabs(p[z(j)])); }
-    if (mx == 0) return -1;
+    if (mx == 0 || !std::isfinite(mx)) return -1;
+    for (double v : p) if (!std::isfinite(v)) return -1;
     for (double scale : {1e6, 1e9, 1e12}) {
         pout.assign(z(r), 0);
         for (int j = 0; j < r; j++) pout[z(j)] = static_cast<i64>(std::llround(p[z(j)] / mx * scale));
@@ -273,15 +298,22 @@ int fast_order(const Rows &rows, int r, std::vector<i64> &pout) {
 const int ME = 32, MR = 8, MNG = 256;
 struct Cfg {
     int r = 0, m = 0;                 // パラメータ数、元の数
-    i64 f[ME][MR];                    // 元（大きい順）の線形式
-    signed char tz[ME], ty[ME];       // f[i] = f[tz] - f[ty]（(c) の元は tz = -1）
+    i64 f[ME][MR]{};                    // 元（大きい順）の線形式
+    signed char tz[ME]{}, ty[ME]{};       // f[i] = f[tz] - f[ty]（(c) の元は tz = -1）
     u64 J = 0;                        // 上から貪欲に選んだ独立集合 J（事実 (4)）
-    signed char own[MR];              // パラメータ j を作った (c) の元の番号
-    i64 p[MR];                        // 順序を満たす整数の点（候補。使う前に確かめる）
+    signed char own[MR]{};             // パラメータ j を作った (c) の元の番号
+    i64 p[MR]{};                        // 順序を満たす整数の点（候補。使う前に確かめる）
     int ngn = 0;
-    unsigned char ng[MNG][3];         // 兄弟の分岐で否定した関係 f[u] + f[v] != f[w]
+    unsigned char ng[MNG][3]{};         // 兄弟の分岐で否定した関係 f[u] + f[v] != f[w]
 };
 const i64 CLIM = static_cast<i64>(1) << 40;
+
+// 係数の絶対値を 2^40 以下に保つ。和や差は高々 3·2^40、消去時の
+// 積の差は高々 6·2^80、i64 座標との内積は MR <= 8 より高々 2^106。
+i64 checked_coefficient(i128 x) {
+    if (x < -CLIM || x > CLIM) throw std::runtime_error("coefficient too large (stopped for safety)");
+    return static_cast<i64>(x);
+}
 inline bool feq(const i64 *a, const i64 *b, int r) { for (int j = 0; j < r; j++) if (a[j] != b[j]) return false; return true; }
 inline u64 fh(const i64 *a, int r) { u64 h = 1469598103934665603ULL; for (int j = 0; j < r; j++) { h ^= static_cast<u64>(a[j]); h *= 1099511628211ULL; } return h; }
 inline i128 valp(const i64 *a, const i64 *p, int r) { i128 s = 0; for (int j = 0; j < r; j++) s += static_cast<i128>(a[j]) * p[j]; return s; }
@@ -315,12 +347,18 @@ struct Searcher {
         i64 cj[MR], mult[MR];
         for (int j = 0; j < c.r; j++) {                         // パラメータ j を作った元の形は c_j·p_j
             const int i = c.own[j];
+            if (i < 0 || i >= c.m || (j > 0 && i <= c.own[j - 1]))
+                throw std::runtime_error("internal error: parameter owner");
             for (int t = 0; t < c.r; t++) if (t != j && c.f[i][t] != 0) throw std::runtime_error("internal error: parameter owner");
             cj[j] = c.f[i][j];
             if (cj[j] <= 0) throw std::runtime_error("internal error: parameter owner");
         }
         i64 L = 1;
-        for (int j = 0; j < c.r; j++) { L = L / std::__gcd(L, cj[j]) * cj[j]; if (L > (static_cast<i64>(1) << 20)) return false; }
+        for (int j = 0; j < c.r; j++) {
+            // 更新前の L <= 2^20、cj[j] <= 2^40 なので積は i64 に収まる。
+            L = (L / std::gcd(L, cj[j])) * cj[j];
+            if (L > (1LL << 20)) return false;
+        }
         for (int j = 0; j < c.r; j++) mult[j] = L / cj[j];
         for (int i = 0; i < c.m; i++) for (int l = i + 1; l <= c.m; l++) {
             i128 s = 0; bool pos = false;
@@ -349,9 +387,14 @@ struct Searcher {
         std::vector<Q> sol;
         if (!lp_point(rows, c.r, sol)) throw std::runtime_error("internal error: Gordan and LP disagree");
         i128 L = 1;
-        for (const Q &q : sol) { L = L / gcd128(L, q.d) * q.d; if (L > (static_cast<i128>(1) << 40)) throw std::runtime_error("point too large (stopped for safety)"); }
+        for (const Q &q : sol) {
+            const i128 g = gcd128(L, q.d);
+            if (g <= 0 || q.d <= 0) throw std::runtime_error("internal error: invalid denominator");
+            L = checked_mul(L / g, q.d);
+            if (L > CLIM) throw std::runtime_error("point too large (stopped for safety)");
+        }
         for (int j = 0; j < c.r; j++) {
-            const i128 v = sol[z(j)].n * (L / sol[z(j)].d);
+            const i128 v = checked_mul(sol[z(j)].n, L / sol[z(j)].d);
             if (iabs(v) > (static_cast<i128>(1) << 40)) throw std::runtime_error("point too large (stopped for safety)");
             c.p[j] = static_cast<i64>(v);
         }
@@ -361,25 +404,27 @@ struct Searcher {
     // v·p = 0 を課す（パラメータ j を消す。全体を正の数倍するだけなので順序は変わらない）
     static void impose(const Cfg &c, const i64 *v, Cfg &d) {
         int j = -1;
-        for (int i = 0; i < c.r; i++) if (v[i] && (j < 0 || std::llabs(v[i]) < std::llabs(v[j]))) j = i;
+        for (int i = 0; i < c.r; i++) if (v[i] && (j < 0 || iabs(v[i]) < iabs(v[j]))) j = i;
         if (j < 0) throw std::runtime_error("internal error: zero relation");
         d.r = c.r - 1; d.m = c.m;
         std::memcpy(d.tz, c.tz, sizeof c.tz); std::memcpy(d.ty, c.ty, sizeof c.ty); d.J = c.J;
         d.ngn = c.ngn; std::memcpy(d.ng, c.ng, z(c.ngn) * 3);
-        const i64 a = std::llabs(v[j]), s = v[j] > 0 ? 1 : -1;
+        const i128 a = iabs(v[j]), s = v[j] > 0 ? 1 : -1;
         i64 g = 0;
         for (int e = 0; e < c.m; e++) {
             int k = 0;
             for (int i = 0; i < c.r; i++) if (i != j) {
-                const i64 t = a * c.f[e][i] - s * c.f[e][j] * v[i];
-                if (std::llabs(t) > CLIM) throw std::runtime_error("coefficient too large (stopped for safety)");
+                const i64 t = checked_coefficient(a * c.f[e][i] - s * c.f[e][j] * v[i]);
                 d.f[e][k++] = t;
-                g = std::__gcd(g, std::llabs(t));
+                g = std::gcd(g, std::llabs(t));
             }
         }
         if (g > 1) for (int e = 0; e < c.m; e++) for (int i = 0; i < d.r; i++) d.f[e][i] /= g;
         int k = 0;
-        for (int i = 0; i < c.r; i++) if (i != j) { d.own[k] = c.own[i]; d.p[k++] = c.p[i]; }
+        for (int i = 0; i < c.r; i++) if (i != j) {
+            d.own[k] = c.own[i];
+            d.p[k++] = c.p[i];
+        }
     }
     // 恒等的な辺を求め、(a), (b) の「最初の組」、(c) の「辺なし」、J の独立、兄弟の否定が破れていないか調べる
     static bool adjacency(const Cfg &c, u64 *adj) {
@@ -454,12 +499,20 @@ struct Searcher {
         return false;
     }
     bool extend(const Cfg &c) {
-        if (c.m == DSPLIT) {                                    // 並列: この深さの節を番号で分担
-            const long long id = splitcount++;
-            if (count_only || id % nparts != part) return false;
-            if (done) done->fetch_add(1);
-        }
-        nodes++;
+        if (c.m != DSPLIT) return extend_body(c);
+        // 並列: この深さの部分木を番号で分担し、探索完了後に数える。
+        const long long id = splitcount;
+        if (__builtin_add_overflow(splitcount, 1LL, &splitcount))
+            throw std::runtime_error("subtree count overflow");
+        if (count_only || id % nparts != part) return false;
+        const bool result = extend_body(c);
+        if (done && (result || !stop || !stop->load(std::memory_order_relaxed)))
+            done->fetch_add(1);
+        return result;
+    }
+    bool extend_body(const Cfg &c) {
+        if (__builtin_add_overflow(nodes, 1LL, &nodes))
+            throw std::runtime_error("node count overflow");
         if (c.m == NT) { found = true; witness = c; return true; }
         if (c.m + 1 > ME) throw std::runtime_error("too many elements");
         Cfg d = c;
@@ -469,7 +522,7 @@ struct Searcher {
             if (pass == 1 && __builtin_popcountll(c.J) >= K) return false;
             for (int w = 0; w < c.m; w++) for (int y = w + 1; y < c.m; y++) {
                 if (((c.J >> y) & 1) != static_cast<u64>(pass == 0 ? 1 : 0)) continue;
-                for (int j = 0; j < c.r; j++) d.f[x][j] = c.f[w][j] - c.f[y][j];
+                for (int j = 0; j < c.r; j++) d.f[x][j] = checked_coefficient(c.f[w][j] - c.f[y][j]);
                 d.tz[x] = static_cast<signed char>(w); d.ty[x] = static_cast<signed char>(y);
                 d.J = pass == 0 ? c.J : (c.J | (1ULL << x));
                 std::memcpy(d.p, c.p, sizeof c.p);
@@ -483,8 +536,12 @@ struct Searcher {
         if (d.r > MR) throw std::runtime_error("too many parameters");
         for (int i = 0; i < c.m; i++) d.f[i][c.r] = 0;
         for (int j = 0; j < c.r; j++) d.f[x][j] = 0;
-        d.f[x][c.r] = 1; d.tz[x] = d.ty[x] = -1; d.J = c.J | (1ULL << x); d.own[c.r] = static_cast<signed char>(x);
-        for (int j = 0; j < c.r; j++) d.p[j] = 2 * c.p[j];     // 整数点では差が 1 以上なので、新しい元 = 1 で順序が保たれる
+        d.f[x][c.r] = 1; d.tz[x] = d.ty[x] = -1; d.J = c.J | (1ULL << x);
+        d.own[c.r] = static_cast<signed char>(x);
+        // 整数点では差が 1 以上なので、新しい元 = 1 で順序が保たれる。
+        for (int j = 0; j < c.r; j++)
+            if (__builtin_mul_overflow(c.p[j], 2LL, &d.p[j]))
+                throw std::runtime_error("point too large (stopped for safety)");
         d.p[c.r] = 1;
         return cover(d);
     }
@@ -521,7 +578,7 @@ std::vector<i64> realize(const Cfg &c) {             // 探索の例を整数で
         U.push_back(static_cast<i64>(v));
     }
     i64 g = 0;
-    for (i64 v : U) g = std::__gcd(g, v);
+    for (i64 v : U) g = std::gcd(g, v);
     for (i64 &v : U) v /= g;
     std::sort(U.begin(), U.end());
     return U;
@@ -550,14 +607,25 @@ bool exists_positive(int k, int N, int threads, std::vector<i64> &U) {
         if (s.extend(c)) { any = true; wit = s.witness; }  // N <= dsplit の小さい場合
         total_split = s.splitcount;
     }
-    auto work = [&](int part, int nparts) {
-        Searcher s;
-        s.K = k; s.NT = N; s.part = part; s.nparts = nparts; s.DSPLIT = dsplit; s.stop = &stop; s.done = &done;
-        Cfg c;
-        const bool r = s.extend(c);
+    std::exception_ptr worker_error;
+    auto record_failure = [&]() {
+        stop.store(true, std::memory_order_relaxed);
         std::lock_guard<std::mutex> lk(mu);
-        total_nodes += s.nodes;
-        if (r && !any) { any = true; wit = s.witness; stop = true; }
+        if (!worker_error) worker_error = std::current_exception();
+    };
+    auto work = [&](int part, int nparts) {
+        try {
+            Searcher s;
+            s.K = k; s.NT = N; s.part = part; s.nparts = nparts; s.DSPLIT = dsplit; s.stop = &stop; s.done = &done;
+            Cfg c;
+            const bool r = s.extend(c);
+            std::lock_guard<std::mutex> lk(mu);
+            if (__builtin_add_overflow(total_nodes, s.nodes, &total_nodes))
+                throw std::runtime_error("total node count overflow");
+            if (r && !any) { any = true; wit = s.witness; stop = true; }
+        } catch (...) {
+            record_failure();
+        }
     };
     std::atomic<bool> finished(false);
     std::thread reporter([&]() {                          // 進み具合（-v のとき約 60 秒ごと）
@@ -573,11 +641,17 @@ bool exists_positive(int k, int N, int threads, std::vector<i64> &U) {
     });
     if (!any) {
         std::vector<std::thread> th;
-        for (int t = 0; t < threads; t++) th.emplace_back(work, t, threads);
+        try {
+            th.reserve(z(threads));
+            for (int t = 0; t < threads; t++) th.emplace_back(work, t, threads);
+        } catch (...) {
+            record_failure();
+        }
         for (auto &t : th) t.join();
     }
     finished = true;
     reporter.join();
+    if (worker_error) std::rethrow_exception(worker_error);
     if (verbose) std::fprintf(stderr, "  [search k=%d N=%d: %s, %lld nodes, %lds]\n", k, N, any ? "found" : "none", total_nodes, static_cast<long>(std::time(nullptr) - t0));
     if (any) U = realize(wit);
     return any;
@@ -667,7 +741,7 @@ int run(int KMAX, int threads) {
         } else if (std::printf(n == 1 ? "%d" : ", %d", g) < 0) throw std::runtime_error("write standard output failed");
         if (std::fflush(stdout) != 0) throw std::runtime_error("write standard output failed");
     }
-    if (!verbose && std::printf("\n") < 0) throw std::runtime_error("write standard output failed");
+    if (!verbose && (std::printf("\n") < 0 || std::fflush(stdout) != 0)) throw std::runtime_error("write standard output failed");
     return 0;
 }
 
