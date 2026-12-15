@@ -300,12 +300,12 @@ int fast_order(const Rows &rows, int r, std::vector<i64> &pout) {
 const int ME = 32, MR = 8, MNG = 256;
 struct Cfg {
     int r = 0, m = 0;                 // パラメータ数、元の数
-    i64 f[ME][MR];                    // 元（大きい順）の線形式
-    signed char tz[ME], ty[ME];       // f[i] = f[tz] - f[ty]（(c) の元は tz = -1）
+    i64 f[ME][MR]{};                    // 元（大きい順）の線形式
+    signed char tz[ME]{}, ty[ME]{};       // f[i] = f[tz] - f[ty]（(c) の元は tz = -1）
     u64 J = 0;                        // 上から貪欲に選んだ独立集合 J（事実 (4)）
-    i64 p[MR];                        // 順序を満たす整数の点（候補。使う前に確かめる）
+    i64 p[MR]{};                        // 順序を満たす整数の点（候補。使う前に確かめる）
     int ngn = 0;
-    unsigned char ng[MNG][3];         // 兄弟の分岐で否定した関係 f[u] + f[v] != f[w]
+    unsigned char ng[MNG][3]{};         // 兄弟の分岐で否定した関係 f[u] + f[v] != f[w]
 };
 const i64 CLIM = static_cast<i64>(1) << 40;
 
