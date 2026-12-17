@@ -21,6 +21,9 @@
  * CAKE_LPR="$HOME/.local/bin/cake_lpr" ./400028_01 24 8
  *
  * The full run computes a(0),...,a(NMAX). Only verified terms go to stdout.
+ * When stdout and stderr share a display, print progress on separate lines
+ * and print the confirmed sequence at the end or on a handled interruption.
+ * Separate streams keep the incremental sequence and the detailed witnesses.
  * Use --decide N T [JOBS] to check whether a graph with exactly T triangles
  * exists. Use --erdos716 NMAX [JOBS] for the literal extremal number in
  * Problem 716. A single --decide run uses no previously computed maxima.
@@ -81,6 +84,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -797,7 +801,8 @@ static int compare_cases(const void *left, const void *right)
 }
 
 static enum Result decide(int n, int t, int jobs, const char *solver,
-                          const char *checker, const int *previous)
+                          const char *checker, const int *previous,
+                          bool show_witness)
 {
     if (stopping())
         return ERROR;
@@ -919,13 +924,15 @@ static enum Result decide(int n, int t, int jobs, const char *solver,
     if (!found)
         return IMPOSSIBLE;
 
-    fprintf(stderr, "Verified triangles for n=%d:", n);
-    for (int a = 0; a < n; ++a)
-        for (int b = a + 1; b < n; ++b)
-            for (int c = b + 1; c < n; ++c)
-                if (w.witness[a][b] && w.witness[a][c] && w.witness[b][c])
-                    fprintf(stderr, " (%d,%d,%d)", a, b, c);
-    fputc('\n', stderr);
+    if (show_witness) {
+        fprintf(stderr, "Verified triangles for n=%d:", n);
+        for (int a = 0; a < n; ++a)
+            for (int b = a + 1; b < n; ++b)
+                for (int c = b + 1; c < n; ++c)
+                    if (w.witness[a][b] && w.witness[a][c] && w.witness[b][c])
+                        fprintf(stderr, " (%d,%d,%d)", a, b, c);
+        fputc('\n', stderr);
+    }
     return EXISTS;
 }
 
@@ -943,6 +950,23 @@ static bool read_int(const char *text, int low, int high, int *out)
         return false;
     *out = (int)v;
     return true;
+}
+
+static bool shared_display(void)
+{
+    if (isatty(STDOUT_FILENO) && isatty(STDERR_FILENO))
+        return true;
+
+    /* A shell may merge the streams into a pipe or file instead of a tty. */
+    struct stat out, log;
+    return fstat(STDOUT_FILENO, &out) == 0 &&
+           fstat(STDERR_FILENO, &log) == 0 &&
+           out.st_ino != 0 && out.st_ino == log.st_ino && out.st_dev == log.st_dev;
+}
+
+static bool write_term(int index, int value)
+{
+    return printf("%s%d", index == 0 ? "" : ", ", value) >= 0;
 }
 
 int main(int argc, char **argv)
@@ -1005,7 +1029,7 @@ int main(int argc, char **argv)
     }
 
     if (single) {
-        enum Result result = decide(n, t, jobs, solver, checker, NULL);
+        enum Result result = decide(n, t, jobs, solver, checker, NULL, true);
         if (result == ERROR || stopping())
             return failure_status();
         if (puts(result == EXISTS ? "SAT" : "UNSAT") == EOF ||
@@ -1014,7 +1038,9 @@ int main(int argc, char **argv)
         return EXIT_SUCCESS;
     }
 
-    int best = 0, printed = 0;
+    bool shared = shared_display(), failed = false;
+    int best = 0, confirmed = 0;
+    int summary[MAX_N + 1];
     int linear_values[MAX_N + 1] = {0};
     int unrestricted_values[MAX_N + 1] = {0};
     for (int v = 0; v <= n && !stopping(); ++v) {
@@ -1028,17 +1054,18 @@ int main(int argc, char **argv)
         if (v >= 4 && v * best / (v - 3) < t)
             t = v * best / (v - 3);
         for (; t > best; --t) {
-            enum Result result = decide(v, t, jobs, solver, checker, linear_values);
+            enum Result result = decide(v, t, jobs, solver, checker, linear_values, !shared);
             if (result == ERROR) {
-                if (printed > 0)
-                    putchar('\n');
-                return failure_status();
+                failed = true;
+                break;
             }
             if (result == EXISTS) {
                 best = t;
                 break;
             }
         }
+        if (failed || stopping())
+            break;
         linear_values[v] = best;
         int output = best;
         if (unrestricted) {
@@ -1050,12 +1077,19 @@ int main(int argc, char **argv)
         }
         if (stopping())
             break;
-        if (printf("%s%d", printed == 0 ? "" : ", ", output) < 0 ||
-            fflush(stdout) == EOF)
+        if (shared) {
+            summary[confirmed] = output;
+            fprintf(stderr, "n=%d: a(n)=%d\n", v, output);
+        } else if (!write_term(confirmed, output) || fflush(stdout) == EOF) {
             return failure_status();
-        ++printed;
+        }
+        ++confirmed;
     }
-    if (printed > 0 && (putchar('\n') == EOF || fflush(stdout) == EOF))
+    if (shared)
+        for (int i = 0; i < confirmed; ++i)
+            if (!write_term(i, summary[i]))
+                return failure_status();
+    if (confirmed > 0 && (putchar('\n') == EOF || fflush(stdout) == EOF))
         return failure_status();
-    return stopping() ? failure_status() : EXIT_SUCCESS;
+    return failed || stopping() ? failure_status() : EXIT_SUCCESS;
 }
