@@ -6,28 +6,40 @@ Definition:
     a(n) = maximum number of triangles in a simple graph on n vertices
            in which every edge lies in EXACTLY ONE triangle.
 
-This script:
-  1. Directly verifies explicit witness graphs for n = 15..25 (exact maxima).
-  2. Runs a full regression check on known terms n = 3..14 (a(n) SAT, a(n)+1 UNSAT).
-  3. Runs positive-control (false-UNSAT) checks with branch_d4=True + 3-vertex lex
-     symmetry breaking on the exact D=4 witness subcases of (19, 21), (20, 22), (22, 27), and (24, 32).
-  4. Proves the exact upper bounds a(n) <= t_opt for n = 15..25 via Kissat, and
-     cross-checks the frontier n = 22..25 upper bounds with an independent second
-     SAT solver (CaDiCaL).
+This script verifies witnesses for n = 15..25, checks the known terms for
+n = 3..14, and tests the D=4 branching with positive controls. It checks
+optimality using degree bounds and SAT subcases. SAT models are checked
+against the CNF and graph definition. For each solver-reported UNSAT case,
+CaDiCaL produces a textual LRAT proof and cake_lpr checks it.
+
+Run with Python 3.9 or later. The KISSAT, CADICAL, and CAKE_LPR environment
+variables can point to the respective executables. A time limit or failed
+verification prevents the affected result from being reported as exact.
 """
 
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from itertools import combinations
 import json
 import os
+from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 
-KISSAT = "/opt/homebrew/bin/kissat"
-CADICAL = "/opt/homebrew/bin/cadical"
+KISSAT = os.environ.get("KISSAT") or shutil.which("kissat") or "/opt/homebrew/bin/kissat"
+CADICAL = os.environ.get("CADICAL") or shutil.which("cadical") or "/opt/homebrew/bin/cadical"
+CAKE_LPR = os.environ.get("CAKE_LPR") or shutil.which("cake_lpr") or str(
+    Path.home() / ".local" / "bin" / "cake_lpr"
+)
+STATUSES = ("SAT", "UNSAT", "UNKNOWN")
+
+
+class VerificationError(Exception):
+    """A check failed and the result cannot be certified."""
 
 KNOWN_A400028 = {
     3: 1, 4: 1, 5: 2, 6: 2, 7: 3, 8: 4,
@@ -73,7 +85,7 @@ WITNESSES = {
         (8, 13, 18), (8, 16, 17),
     ],
     21: [
-        # Exact maximum a(21) = 25 (tri_degs = {5: 1, 4: 10, 3: 10}; no D <= 4 witness exists).
+        # 25 triangles (triangle degrees {5: 1, 4: 10, 3: 10}).
         (0, 1, 2), (0, 3, 4), (0, 5, 6), (0, 7, 8), (0, 9, 10),
         (1, 11, 13), (1, 12, 14), (2, 15, 19), (2, 17, 20), (3, 11, 19),
         (3, 12, 17), (4, 15, 16), (4, 18, 20), (5, 13, 15), (5, 14, 20),
@@ -81,7 +93,7 @@ WITNESSES = {
         (8, 14, 19), (9, 13, 18), (9, 14, 16), (10, 11, 20), (10, 12, 15),
     ],
     22: [
-        # Exact maximum a(22) = 27 (tri_degs = {4: 15, 3: 7}).
+        # 27 triangles (tri_degs = {4: 15, 3: 7}).
         (0, 1, 2), (0, 3, 4), (0, 5, 6), (0, 7, 8), (1, 9, 11),
         (1, 10, 17), (1, 12, 18), (2, 13, 15), (2, 14, 19), (2, 16, 21),
         (3, 11, 13), (3, 14, 17), (3, 16, 18), (4, 9, 15), (4, 10, 19),
@@ -90,7 +102,7 @@ WITNESSES = {
         (8, 10, 13), (12, 14, 20),
     ],
     23: [
-        # Exact maximum a(23) = 30 (tri_degs = {4: 21, 3: 2}).
+        # 30 triangles (tri_degs = {4: 21, 3: 2}).
         (0, 1, 2), (0, 3, 4), (0, 5, 6), (0, 7, 8), (1, 9, 12),
         (1, 10, 14), (1, 11, 13), (2, 15, 19), (2, 16, 18), (2, 17, 20),
         (3, 9, 17), (3, 10, 16), (3, 15, 21), (4, 12, 20), (4, 13, 22),
@@ -99,7 +111,7 @@ WITNESSES = {
         (8, 11, 18), (8, 12, 15), (8, 17, 22), (10, 19, 22), (11, 20, 21),
     ],
     24: [
-        # Exact maximum a(24) = 32 (tri_degs = {4: 24}, 4-regular in triangles).
+        # 32 triangles (tri_degs = {4: 24}, 4-regular in triangles).
         (0, 1, 2), (0, 3, 4), (0, 5, 6), (0, 7, 8), (1, 9, 10),
         (1, 11, 12), (1, 13, 14), (2, 15, 19), (2, 16, 20), (2, 17, 18),
         (3, 10, 16), (3, 11, 21), (3, 14, 15), (4, 9, 20), (4, 13, 19),
@@ -109,7 +121,7 @@ WITNESSES = {
         (14, 20, 23), (21, 22, 23),
     ],
     25: [
-        # Exact maximum a(25) = 36 (tri_degs = {5: 8, 4: 17}).
+        # 36 triangles (tri_degs = {5: 8, 4: 17}).
         (0, 1, 2), (0, 3, 4), (0, 5, 6), (0, 7, 8), (0, 9, 10),
         (1, 17, 23), (1, 18, 22), (1, 19, 20), (1, 21, 24), (2, 11, 15),
         (2, 12, 16), (2, 13, 14), (3, 11, 18), (3, 12, 19), (3, 13, 17),
@@ -123,38 +135,64 @@ WITNESSES = {
 
 
 def verify_witness(n: int, triples: list[tuple[int, int, int]]) -> dict:
-    """Directly verify that the union graph of triples has every edge in exactly 1 triangle."""
+    """Check that the listed triples are exactly the triangles of their union graph."""
     edge_set = set()
+    adj = [set() for _ in range(n)]
     for a, b, c in triples:
-        assert 0 <= a < b < c < n, f"Invalid triple {(a, b, c)} for n={n}"
-        for e in ((a, b), (a, c), (b, c)):
-            assert e not in edge_set, f"Duplicate edge {e} in linear hypergraph"
-            edge_set.add(e)
+        if not 0 <= a < b < c < n:
+            raise VerificationError(f"Invalid triple {(a, b, c)} for n={n}")
+        for u, v in ((a, b), (a, c), (b, c)):
+            if (u, v) in edge_set:
+                raise VerificationError(f"Duplicate edge {(u, v)} in witness")
+            edge_set.add((u, v))
+            adj[u].add(v)
+            adj[v].add(u)
 
-    adj = [[0] * n for _ in range(n)]
     for u, v in edge_set:
-        adj[u][v] = adj[v][u] = 1
+        common = adj[u] & adj[v]
+        if len(common) != 1:
+            raise VerificationError(f"Edge {(u, v)} lies in {len(common)} triangles")
 
-    for u, v in edge_set:
-        common = [w for w in range(n) if w != u and w != v and adj[u][w] and adj[v][w]]
-        assert len(common) == 1, f"Edge {(u, v)} lies in {len(common)} triangles: {common}"
-
-    all_tris = [
-        (a, b, c)
-        for a, b, c in combinations(range(n), 3)
-        if adj[a][b] and adj[a][c] and adj[b][c]
-    ]
-    assert len(all_tris) == len(triples), f"Extra triangles found: {len(all_tris)} != {len(triples)}"
-    assert set(all_tris) == set(triples)
-    assert len(edge_set) == 3 * len(triples)
-
-    tri_degs = sorted([sum(1 for tri in triples if v in tri) for v in range(n)], reverse=True)
+    tri_degs = (len(neighbors) // 2 for neighbors in adj)
     return {
         "n": n,
         "t": len(triples),
         "edges": len(edge_set),
         "tri_deg_counts": dict(sorted(Counter(tri_degs).items(), reverse=True)),
     }
+
+
+def verify_model(stdout, nv, clauses, edges, n, t):
+    """Check a DIMACS model and verify the graph encoded by its edge variables."""
+    model = set()
+    terminated = False
+    for line in stdout.splitlines():
+        fields = line.split()
+        if not fields or fields[0] != "v":
+            continue
+        for token in fields[1:]:
+            lit = int(token)
+            if terminated or abs(lit) > nv or -lit in model:
+                raise VerificationError(f"Invalid model literal {lit}")
+            if lit == 0:
+                terminated = True
+            else:
+                model.add(lit)
+
+    if not terminated or any(i not in model and -i not in model for i in range(1, len(edges) + 1)):
+        raise VerificationError("SAT output is missing a complete edge assignment")
+    if any(not any(lit in model for lit in clause) for clause in clauses):
+        raise VerificationError("SAT output does not satisfy the generated CNF")
+
+    present = {edge for i, edge in enumerate(edges, 1) if i in model}
+    triples = [
+        (a, b, c)
+        for a, b, c in combinations(range(n), 3)
+        if (a, b) in present and (a, c) in present and (b, c) in present
+    ]
+    info = verify_witness(n, triples)
+    if info["t"] != t or info["edges"] != len(present):
+        raise VerificationError(f"SAT graph does not have exactly {t} triangles covering all its edges")
 
 
 def enum_deg_seqs(n: int, t: int) -> list[tuple[int, ...]]:
@@ -232,7 +270,8 @@ def enum_subcases(n: int, t: int):
                 rest = []
                 for k in sorted(cur_rem.keys(), reverse=True):
                     rest.extend([k] * cur_rem[k])
-                assert len(rest) == n - 1 - 2 * D
+                if len(rest) != n - 1 - 2 * D:
+                    raise VerificationError("Incorrect number of vertices outside the first star")
                 subcases.append((len(subcases), n, t, D, chosen, tuple(rest), None))
                 return
             for i in range(idx, len(valid_pairs)):
@@ -279,7 +318,8 @@ def expand_v1_branches(sc):
             rem_rest = []
             for k in sorted(cur_rem.keys(), reverse=True):
                 rem_rest.extend([k] * cur_rem[k])
-            assert len(rem_rest) == len(rest) - 2 * k1
+            if len(rem_rest) != len(rest) - 2 * k1:
+                raise VerificationError("Incorrect number of vertices outside the second star")
             branches.append((idx, n, t, D, pairs, tuple(rem_rest), chosen))
             return
         for i in range(i0, len(valid_pairs)):
@@ -311,7 +351,8 @@ def solve_subcase(args, tmpdir: str, timeout: int = 120, solver: str = "kissat")
         for a, b in v1_pairs:
             degs.extend([a, b])
     degs.extend(rest)
-    assert len(degs) == n and sum(degs) == 3 * t
+    if len(degs) != n or sum(degs) != 3 * t:
+        raise VerificationError(f"Invalid degree sequence for (n={n}, t={t}), job {sc_id}")
 
     edges = list(combinations(range(n), 2))
     eid = {uv: i + 1 for i, uv in enumerate(edges)}
@@ -365,7 +406,8 @@ def solve_subcase(args, tmpdir: str, timeout: int = 120, solver: str = "kissat")
     def add_lex_ge(a_lits, b_lits):
         """Enforce a_lits >=_lex b_lits using auxiliary prefix-equality variables."""
         nonlocal nv
-        assert len(a_lits) == len(b_lits)
+        if len(a_lits) != len(b_lits):
+            raise VerificationError("Unequal lexicographic comparison lengths")
         prev_eq = None
         for idx_k, (a, b) in enumerate(zip(a_lits, b_lits)):
             if prev_eq is None:
@@ -452,141 +494,150 @@ def solve_subcase(args, tmpdir: str, timeout: int = 120, solver: str = "kissat")
         add_at_most_k(inc, k)
         add_at_most_k([-x for x in inc], (n - 1) - k)
 
-    pfile = os.path.join(tmpdir, f"rs_{solver}_{n}_{t}_job{sc_id}.cnf")
-    with open(pfile, "w") as f:
-        f.write(f"p cnf {nv} {len(cls)}\n")
-        for cl in cls:
-            f.write(" ".join(map(str, cl)) + " 0\n")
+    t0 = time.monotonic()
+    context = f"(n={n}, t={t}), job {sc_id}"
+    if solver not in ("kissat", "cadical"):
+        raise VerificationError(f"Unknown solver: {solver}")
 
-    t0 = time.time()
-    if solver == "kissat":
-        cmd = [KISSAT, f"--time={timeout}", pfile]
-    elif solver == "cadical":
-        cmd = [CADICAL, "-t", str(timeout), pfile]
-    else:
-        raise ValueError(f"Unknown solver: {solver}")
-    p = subprocess.run(cmd, capture_output=True, text=True)
-    dt = time.time() - t0
-    if p.returncode == 10:
-        return (sc_id, "SAT", dt)
-    elif p.returncode == 20:
-        return (sc_id, "UNSAT", dt)
-    else:
-        return (sc_id, "TIMEOUT", dt)
+    def run(cmd):
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+    def check_solver_exit(result, name):
+        if result.returncode not in (0, 10, 20):
+            raise VerificationError(
+                f"{name} exited with status {result.returncode}: {result.stderr.strip()}"
+            )
+
+    try:
+        with tempfile.TemporaryDirectory(prefix=f"job{sc_id}_", dir=tmpdir) as jobdir:
+            cnf = Path(jobdir) / "case.cnf"
+            proof = Path(jobdir) / "case.lrat"
+            with cnf.open("w") as f:
+                f.write(f"p cnf {nv} {len(cls)}\n")
+                for clause in cls:
+                    f.write(" ".join(map(str, clause)) + " 0\n")
+
+            cadical_cmd = [CADICAL, "-t", str(timeout), "--lrat", "--binary=false",
+                           str(cnf), str(proof)]
+            cmd = [KISSAT, f"--time={timeout}", str(cnf)] if solver == "kissat" else cadical_cmd
+            result = run(cmd)
+            check_solver_exit(result, solver)
+            if result.returncode == 10:
+                verify_model(result.stdout, nv, cls, edges, n, t)
+                status = "SAT"
+            elif result.returncode == 0:
+                status = "UNKNOWN"
+            else:
+                if solver == "kissat":
+                    result = run(cadical_cmd)
+                    check_solver_exit(result, "cadical")
+                if result.returncode == 0:
+                    status = "UNKNOWN"
+                else:
+                    if result.returncode != 20:
+                        raise VerificationError("CaDiCaL disagrees with Kissat's UNSAT result")
+                    if not proof.is_file():
+                        raise VerificationError("CaDiCaL did not produce an LRAT proof")
+                    checked = run([CAKE_LPR, str(cnf), str(proof)])
+                    if checked.returncode != 0 or "s VERIFIED UNSAT" not in checked.stdout.splitlines():
+                        raise VerificationError(f"cake_lpr rejected the LRAT proof: {checked.stderr.strip()}")
+                    status = "UNSAT"
+    except subprocess.TimeoutExpired:
+        status = "UNKNOWN"
+    except (OSError, ValueError, VerificationError) as exc:
+        raise VerificationError(f"{context}: {exc}") from exc
+    return sc_id, status, time.monotonic() - t0
 
 
-def prove_instance(
-    n: int,
-    t: int,
-    expected: str,
-    tmpdir: str,
-    branch_d4: bool = False,
-    solver: str = "kissat",
-    label: str = "",
-) -> None:
-    dss, subcases = enum_subcases(n, t)
+def build_jobs(subcases, branch_d4):
     jobs = []
     for sc in subcases:
-        if branch_d4 and sc[3] == 4:
-            for br in expand_v1_branches(sc):
-                jobs.append((len(jobs),) + br[1:])
-        else:
-            jobs.append((len(jobs),) + sc[1:])
+        branches = expand_v1_branches(sc) if branch_d4 and sc[3] == 4 else [sc]
+        for branch in branches:
+            jobs.append((len(jobs),) + branch[1:])
+    return jobs
 
-    t0 = time.time()
-    if not jobs:
-        status = "UNSAT"
-        sat_cnt = unsat_cnt = to_cnt = 0
-    elif len(jobs) >= 150:
-        # Process-level sharding avoids Python GIL during CNF generation.
+
+def read_shard(outpath, expected_count):
+    with outpath.open() as f:
+        counts = json.load(f)
+    if (
+        not isinstance(counts, dict)
+        or counts.keys() != set(STATUSES)
+        or any(type(value) is not int or value < 0 for value in counts.values())
+        or sum(counts.values()) != expected_count
+    ):
+        raise VerificationError(f"Incomplete or invalid worker results in {outpath.name}")
+    return counts
+
+
+def prove_instance(n, t, expected, tmpdir, branch_d4=False, solver="kissat"):
+    dss, subcases = enum_subcases(n, t)
+    jobs = build_jobs(subcases, branch_d4)
+    t0 = time.monotonic()
+    counts = Counter()
+    if len(jobs) >= 150:
+        # Process-level sharding avoids the GIL during CNF generation.
         nworkers = 8
-        sat_cnt = unsat_cnt = to_cnt = 0
-        procs = []
-        outs = []
-        for r in range(nworkers):
-            outp = os.path.join(tmpdir, f"shard_{solver}_{n}_{t}_r{r}.json")
-            outs.append(outp)
-            p = subprocess.Popen([
-                sys.executable, __file__, "--worker",
-                str(n), str(t), solver, "1" if branch_d4 else "0",
-                str(r), str(nworkers), outp,
-            ])
-            procs.append(p)
-        for p in procs:
-            assert p.wait() == 0, f"Worker failed for ({n}, {t})"
-        for outp in outs:
-            with open(outp) as f:
-                d = json.load(f)
-            sat_cnt += d["sat"]
-            unsat_cnt += d["unsat"]
-            to_cnt += d["to"]
-            try:
-                os.remove(outp)
-            except OSError:
-                pass
-        if sat_cnt > 0:
-            status = "SAT"
-        elif to_cnt == 0:
-            status = "UNSAT"
-        else:
-            status = "TIMEOUT"
-    else:
-        sat_cnt = unsat_cnt = to_cnt = 0
+        with tempfile.TemporaryDirectory(prefix="shards_", dir=tmpdir) as sharddir:
+            outs = [Path(sharddir) / f"rank{rank}.json" for rank in range(nworkers)]
+            with ExitStack() as workers:
+                procs = [
+                    workers.enter_context(subprocess.Popen([
+                        sys.executable, __file__, "--worker",
+                        str(n), str(t), solver, "1" if branch_d4 else "0",
+                        str(rank), str(nworkers), str(outpath),
+                    ]))
+                    for rank, outpath in enumerate(outs)
+                ]
+                returncodes = [p.wait() for p in procs]
+            if any(returncodes):
+                raise VerificationError(f"Worker failed for (n={n}, t={t}): {returncodes}")
+            for rank, outpath in enumerate(outs):
+                counts.update(read_shard(outpath, len(range(rank, len(jobs), nworkers))))
+    elif jobs:
         with ThreadPoolExecutor(max_workers=8) as ex:
-            for idx, st, dt in ex.map(
-                lambda job: solve_subcase(job, tmpdir, solver=solver), jobs
-            ):
-                if st == "SAT":
-                    sat_cnt += 1
-                elif st == "UNSAT":
-                    unsat_cnt += 1
-                else:
-                    to_cnt += 1
-        if sat_cnt > 0:
-            status = "SAT"
-        elif to_cnt == 0:
-            status = "UNSAT"
-        else:
-            status = "TIMEOUT"
-    dt_all = time.time() - t0
-    assert status == expected, f"Mismatch for (n={n}, t={t}): got {status}, expected {expected}"
-    tag = f" [{label}]" if label else ""
+            for _, status, _ in ex.map(lambda job: solve_subcase(job, tmpdir, solver=solver), jobs):
+                counts[status] += 1
+
+    if counts.keys() - set(STATUSES) or sum(counts.values()) != len(jobs):
+        raise VerificationError(f"Incomplete or invalid results for (n={n}, t={t})")
+    if counts["SAT"]:
+        status = "SAT"
+    elif counts["UNSAT"] == len(jobs):
+        # If there were no jobs, the degree bounds alone excluded all graphs.
+        status = "UNSAT"
+    else:
+        status = "UNKNOWN"
+    if status != expected:
+        raise VerificationError(
+            f"Mismatch for (n={n}, t={t}): got {status}, expected {expected}; {dict(counts)}"
+        )
     print(
-        f"  (n={n:2d}, t={t:2d}) [{solver:7s}]: {status:5s} | deg_seqs={len(dss):3d}, "
+        f"  (n={n:2d}, t={t:2d}): {status:5s} | deg_seqs={len(dss):3d}, "
         f"subcases={len(subcases):4d}, jobs={len(jobs):4d} "
-        f"(SAT={sat_cnt}, UNSAT={unsat_cnt}, TO={to_cnt}) | {dt_all:.2f}s{tag}",
+        f"(SAT={counts['SAT']}, UNSAT={counts['UNSAT']}, UNKNOWN={counts['UNKNOWN']}) "
+        f"| {time.monotonic() - t0:.2f}s",
         flush=True,
     )
 
 
-def _run_worker(n: int, t: int, solver: str, branch_d4: bool, rank: int, nworkers: int, outpath: str) -> None:
+def _run_worker(n, t, solver, branch_d4, rank, nworkers, outpath):
+    if not (3 <= n <= 25 and 1 <= t <= n * (n - 1) // 6 and 0 <= rank < nworkers):
+        raise VerificationError("Invalid worker arguments")
     _, subcases = enum_subcases(n, t)
-    jobs = []
-    for sc in subcases:
-        if branch_d4 and sc[3] == 4:
-            for br in expand_v1_branches(sc):
-                jobs.append((len(jobs),) + br[1:])
-        else:
-            jobs.append((len(jobs),) + sc[1:])
-    sat_cnt = unsat_cnt = to_cnt = 0
+    jobs = build_jobs(subcases, branch_d4)
+    counts = dict.fromkeys(STATUSES, 0)
     with tempfile.TemporaryDirectory(prefix=f"a400028_w{rank}_") as tmpdir:
         for job in jobs[rank::nworkers]:
-            _, st, _ = solve_subcase(job, tmpdir, solver=solver)
-            if st == "SAT":
-                sat_cnt += 1
-            elif st == "UNSAT":
-                unsat_cnt += 1
-            else:
-                to_cnt += 1
-    with open(outpath, "w") as f:
-        json.dump({"sat": sat_cnt, "unsat": unsat_cnt, "to": to_cnt}, f)
+            _, status, _ = solve_subcase(job, tmpdir, solver=solver)
+            counts[status] += 1
+    with open(outpath, "x") as f:
+        json.dump(counts, f)
 
 
 def verify_positive_control_witness(n: int, tmpdir: str) -> None:
-    """
-    Positive-control (false-UNSAT) check for branch_d4=True + lex symmetry breaking
-    on the exact subcase realized by WITNESSES[n] (D = 4).
-    """
+    """Check that the D=4 branching and lex constraints retain a known feasible case."""
     tris = WITNESSES[n]
     t = len(tris)
     d = [sum(1 for tri in tris if v in tri) for v in range(n)]
@@ -595,100 +646,83 @@ def verify_positive_control_witness(n: int, tmpdir: str) -> None:
         ((max(d[u], d[v]), min(d[u], d[v])) for a, u, v in tris if a == 0),
         reverse=True,
     ))
-    rest = tuple(sorted([d[v] for v in range(2 * D + 1, n)], reverse=True))
-    sc = (0, n, t, D, pairs, rest, None)
-    branches = expand_v1_branches(sc)
-    jobs = [(i,) + br[1:] for i, br in enumerate(branches)]
-    t0 = time.time()
-    sat_cnt = unsat_cnt = to_cnt = 0
+    rest = tuple(sorted(d[2 * D + 1:], reverse=True))
+    jobs = build_jobs([(0, n, t, D, pairs, rest, None)], branch_d4=True)
+    t0 = time.monotonic()
+    counts = Counter()
     with ThreadPoolExecutor(max_workers=8) as ex:
-        for _, st, _ in ex.map(lambda job: solve_subcase(job, tmpdir, timeout=60), jobs):
-            if st == "SAT":
-                sat_cnt += 1
-            elif st == "UNSAT":
-                unsat_cnt += 1
-            else:
-                to_cnt += 1
-    dt = time.time() - t0
-    assert sat_cnt >= 1, (
-        f"Positive control FAILED for ({n}, {t}) witness subcase! "
-        f"UNSAT={unsat_cnt}, TO={to_cnt}"
-    )
+        for _, status, _ in ex.map(lambda job: solve_subcase(job, tmpdir, timeout=60), jobs):
+            counts[status] += 1
+    if not counts["SAT"]:
+        raise VerificationError(f"No verified SAT model for positive control ({n}, {t}): {dict(counts)}")
     print(
-        f"  (n={n:2d}, t={t:2d}) [kissat ]: SAT   | witness-subcase v1-branches={len(jobs):3d} "
-        f"(SAT={sat_cnt}, UNSAT={unsat_cnt}, TO={to_cnt}) | {dt:.2f}s [branch_d4 positive control]",
+        f"  (n={n:2d}, t={t:2d}): verified SAT positive control | v1-branches={len(jobs):3d} "
+        f"(SAT={counts['SAT']}, UNSAT={counts['UNSAT']}, UNKNOWN={counts['UNKNOWN']}) "
+        f"| {time.monotonic() - t0:.2f}s",
         flush=True,
     )
 
 
 def main() -> None:
-    kv = subprocess.run([KISSAT, "--version"], capture_output=True, text=True).stdout.strip()
-    cv = subprocess.run([CADICAL, "--version"], capture_output=True, text=True).stdout.strip()
-    print(f"Solvers: Kissat {kv}, CaDiCaL {cv}\n", flush=True)
-
-    print("=== 1. Witness Graph Verification (n = 15..25) ===", flush=True)
-    for n in sorted(WITNESSES):
-        info = verify_witness(n, WITNESSES[n])
+    print("=== 1. Witness graph verification (n = 15..25) ===", flush=True)
+    witnesses = {n: verify_witness(n, triples) for n, triples in WITNESSES.items()}
+    for n, info in sorted(witnesses.items()):
         print(
-            f"  n={info['n']:2d}: |T|={info['t']:2d}, |E|={info['edges']:2d}, "
-            f"tri_degs={info['tri_deg_counts']} [EXACT VERIFIED]",
+            f"  n={n:2d}: |T|={info['t']:2d}, |E|={info['edges']:2d}, "
+            f"tri_degs={info['tri_deg_counts']} [LOWER BOUND VERIFIED]",
             flush=True,
         )
 
-    t_total = time.time()
+    # Graphs on fewer than three vertices have no triangles.
+    all_terms = [0, 0, 0]
+    t_total = time.monotonic()
     with tempfile.TemporaryDirectory(prefix="a400028_") as tmpdir:
-        print("\n=== 2. Regression Check on Known A400028 Terms (n = 3..14) ===", flush=True)
-        for n, t_opt in sorted(KNOWN_A400028.items()):
-            prove_instance(n, t_opt, "SAT", tmpdir)
-            prove_instance(n, t_opt + 1, "UNSAT", tmpdir)
+        print("\n=== 2. Regression check (n = 3..14) ===", flush=True)
+        for n, t in sorted(KNOWN_A400028.items()):
+            prove_instance(n, t, "SAT", tmpdir)
+            prove_instance(n, t + 1, "UNSAT", tmpdir)
+            all_terms.append(t)
 
-        print("\n=== 3. Positive-Control (False-UNSAT) Checks for branch_d4 + lex3 ===", flush=True)
-        for n_pc in (19, 20, 22, 24):
-            verify_positive_control_witness(n_pc, tmpdir)
+        print("\n=== 3. Positive controls for D=4 branching and lex constraints ===", flush=True)
+        for n in (19, 20, 22, 24):
+            verify_positive_control_witness(n, tmpdir)
 
-        print("\n=== 4. Exact-Degree SAT Upper-Bound Certification (Kissat, 8 workers) ===", flush=True)
-        prove_instance(15, 16, "UNSAT", tmpdir)
-        prove_instance(16, 16, "UNSAT", tmpdir)
-        prove_instance(17, 18, "UNSAT", tmpdir)
-        prove_instance(18, 19, "UNSAT", tmpdir)
-        prove_instance(18, 20, "UNSAT", tmpdir)
-        prove_instance(19, 22, "UNSAT", tmpdir)
-        prove_instance(19, 23, "UNSAT", tmpdir)
-        prove_instance(20, 23, "UNSAT", tmpdir)
-        prove_instance(20, 24, "UNSAT", tmpdir)
-        prove_instance(21, 26, "UNSAT", tmpdir)
-        prove_instance(21, 27, "UNSAT", tmpdir)
-        prove_instance(21, 28, "UNSAT", tmpdir)
-        prove_instance(22, 28, "UNSAT", tmpdir, branch_d4=True)
-        prove_instance(22, 29, "UNSAT", tmpdir, branch_d4=True)
-        prove_instance(23, 31, "UNSAT", tmpdir)
-        prove_instance(23, 32, "UNSAT", tmpdir)
-        prove_instance(24, 33, "UNSAT", tmpdir)
-        prove_instance(24, 34, "UNSAT", tmpdir)
-        prove_instance(25, 37, "UNSAT", tmpdir)
-        prove_instance(25, 38, "UNSAT", tmpdir)
+        print("\n=== 4. Upper-bound verification (n = 15..25) ===", flush=True)
+        for n, info in sorted(witnesses.items()):
+            t = info["t"]
+            # Deleting a vertex and the opposite edge of each of its triangles
+            # leaves exactly the triangles not using that vertex. Averaging over
+            # the deleted vertex gives (n-3)*a(n) <= n*a(n-1).
+            upper = n * all_terms[-1] // (n - 3)
+            if t > upper:
+                raise VerificationError(f"Verified witness at n={n} exceeds the deletion bound {upper}")
+            if t < upper:
+                # Deleting all three edges of one triangle preserves every
+                # other triangle, so excluding t+1 excludes all larger counts.
+                prove_instance(n, t + 1, "UNSAT", tmpdir, branch_d4=(n == 22))
+            print(f"  a({n}) = {t} [EXACT VERIFIED]", flush=True)
+            all_terms.append(t)
 
-        print("\n=== 5. Independent Second-Solver Cross-Check (CaDiCaL, 8 workers) ===", flush=True)
-        prove_instance(22, 28, "UNSAT", tmpdir, branch_d4=True, solver="cadical", label="cross-check")
-        prove_instance(22, 29, "UNSAT", tmpdir, branch_d4=True, solver="cadical", label="cross-check")
-        prove_instance(23, 31, "UNSAT", tmpdir, solver="cadical", label="cross-check")
-        prove_instance(23, 32, "UNSAT", tmpdir, solver="cadical", label="cross-check")
-        prove_instance(24, 33, "UNSAT", tmpdir, solver="cadical", label="cross-check")
-        prove_instance(24, 34, "UNSAT", tmpdir, solver="cadical", label="cross-check")
-        prove_instance(25, 37, "UNSAT", tmpdir, solver="cadical", label="cross-check")
-        prove_instance(25, 38, "UNSAT", tmpdir, solver="cadical", label="cross-check")
-
-    all_terms = [0, 0, 0] + [KNOWN_A400028[n] for n in range(3, 15)] + [len(WITNESSES[n]) for n in range(15, 26)]
-    print(f"\nALL CHECKS PASSED in {time.time() - t_total:.2f}s!", flush=True)
+    print(f"\nALL CHECKS PASSED in {time.monotonic() - t_total:.2f}s!", flush=True)
     print("A400028 (n = 0..25):", flush=True)
     print(", ".join(map(str, all_terms)), flush=True)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 9 and sys.argv[1] == "--worker":
-        _run_worker(
-            int(sys.argv[2]), int(sys.argv[3]), sys.argv[4],
-            sys.argv[5] == "1", int(sys.argv[6]), int(sys.argv[7]), sys.argv[8],
-        )
-    else:
-        main()
+    try:
+        if len(sys.argv) == 1:
+            main()
+        elif (
+            len(sys.argv) == 9
+            and sys.argv[1] == "--worker"
+            and sys.argv[4] in ("kissat", "cadical")
+            and sys.argv[5] in ("0", "1")
+        ):
+            _run_worker(
+                int(sys.argv[2]), int(sys.argv[3]), sys.argv[4],
+                sys.argv[5] == "1", int(sys.argv[6]), int(sys.argv[7]), sys.argv[8],
+            )
+        else:
+            raise VerificationError(f"Usage: {sys.argv[0]}")
+    except (OSError, ValueError, VerificationError) as exc:
+        sys.exit(f"Verification failed: {exc}")
