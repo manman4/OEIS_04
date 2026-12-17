@@ -28,7 +28,8 @@
  * Each solver model is validated directly, and each UNSAT answer has its
  * LRAT proof checked against its own CNF. A verified witness settles the
  * existence test and stops other running cases. Otherwise an error leaves
- * the current test unresolved.
+ * the current test unresolved. SIGINT and SIGTERM stop and reap this run's
+ * subprocesses, keeping the confirmed terms already written to stdout.
  *
  * Write d(v) for the number of triangles at v, and M=floor((n+3)/2).
  * The neighbors of v form exactly d(v) disjoint edges. For any triangle
@@ -81,6 +82,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 extern char **environ;
@@ -93,6 +95,29 @@ enum {
 };
 
 enum Result { ERROR = -1, IMPOSSIBLE = 0, EXISTS = 1 };
+
+_Static_assert(ATOMIC_INT_LOCK_FREE == 2, "the signal flag must be lock-free");
+static atomic_int interrupt_signal;
+
+static void stop_on_signal(int signo)
+{
+    interrupt_signal = signo;
+}
+
+static bool stopping(void)
+{
+    return atomic_load_explicit(&interrupt_signal, memory_order_relaxed) != 0;
+}
+
+static int failure_status(void)
+{
+    int signo = atomic_load_explicit(&interrupt_signal, memory_order_relaxed);
+    if (signo != 0) {
+        fprintf(stderr, "Interrupted by signal %d\n", signo);
+        return 128 + signo;
+    }
+    return EXIT_FAILURE;
+}
 
 typedef struct {
     int degree[MAX_N];
@@ -133,6 +158,7 @@ typedef struct {
     const int *previous;
     atomic_size_t next;
     atomic_bool found, failed;
+    atomic_int finished;
     pthread_mutex_t child_lock;
     pid_t children[MAX_JOBS];
     bool witness[MAX_N][MAX_N];
@@ -259,6 +285,8 @@ static bool add_case(Enumeration *s)
 static bool choose_pairs(Enumeration *s, int D, int pair, int first,
                          int required)
 {
+    if (stopping())
+        return false;
     if (pair == D) {
         if (required > 0)
             return true;
@@ -323,6 +351,8 @@ static bool split_neighborhood(Enumeration *s, int D)
 static bool choose_degrees(Enumeration *s, int left, int sum, int squares,
                            int cap, int D)
 {
+    if (stopping())
+        return false;
     if (left == 0) {
         s->current.square_sum = s->limit * s->t - squares;
         return sum != 0 || split_neighborhood(s, D);
@@ -531,6 +561,14 @@ static void stop_child(pid_t pid)
         perror("Stopping SAT subprocess");
 }
 
+/* The caller holds child_lock, which also protects reaping and registration. */
+static void stop_children(const Work *w)
+{
+    for (int id = 0; id < MAX_JOBS; ++id)
+        if (w->children[id] > 0)
+            stop_child(w->children[id]);
+}
+
 static int run_program(Worker *worker, char *const argv[], const char *output)
 {
     posix_spawn_file_actions_t actions;
@@ -554,7 +592,7 @@ static int run_program(Worker *worker, char *const argv[], const char *output)
     pid_t pid = 0;
     if (rc == 0) {
         check_mutex(pthread_mutex_lock(&w->child_lock), "pthread_mutex_lock");
-        if (!atomic_load(&w->found)) {
+        if (!stopping() && !atomic_load(&w->found)) {
             rc = posix_spawnp(&pid, argv[0], &actions, &attr, argv, environ);
             if (rc == 0)
                 w->children[worker->id] = pid;
@@ -701,12 +739,10 @@ static bool clear_worker_files(const Worker *worker)
 static void publish_witness(Work *w, bool graph[MAX_N][MAX_N])
 {
     check_mutex(pthread_mutex_lock(&w->child_lock), "pthread_mutex_lock");
-    if (!atomic_load(&w->found)) {
+    if (!stopping() && !atomic_load(&w->found)) {
         memcpy(w->witness, graph, sizeof(w->witness));
         atomic_store(&w->found, true);
-        for (int id = 0; id < MAX_JOBS; ++id)
-            if (w->children[id] > 0)
-                stop_child(w->children[id]);
+        stop_children(w);
     }
     check_mutex(pthread_mutex_unlock(&w->child_lock), "pthread_mutex_unlock");
 }
@@ -719,7 +755,7 @@ static void *solve_cases(void *arg)
                      worker->cnf, worker->proof, NULL};
     char *check[] = {(char *)w->checker, worker->cnf, worker->proof, NULL};
 
-    while (!atomic_load(&w->found) && !atomic_load(&w->failed)) {
+    while (!stopping() && !atomic_load(&w->found) && !atomic_load(&w->failed)) {
         size_t i = atomic_fetch_add(&w->next, 1);
         if (i >= w->count)
             break;
@@ -731,15 +767,17 @@ static void *solve_cases(void *arg)
         }
         bool graph[MAX_N][MAX_N] = {{false}};
         int code = run_program(worker, solve, worker->output);
+        if (stopping())
+            break;
         if (code == 10 && read_witness(worker->output, variables, w->n, w->t, graph)) {
             publish_witness(w, graph);
             break;
         }
-        if (atomic_load(&w->found))
+        if (stopping() || atomic_load(&w->found))
             break;
         bool valid = code == 20 && run_program(worker, check, worker->output) == 0 &&
                      checked_proof(worker->output);
-        if (atomic_load(&w->found))
+        if (stopping() || atomic_load(&w->found))
             break;
         if (!valid || !clear_worker_files(worker)) {
             fprintf(stderr, "Case %zu could not be verified or cleaned up in %s (solver exit %d)\n",
@@ -748,6 +786,7 @@ static void *solve_cases(void *arg)
             break;
         }
     }
+    atomic_fetch_add(&w->finished, 1);
     return NULL;
 }
 
@@ -760,6 +799,8 @@ static int compare_cases(const void *left, const void *right)
 static enum Result decide(int n, int t, int jobs, const char *solver,
                           const char *checker, const int *previous)
 {
+    if (stopping())
+        return ERROR;
     if (t == 0)
         return EXISTS;
     if (n < 3 || t > n * ((n + 3) / 2) / 9)
@@ -771,8 +812,10 @@ static enum Result decide(int n, int t, int jobs, const char *solver,
     int cap = (n - 1) / 2;
     if (cap > s.limit - 2)
         cap = s.limit - 2;
-    if (!choose_degrees(&s, n, 3 * t, s.limit * t, cap, 0)) {
-        fputs("Cannot store the degree cases\n", stderr);
+    bool enumerated = choose_degrees(&s, n, 3 * t, s.limit * t, cap, 0);
+    if (!enumerated || stopping()) {
+        if (!stopping())
+            fputs("Cannot store the degree cases\n", stderr);
         free(s.cases.items);
         return ERROR;
     }
@@ -784,6 +827,10 @@ static enum Result decide(int n, int t, int jobs, const char *solver,
 
     /* Try more regular degree multisets first to find witnesses sooner. */
     qsort(s.cases.items, s.cases.length, sizeof(*s.cases.items), compare_cases);
+    if (stopping()) {
+        free(s.cases.items);
+        return ERROR;
+    }
 
     char directory[] = "/tmp/a400028.XXXXXX";
     if (mkdtemp(directory) == NULL) {
@@ -797,6 +844,7 @@ static enum Result decide(int n, int t, int jobs, const char *solver,
     atomic_init(&w.next, 0);
     atomic_init(&w.found, false);
     atomic_init(&w.failed, false);
+    atomic_init(&w.finished, 0);
     int mutex_error = pthread_mutex_init(&w.child_lock, NULL);
     if (mutex_error != 0) {
         fprintf(stderr, "pthread_mutex_init: %s\n", strerror(mutex_error));
@@ -811,7 +859,7 @@ static enum Result decide(int n, int t, int jobs, const char *solver,
     pthread_t threads[MAX_JOBS];
     Worker workers[MAX_JOBS];
     int started = 0;
-    for (; started < jobs; ++started) {
+    for (; started < jobs && !stopping(); ++started) {
         Worker *worker = &workers[started];
         worker->work = &w;
         worker->id = started;
@@ -826,6 +874,21 @@ static enum Result decide(int n, int t, int jobs, const char *solver,
             break;
         }
     }
+    /*
+     * The handler only sets a flag. Stay out of a blocking join until the
+     * workers finish, so this thread can stop any child blocked in a solver.
+     */
+    const struct timespec pause = {.tv_nsec = 20000000L};
+    bool cancelled = false;
+    while (atomic_load(&w.finished) < started) {
+        if (stopping() && !cancelled) {
+            check_mutex(pthread_mutex_lock(&w.child_lock), "pthread_mutex_lock");
+            stop_children(&w);
+            check_mutex(pthread_mutex_unlock(&w.child_lock), "pthread_mutex_unlock");
+            cancelled = true;
+        }
+        (void)nanosleep(&pause, NULL);
+    }
     for (int i = 0; i < started; ++i) {
         int error = pthread_join(threads[i], NULL);
         if (error != 0) {
@@ -836,11 +899,12 @@ static enum Result decide(int n, int t, int jobs, const char *solver,
     bool found = atomic_load(&w.found);
     pthread_mutex_destroy(&w.child_lock);
     free(s.cases.items);
-    if (!found && atomic_load(&w.failed)) {
+    bool interrupted = stopping();
+    if (!found && !interrupted && atomic_load(&w.failed)) {
         fprintf(stderr, "Unresolved: n=%d, triangles=%d\n", n, t);
         return ERROR;
     }
-    if (found)
+    if (found || interrupted)
         for (int i = 0; i < started; ++i)
             if (!clear_worker_files(&workers[i]))
                 fprintf(stderr, "Could not remove temporary files for worker %d in %s\n",
@@ -850,6 +914,8 @@ static enum Result decide(int n, int t, int jobs, const char *solver,
         if (!found)
             return ERROR;
     }
+    if (stopping())
+        return ERROR;
     if (!found)
         return IMPOSSIBLE;
 
@@ -923,18 +989,35 @@ int main(int argc, char **argv)
         return EXIT_FAILURE;
     }
 
-    if (single) {
-        enum Result result = decide(n, t, jobs, solver, checker, NULL);
-        if (result == ERROR)
-            return EXIT_FAILURE;
-        return puts(result == EXISTS ? "SAT" : "UNSAT") == EOF ||
-               fflush(stdout) == EOF ? EXIT_FAILURE : EXIT_SUCCESS;
+    struct sigaction interrupt_action = {.sa_handler = stop_on_signal};
+    if (sigemptyset(&interrupt_action.sa_mask) != 0 ||
+        sigaddset(&interrupt_action.sa_mask, SIGINT) != 0 ||
+        sigaddset(&interrupt_action.sa_mask, SIGTERM) != 0 ||
+        sigaction(SIGINT, &interrupt_action, NULL) != 0 ||
+        sigaction(SIGTERM, &interrupt_action, NULL) != 0) {
+        perror("Setting interruption handlers");
+        return EXIT_FAILURE;
+    }
+    int mask_error = pthread_sigmask(SIG_UNBLOCK, &interrupt_action.sa_mask, NULL);
+    if (mask_error != 0) {
+        fprintf(stderr, "pthread_sigmask: %s\n", strerror(mask_error));
+        return EXIT_FAILURE;
     }
 
-    int best = 0;
+    if (single) {
+        enum Result result = decide(n, t, jobs, solver, checker, NULL);
+        if (result == ERROR || stopping())
+            return failure_status();
+        if (puts(result == EXISTS ? "SAT" : "UNSAT") == EOF ||
+            fflush(stdout) == EOF || stopping())
+            return failure_status();
+        return EXIT_SUCCESS;
+    }
+
+    int best = 0, printed = 0;
     int linear_values[MAX_N + 1] = {0};
     int unrestricted_values[MAX_N + 1] = {0};
-    for (int v = 0; v <= n; ++v) {
+    for (int v = 0; v <= n && !stopping(); ++v) {
         t = v * ((v + 3) / 2) / 9;
         /*
          * Deleting a vertex and all its triangles leaves a valid graph
@@ -947,9 +1030,9 @@ int main(int argc, char **argv)
         for (; t > best; --t) {
             enum Result result = decide(v, t, jobs, solver, checker, linear_values);
             if (result == ERROR) {
-                if (v > 0)
+                if (printed > 0)
                     putchar('\n');
-                return EXIT_FAILURE;
+                return failure_status();
             }
             if (result == EXISTS) {
                 best = t;
@@ -965,9 +1048,14 @@ int main(int argc, char **argv)
             if (v < 6)
                 output = v * (v - 1) * (v - 2) / 6;
         }
-        if (printf("%s%d", v == 0 ? "" : ", ", output) < 0 ||
+        if (stopping())
+            break;
+        if (printf("%s%d", printed == 0 ? "" : ", ", output) < 0 ||
             fflush(stdout) == EOF)
-            return EXIT_FAILURE;
+            return failure_status();
+        ++printed;
     }
-    return putchar('\n') == EOF || fflush(stdout) == EOF ? EXIT_FAILURE : EXIT_SUCCESS;
+    if (printed > 0 && (putchar('\n') == EOF || fflush(stdout) == EOF))
+        return failure_status();
+    return stopping() ? failure_status() : EXIT_SUCCESS;
 }
