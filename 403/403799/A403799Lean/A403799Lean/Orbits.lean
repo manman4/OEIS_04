@@ -17,7 +17,8 @@ lemma fibre_size (P : Blocks 15) (q : Lab) :
   · intro p hp
     exact mem_filter.mpr ⟨mem_univ _,by rw [relabel_trans,(mem_filter.mp hp).2]⟩
   · intro p _ r _ e
-    ext x
+    apply Equiv.ext
+    intro x
     have he : q (p x) = q (r x) := congrArg (fun t : Lab => t x) e
     exact q.injective he
   · intro r hr
@@ -34,7 +35,7 @@ theorem orbit_formula (P : Blocks 15) :
     obtain ⟨q,_,rfl⟩ := mem_image.mp hQ
     exact fibre_size P q
   change (univ : Finset Lab).card = ∑ Q ∈ copies P, (labellings P Q).card at cnt
-  rw [sum_congr rfl eq,sum_const,smul_eq_mul,card_univ,Fintype.card_perm,
+  rw [sum_congr rfl eq,sum_const,card_univ,Fintype.card_perm,
     Fintype.card_fin] at cnt
   exact cnt.symm
 
