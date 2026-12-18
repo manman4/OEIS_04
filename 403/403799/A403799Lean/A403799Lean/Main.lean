@@ -1,6 +1,6 @@
 import A403799Lean.LinkSeed
 import A403799Lean.RootTransfer
-import A403799Lean.RootedSearch
+import A403799Lean.Ordered
 import A403799Lean.SearchEnd
 import A403799Lean.Orbits
 
@@ -112,7 +112,7 @@ structure RootRecords (templates : Fin 4 → Blocks 14) (R : Finset (Blocks 15))
       relabel p (adjoinRoot T fixedPairs) = relabel q U
   root : ∀ U ∈ R, ∀ r, lab U r r = 0
   test : ∀ U ∈ R, ∀ r P M, Rooted P M →
-    packed P = dropRoot (relabel (lab U r) U) → ¬ Survives14 P M
+    packed P = dropRoot (relabel (lab U r) U) → ¬ Ordered14 P M
 
 def Negative14 := ∃ templates R lab, RootRecords templates R lab
 
@@ -140,7 +140,7 @@ theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
   obtain ⟨g,drop⟩ := root_transfer ct.1 (u.trans (lab U r)) (data.root U hu r)
   rw [relabel_trans,eq] at drop
   have valid := push_valid g c hc
-  refine data.test U hu r _ _ (rooted_of_twelve valid).2.2 ?_ (rooted_projection valid)
+  refine data.test U hu r _ _ (rooted_of_twelve valid).2.2 ?_ (order_candidates (rooted_projection valid))
   exact (push_triangles g c (by decide) hc).trans drop.symm
 
 structure FiniteChecks : Prop where
