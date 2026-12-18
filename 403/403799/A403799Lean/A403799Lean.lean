@@ -4,3 +4,7 @@ import A403799Lean.Pasch
 import A403799Lean.Truncation
 import A403799Lean.Callback
 import A403799Lean.STSCheck
+import A403799Lean.PaschCount
+import A403799Lean.ClassKeys
+import A403799Lean.GraphRun
+import A403799Lean.AxisKeys

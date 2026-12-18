@@ -1,3 +1,7 @@
+import A403799Lean.AxisKeys
+import A403799Lean.PaschCount
+import A403799Lean.ClassKeys
+import A403799Lean.GraphRun
 import A403799Lean.Callback
 import A403799Lean.STSCheck
 import A403799Lean.Truncation
@@ -12,6 +16,11 @@ import A403799Lean.PackingCounts
 #print axioms A403799.extract_ring
 #print axioms A403799.alternating_cycles
 #print axioms A403799.cycle_shapes
+
+-- AxisKeys
+#print axioms A403799.axes_iff
+#print axioms A403799.oriented_key
+#print axioms A403799.grid_key_iff
 
 -- BatchGate
 #print axioms A403799.strengthen_peels
@@ -47,6 +56,18 @@ import A403799Lean.PackingCounts
 #print axioms A403799.triangles_linear
 #print axioms A403799.incident_repeat
 #print axioms A403799.base_isolated
+
+-- ClassKeys
+#print axioms A403799.mask_bit
+#print axioms A403799.faceMask_inj
+#print axioms A403799.sortedCodes_inj
+#print axioms A403799.classCode_inj
+#print axioms A403799.family_undo
+#print axioms A403799.class_key_move
+#print axioms A403799.least_key_exists
+#print axioms A403799.skip_larger_type
+#print axioms A403799.class_key_iff_iso
+#print axioms A403799.class_reps_unique
 
 -- ClassPairs
 #print axioms A403799.cover_inter
@@ -86,6 +107,11 @@ import A403799Lean.PackingCounts
 #print axioms A403799.packed_edges
 #print axioms A403799.packing_bound
 #print axioms A403799.extension_count
+
+-- Crossings
+#print axioms A403799.straight_hit
+#print axioms A403799.crossing_iff
+#print axioms A403799.two_updates
 
 -- Decomposition
 #print axioms A403799.base_facts
@@ -181,6 +207,12 @@ import A403799Lean.PackingCounts
 #print axioms A403799.free_size
 #print axioms A403799.base_free
 
+-- Fork
+#print axioms A403799.fork_swap
+#print axioms A403799.fork_exists
+#print axioms A403799.event_data
+#print axioms A403799.partner
+
 -- Fourteen
 #print axioms A403799.arm_mem
 #print axioms A403799.arms_size
@@ -196,6 +228,16 @@ import A403799Lean.PackingCounts
 #print axioms A403799.centre_in
 #print axioms A403799.legal_projection
 #print axioms A403799.generated_rows
+
+-- GraphRun
+#print axioms A403799.Count.eval_shift
+#print axioms A403799.Count.shift_entries
+#print axioms A403799.Count.eval_path
+#print axioms A403799.Count.eval_run
+#print axioms A403799.Count.runs_agree
+#print axioms A403799.Count.full_degree
+#print axioms A403799.Count.run_exists
+#print axioms A403799.Count.verify_counts
 
 -- Incidence
 #print axioms A403799.local_pair
@@ -312,6 +354,13 @@ import A403799Lean.PackingCounts
 #print axioms A403799.order_iff
 #print axioms A403799.sts_order_count
 
+-- PaschCount
+#print axioms A403799.skipped_pair
+#print axioms A403799.update_iff
+#print axioms A403799.scores_iff
+#print axioms A403799.scored_iff
+#print axioms A403799.completion_scores
+
 -- Paths
 #print axioms A403799.Count.reduced
 #print axioms A403799.Count.rest_eq
@@ -416,6 +465,15 @@ import A403799Lean.PackingCounts
 #print axioms A403799.valid_rename
 #print axioms A403799.representatives
 #print axioms A403799.keep_key
+
+-- ThirdTable
+#print axioms A403799.third_size
+#print axioms A403799.pair_covered
+#print axioms A403799.triple_ne
+#print axioms A403799.table_exists
+#print axioms A403799.lookup_ne
+#print axioms A403799.lookup_undo
+#print axioms A403799.lookup_swap
 
 -- Tomita
 #print axioms A403799.Tomita.round_sound

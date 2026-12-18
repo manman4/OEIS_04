@@ -22,6 +22,17 @@ lemma eval_shift {K p q a b} (ha : Evaluates K p a) (hb : Evaluates K q b) :
     Evaluates K (p + X*q) (shifted K a b) :=
   .add ha (.mul (.input X) hb)
 
+/-- The polynomial shift is precisely a coefficient update, even at cutoff zero. -/
+theorem shift_entries {K p q a b} (ha : Evaluates K p a) (hb : Evaluates K q b) :
+    shifted K a b 0 = a 0 ∧
+    ∀ i, i+1 ≤ K → shifted K a b (i+1) = a (i+1) + b i := by
+  constructor
+  · rw [low_coeff (eval_shift ha hb) 0 (Nat.zero_le _),low_coeff ha 0 (Nat.zero_le _)]
+    simp
+  · intro i hi
+    rw [low_coeff (eval_shift ha hb) _ hi,low_coeff ha _ hi,
+      low_coeff hb i (by omega),coeff_add,coeff_X_mul]
+
 lemma eval_path (K n : ℕ) : Evaluates K (path X n) (pathTable K n) := by
   induction n using Nat.twoStepInduction with
   | zero => exact .input 1
@@ -58,6 +69,12 @@ theorem eval_run (sym : Symmetric E) (irr : Irreflexive E) {K S a}
     rw [cycle_value E X sym irr con non reg]
     exact eval_shift (eval_path _ _) (eval_path _ _)
   | drop hv _ _ l r => rw [deletion E X sym irr hv]; exact eval_shift l r
+
+/-- Alternative decompositions and a cached evaluation agree on all requested entries. -/
+theorem runs_agree (sym : Symmetric E) (irr : Irreflexive E) {K S a b}
+    (left : GraphRun E K S a) (right : GraphRun E K S b) (i : ℕ) (hi : i ≤ K) :
+    a i = b i := by
+  rw [low_coeff (eval_run E sym irr left) i hi,low_coeff (eval_run E sym irr right) i hi]
 
 lemma full_degree (irr : Irreflexive E) {S : Finset V}
     (deg : ∀ x ∈ S, S.card - 1 ≤ (nbr E S x).card) :
