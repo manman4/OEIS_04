@@ -22,11 +22,11 @@ theorem round_sound (sym : Symmetric R) {S A} (h : Round R S A) :
   | @take S A v hv _ ih =>
     refine ⟨insert_subset hv (ih.1.trans ((filter_subset _ _).trans (erase_subset _ _))),?_⟩
     intro x hx y hy ne
-    rcases mem_insert.mp hx with rfl|hx <;> rcases mem_insert.mp hy with rfl|hy
-    · exact (ne rfl).elim
-    · exact (mem_filter.mp (ih.1 hy)).2
-    · exact fun e => (mem_filter.mp (ih.1 hx)).2 (sym e)
-    · exact ih.2 x hx y hy ne
+    rcases mem_insert.mp hx with h1|h1 <;> rcases mem_insert.mp hy with h2|h2
+    · exact (ne (h1.trans h2.symm)).elim
+    · subst x; exact (mem_filter.mp (ih.1 h2)).2
+    · subst y; exact fun e => (mem_filter.mp (ih.1 h1)).2 (sym e)
+    · exact ih.2 x h1 y h2 ne
 
 /-- The current prefix contains the preceding rounds and the retained
 part of the last one. -/
@@ -44,11 +44,13 @@ theorem prefix_colours (sym : Symmetric R) {S r} (h : Prefix R S r) :
     obtain ⟨c,lt,ok⟩ := ih
     have sep := (round_sound R sym step).2
     refine ⟨fun x => if x ∈ S then c x else r,fun x _ => ?_,?_⟩
-    · split
+    · simp only
+      split
       · exact Nat.lt_succ_of_lt (lt x ‹_›)
       · omega
     intro x hx y hy ne adj
-    split_ifs with a b
+    simp only
+    by_cases a : x ∈ S <;> by_cases b : y ∈ S <;> simp only [if_pos,if_neg,a,b]
     · exact ok x a y b ne adj
     · exact (lt x a).ne
     · exact (lt y b).ne'
@@ -74,9 +76,8 @@ inductive Visited (lo hi : ℕ) : ℕ → Finset V → Finset V → Prop
   | emit {n S} (a : lo ≤ n) (b : n ≤ hi) : Visited lo hi n S ∅
   | more {n S P} (room : n < hi) (count : lo ≤ n + S.card)
       (bound : ∀ r, Prefix R S r → lo ≤ n + r)
-      (branch : ∀ v ∈ S,
-        Visited lo hi n (S.erase v) P ∨
-        (v ∈ P ∧ Visited lo hi (n+1) ((S.erase v).filter (R v)) (P.erase v))) :
+      (skip : ∀ v ∈ S, v ∉ P → Visited lo hi n (S.erase v) P)
+      (take : ∀ v ∈ S, v ∈ P → Visited lo hi (n+1) ((S.erase v).filter (R v)) (P.erase v)) :
       Visited lo hi n S P
 
 theorem visits (sym : Symmetric R) (irr : Irreflexive R)
@@ -88,21 +89,24 @@ theorem visits (sym : Symmetric R) (irr : Irreflexive R)
     · subst P; simp only [card_empty,add_zero] at a b; exact .emit a b
     have pos := card_pos.mpr (nonempty_iff_ne_empty.mpr e)
     have le := card_le_card sub
-    refine .more (by omega) (by omega) (fun r h => ?_) ?_
+    refine .more (by omega) (by omega) (fun r h => ?_) ?_ ?_
     · have := prefix_bound R sym irr h sub good
       omega
-    intro v hv
-    rcases split_packing R sub good v with ex|⟨hit,inc⟩
-    · exact Or.inl (ih _ (erase_ssubset hv) ex good a b)
-    · have smaller := ssubset_of_subset_of_ssubset (filter_subset (R v) (S.erase v)) (erase_ssubset hv)
-      refine Or.inr ⟨hit,ih _ smaller inc ?_ ?_ ?_⟩
+    · intro v hv miss
+      exact ih _ (erase_ssubset hv) ((split_packing R sub good v).resolve_right (fun q => miss q.1)) good a b
+    · intro v hv hit
+      have inc := ((split_packing R sub good v).resolve_left (fun e => (mem_erase.mp (e hit)).1 rfl)).2
+      have smaller := Finset.ssubset_of_subset_of_ssubset (filter_subset (R v) (S.erase v)) (erase_ssubset hv)
+      refine ih _ smaller inc ?_ ?_ ?_
       · exact fun _ hx _ hy ne => good (mem_erase.mp hx).2 (mem_erase.mp hy).2 ne
       · rw [card_erase_of_mem hit]; omega
       · rw [card_erase_of_mem hit]; omega
 
 end Tomita
 
-def extraPool (F : Bundle) := ((univ : Face).powersetCard 3).filter fun s =>
+open scoped Classical
+
+noncomputable def extraPool (F : Bundle) := ((univ : Face).powersetCard 3).filter fun s =>
   ∀ t ∈ F.biUnion id, Compatible s t
 
 def joinable (s t : Face) : Prop := s ≠ t ∧ Compatible s t
@@ -114,7 +118,8 @@ def Reached (F : Bundle) (X : Blocks 15) : Prop :=
 theorem packing_visited {F X} (h : Packing F X) : Reached F X := by
   have a := h.range
   have b := h.count
-  apply Tomita.visits
+  unfold Reached
+  apply Tomita.visits joinable
   · intro x y e
     exact ⟨e.1.symm,by simpa [Compatible,inter_comm] using e.2⟩
   · exact fun _ e => e.1 rfl
