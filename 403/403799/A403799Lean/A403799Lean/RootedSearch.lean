@@ -24,7 +24,31 @@ def Survives14 (P : Family) (M : PairSet 14) : Prop :=
 
 variable {f : Coloring 14 12}
 
-set_option maxHeartbeats 1400000 in
+lemma outside_free {n k} {c : Coloring n k} {i : Fin k} {e : Finset (Fin n)}
+    (a : e ∈ outside c) (b : c e = i) : e ⊆ freePoints c i := by
+  intro x hx
+  refine mem_sdiff.mpr ⟨mem_univ _,?_⟩
+  intro h
+  obtain ⟨p,hp,hx'⟩ := mem_biUnion.mp h
+  exact disjoint_left.mp (alone_disjoint (c := c) (p := p) (i := i) (e := e)
+    hp (alone_outside (c := c) (e := e) a) b) hx' hx
+
+lemma center_inner {n k} {c : Coloring n k} {i : Fin k} {v : Fin n}
+    (hn : 4 ≤ n) (hc : Valid c) (h : (freePoints c i).card = 5)
+    (one : ∀ j, deg c v j = 0 → j = i) (two : (centered c v).card = 2) :
+    inside c (freePoints c i) = centered c v := by
+  have sub : centered c v ⊆ inside c (freePoints c i) := by
+    intro p hp
+    have e := one _ (base_missing c hn hc hp)
+    have hs := base_free (c := c) (i := i) (p := p) (v := v) hn hc hp e
+    exact mem_filter.mpr ⟨mem_biUnion.mpr ⟨v,mem_univ _,hp⟩,hs⟩
+  obtain ⟨p,q,ne,eq⟩ := card_eq_two.mp two
+  have a := sub (show p ∈ centered c v by rw [eq]; simp)
+  have b := sub (show q ∈ centered c v by rw [eq]; simp)
+  exact (five_points (c := c) (s := freePoints c i) (p := p) (q := q)
+    hn hc h a b ne).2.2.trans eq.symm
+
+set_option maxHeartbeats 420000 in
 lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     {j} (hj : numCenters f j = 4) (wj : spare f j = 1) :
     MatchTail (allCherries f) (outside f) (type310 f) (armSet f) := by
@@ -63,15 +87,13 @@ lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
   obtain ⟨a,b⟩ := mem_filter.mp he
   have id : e = freePoints f j := by
     apply eq_of_subset_of_card_le
-    · intro x hx
-      refine mem_sdiff.mpr ⟨mem_univ _,?_⟩
-      intro h
-      obtain ⟨p,hp,hx'⟩ := mem_biUnion.mp h
-      exact disjoint_left.mp (alone_disjoint hp (alone_outside a) b) hx' hx
-    · rw [free_size (by decide) hf,hj,(alone_outside a).1]; decide
-  exact id ▸ a
+    · exact outside_free (c := f) (e := e) (i := j) a b
+    · rw [free_size (c := f) (by decide) hf,hj,(alone_outside (c := f) (e := e) a).1]
+  change freePoints f j ∈ outside f
+  rw [← id]
+  exact a
 
-set_option maxHeartbeats 1600000 in
+set_option maxHeartbeats 520000 in
 theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f) := by
   let S := type310 f
   have t := (rooted_of_twelve hf).1
@@ -95,16 +117,10 @@ theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f
     intro i hi
     have u : numCenters f i = 3 := (mem_filter.mp hi).2.1
     have sz : (freePoints f i).card = 5 := by rw [free_size (by decide) hf,u]
-    have sub : centered f (v i) ⊆ inside f (freePoints f i) := by
-      intro p hp
-      exact mem_filter.mpr ⟨mem_biUnion.mpr ⟨v i,mem_univ _,hp⟩,
-        base_free (by decide) hf hp (uniq _ _ _ (base_missing f (by decide) hf hp) (hv i hi))⟩
-    have size : (centered f (v i)).card = 2 :=
-      (centered_card f (by decide) hf _).trans (tight_vertex f (by decide) (by decide) hf t _).1
-    obtain ⟨p,q,ne,h⟩ := card_eq_two.mp size
-    have a := sub (show p ∈ centered f (v i) by rw [h]; simp)
-    have b := sub (show q ∈ centered f (v i) by rw [h]; simp)
-    exact (five_points (by decide) hf sz a b ne).2.2.trans h.symm
+    have size := (centered_card f (by decide) hf (v i)).trans
+      (tight_vertex f (by decide) (by decide) hf t (v i)).1
+    exact center_inner (c := f) (i := i) (v := v i) (by decide) hf sz
+      (fun j a => uniq _ j i a (hv i hi)) size
   have vinj : Set.InjOn v ↑S := by
     intro i hi j hj e
     exact uniq (v j) i j (e ▸ hv i hi) (hv j hj)
