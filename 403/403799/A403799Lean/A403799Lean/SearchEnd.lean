@@ -98,7 +98,7 @@ theorem paid_projection (hf : Valid f) (h : Candidate15 f m) :
       (eq : ∀ i, g (compress (raw f m i)) = v i) (z : ∀ i ∈ full f, v i = 0) :
       ∑ k ∈ K, g k = ∑ i, v i := by
     have inj := (lifted_projection hf h).injective
-    unfold K keysOf
+    unfold K keysOf rest
     rw [sum_image inj]
     simp only [Function.comp_apply,eq]
     apply sum_subset (subset_univ _)
