@@ -1,4 +1,5 @@
 import A403799Lean.Definitions
+import Mathlib.Data.Finset.Max
 
 /-! The same alternating-cycle argument classifies two point links
 and the empty cells of a pair of parallel classes. -/
@@ -41,11 +42,13 @@ theorem extract_ring (ha : MatchingOn S a) (hb : MatchingOn S b)
       (∀ z ∈ U, a z ∈ U) ∧ (∀ z ∈ U, z ≠ x → z ≠ y → b z ∈ U ∧ b z ≠ y) ∧
       (U.card = 2 → y = a x)
   have first : ({x,a x} : Finset X) ∈ paths := by
-    refine mem_filter.mpr ⟨mem_powerset.mpr (by simp [hx,ha.closed x hx]),
+    refine mem_filter.mpr ⟨mem_powerset.mpr (by intro z hz; simp at hz; rcases hz with h|h <;> rw [h]; exact hx; exact ha.closed x hx),
       a x,.start (ha.ne x hx),by simp,by simp,by simp [(ha.ne x hx).symm],?_,?_,fun _ => rfl⟩
     · intro z hz
       simp at hz
-      rcases hz with rfl|rfl <;> simp [ha.inv x hx]
+      rcases hz with h|h
+      · simp [h]
+      · simp [h,ha.inv x hx]
     · intro z hz
       simp at hz; tauto
   obtain ⟨U,hU,maximal⟩ := exists_max_image paths card ⟨_,first⟩
@@ -63,11 +66,11 @@ theorem extract_ring (ha : MatchingOn S a) (hb : MatchingOn S b)
     let V := insert (a (b y)) (insert (b y) U)
     have sz : V.card = U.card + 2 := by simp [V,ne,g,h]
     have hv : V ∈ paths := by
-      refine mem_filter.mpr ⟨mem_powerset.mpr (by simpa [V,ha.closed _ bs,bs] using us),
+      refine mem_filter.mpr ⟨mem_powerset.mpr (by exact insert_subset (ha.closed _ bs) (insert_subset bs us)),
         _,.step path h g ne,by simp [V,xu],by simp [V],by omega,?_,?_,by
           have := card_pos.mpr (show U.Nonempty from ⟨_,xu⟩); omega⟩
       · intro z hz
-        simp only [V,mem_insert] at *
+        simp only [V,mem_insert] at hz ⊢
         rcases hz with rfl|rfl|hz
         · simp [ha.inv _ bs]
         · simp
@@ -117,7 +120,7 @@ theorem alternating_cycles (ha : MatchingOn S a) (hb : MatchingOn S b)
       obtain ⟨v,hv⟩ := card_pos.mp (show 0 < U.card by omega)
       exact ⟨v,sub hv,fun e => (mem_sdiff.mp e).2 hv⟩)
     obtain ⟨L,p,sz,d⟩ := ih _ lt pa pb (fun x hx => diff _ (mem_sdiff.mp hx).1)
-    exact ⟨_,.cons sub r p,by rw [List.sum_cons,sz]; omega,by simp [lo,ev,d]⟩
+    exact ⟨_,.cons sub r p,by rw [List.sum_cons,sz]; omega,by simpa only [List.forall_mem_cons] using And.intro (And.intro lo ev) d⟩
 
 def FourShapes (L : List ℕ) : Prop :=
   L = [12] ∨ L = [8,4] ∨ L = [4,8] ∨ L = [6,6] ∨ L = [4,4,4]
