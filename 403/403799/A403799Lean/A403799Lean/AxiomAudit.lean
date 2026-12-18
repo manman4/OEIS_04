@@ -1,6 +1,13 @@
 import A403799Lean.Main
+import A403799Lean.PackingCounts
 
 /-! Check the public results and intermediate mathematical reductions. -/
+
+-- Alternating
+#print axioms A403799.MatchingOn.remove
+#print axioms A403799.extract_ring
+#print axioms A403799.alternating_cycles
+#print axioms A403799.cycle_shapes
 
 -- Cherries
 #print axioms A403799.support_pair
@@ -8,6 +15,14 @@ import A403799Lean.Main
 #print axioms A403799.triangles_linear
 #print axioms A403799.incident_repeat
 #print axioms A403799.base_isolated
+
+-- ClassPairs
+#print axioms A403799.cover_inter
+#print axioms A403799.zero_degree
+#print axioms A403799.zero_row
+#print axioms A403799.zero_col
+#print axioms A403799.fiber_matching
+#print axioms A403799.pair_types
 
 -- ColorClasses
 #print axioms A403799.erase_injective
@@ -57,6 +72,17 @@ import A403799Lean.Main
 #print axioms A403799.spare_total
 #print axioms A403799.thirteen
 
+-- Equivariance
+#print axioms A403799.push_valid
+#print axioms A403799.push_local
+#print axioms A403799.push_deg
+#print axioms A403799.push_support
+#print axioms A403799.push_centers
+#print axioms A403799.push_arms
+#print axioms A403799.push_packed
+#print axioms A403799.push_classes
+#print axioms A403799.push_triangles
+
 -- ExactCover
 #print axioms A403799.pivot
 #print axioms A403799.compact_injective
@@ -68,6 +94,14 @@ import A403799Lean.Main
 #print axioms A403799.budget_prune
 #print axioms A403799.reconstruction
 #print axioms A403799.all_lifts
+
+-- Exceptional
+#print axioms A403799.local_star
+#print axioms A403799.extra_sum
+#print axioms A403799.star_limits
+#print axioms A403799.mixed_of_single
+#print axioms A403799.remainder_five
+#print axioms A403799.geometry31
 
 -- Fifteen
 #print axioms A403799.base_sum
@@ -113,6 +147,25 @@ import A403799Lean.Main
 #print axioms A403799.degree_sum
 #print axioms A403799.color_identity
 
+-- Independence
+#print axioms A403799.Count.mem_sets
+#print axioms A403799.Count.free_sub
+#print axioms A403799.Count.deletion
+#print axioms A403799.Count.factor
+#print axioms A403799.Count.empty
+#print axioms A403799.Count.complete
+
+-- Links
+#print axioms A403799.mate_of_unique
+#print axioms A403799.root_mates
+#print axioms A403799.link_types
+
+-- LowDegree
+#print axioms A403799.Count.parity
+#print axioms A403799.Count.cut_size
+#print axioms A403799.Count.connected_erase
+#print axioms A403799.Count.drop_neighbor
+
 -- LowerBounds
 #print axioms A403799.star_mem
 #print axioms A403799.star_card
@@ -139,6 +192,12 @@ import A403799Lean.Main
 #print axioms A403799.partition_bound
 #print axioms A403799.fast_threshold
 
+-- PackingCounts
+#print axioms A403799.Count.conflict_sym
+#print axioms A403799.Count.conflict_irr
+#print axioms A403799.Count.packing_iff
+#print axioms A403799.Count.by_size
+
 -- ParallelClasses
 #print axioms A403799.arm_cover_size
 #print axioms A403799.parallel_cover
@@ -146,6 +205,23 @@ import A403799Lean.Main
 #print axioms A403799.arm_exists
 #print axioms A403799.extra_count
 #print axioms A403799.seven_bound
+
+-- Paths
+#print axioms A403799.Count.reduced
+#print axioms A403799.Count.rest_eq
+#print axioms A403799.Count.path_value
+#print axioms A403799.Count.cycle_value
+
+-- Relabel
+#print axioms A403799.transport_trans
+#print axioms A403799.transport_undo
+#print axioms A403799.relabel_trans
+#print axioms A403799.relabel_undo
+#print axioms A403799.sts_collision
+#print axioms A403799.family_collision
+#print axioms A403799.extend_relabel
+#print axioms A403799.key_exact
+#print axioms A403799.project_masks
 
 -- RootedSearch
 #print axioms A403799.outside_free
@@ -157,6 +233,16 @@ import A403799Lean.Main
 #print axioms A403799.tail14
 #print axioms A403799.rooted_projection
 
+-- RowParts
+#print axioms A403799.positive_missing
+#print axioms A403799.block_size
+#print axioms A403799.region_total
+#print axioms A403799.row_partition
+
+-- Seventh
+#print axioms A403799.saturated
+#print axioms A403799.seventh
+
 -- SmallValues
 #print axioms A403799.pair_data
 #print axioms A403799.cost_eq
@@ -166,6 +252,8 @@ import A403799Lean.Main
 #print axioms A403799.affine_bound
 #print axioms A403799.small_exclusions
 #print axioms A403799.dp_bound
+#print axioms A403799.dp_profile
+#print axioms A403799.dp_exclusion
 
 -- Steiner
 #print axioms A403799.incident_triangle
@@ -199,4 +287,5 @@ import A403799Lean.Main
 #print axioms A403799.arms_projection
 #print axioms A403799.projection15
 #print axioms A403799.distinct_rows
+#print axioms A403799.restores_self
 #print axioms A403799.lower15
