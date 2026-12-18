@@ -13,7 +13,7 @@ lake build &&
 lake env lean A403799Lean/AxiomAudit.lean
 ```
 
-`A403799Lean.lean` が `Main.lean` とその依存先、配置数の別検算を扱う `GraphRun.lean`、平行類の正規化を扱う `AxisKeys.lean` を読み込む。`AxiomAudit.lean` は別に実行する。公理監査では `propext`、`Classical.choice`、`Quot.sound` と、定理の引数で受け取る有限検査結果を区別する。
+`A403799Lean.lean` が `Main.lean` とその依存先、配置数の別検算を扱う `GraphRun.lean`、平行類の正規化を扱う `AxisKeys.lean`、配置の制約を扱う `PackingGuards.lean`、上界探索の評価値を扱う `Tabu.lean` を読み込む。`AxiomAudit.lean` は別に実行する。公理監査では `propext`、`Classical.choice`、`Quot.sound` と、定理の引数で受け取る有限検査結果を区別する。
 
 ## 何が証明されるか
 
@@ -36,11 +36,13 @@ theorem twelve_terms (h : FiniteChecks) :
 | 14 頂点 | `completion` が根を加えた三つ組系の各点対の一意性を示す。`Alternating` と `Links` が交互閉路の4型を導く。`sts_branch` が固定済みの三つ組を除いた後の任意の点対から探索を継続できることを示す。`LinkSeed` が2つのマッチングの検査結果から初期の三つ組を固定する。`RootTransfer` は同型写像による根の移動と削除を扱う。`lower14` は `key_iff_iso` で同型写像を取り出す。`Ordered` の `order_candidates` が欠けた点の昇順で探索できることと、深さ8または9での停止条件を証明する。 |
 | 軌道の検算 | `Orbits` の `orbit_formula` と `labelled_mass` が代表ごとのラベル付けの個数と和を与える。`accepted_count` はラベル付け後のブロックだけで採否が決まる場合を扱う。`ThirdTable`、`Fork`、`Crossings`、`PaschCount` は完成形の第3点表から2通りの交差を数え、`scored_iff` で `RootRecords.keys` の得点に基づく最小化と `BestOrder` を結ぶ。`Pasch` と `OrderExists` で得点の不変性と許容順序の存在を示す。`Canonical` で最小キーの一致と同型の同値性、最小キーの出現数と安定化群の位数の一致を示す。`STSCheck` の `stored_mass` は完成形から得た代表の最小キーが相異なるときに軌道の和を与える。 |
 | 15 頂点の平行類 | `ClassPairs` と `Seventh` で空きマスの2型と第7平行類の強制を示す。`MatrixSeeds` が行・列の置換を頂点置換に移す。`Records` が省略した2組をキーから復元し、同一キーの統合を正当化する。`AxisKeys` の `grid_key_iff` は行・列の置換による候補と `Emitted` の一致を示す。`ClassKeys` の `class_key_iff_iso` は最小キーが同型を完全に判別することを示す。`Catalogue` の `catalogue_complete` は2組の代表と拡張の検査から必要な代表の網羅性を導く。`seed_projection` と `forced_projection` が初期の2型と最後の5個の条件を与える。 |
+| 15 頂点の上界探索 | `Tabu` の `update_occurrences`、`update_distinct`、`update_energy` が1辺の色の変更による差分更新を正当化する。`zero_after_move` は更新後の評価値が0であることと全4点検査の合格が同値であることを示す。探索の成功は仮定しない。 |
 | 15 頂点の配置 | `Tomita` の `packing_visited` で、貪欲彩色の途中のラウンドを含む上界と、候補を採用する枝・しない枝を扱う。 |
-| 15 頂点の高速化 | `FastRows` と `BatchGate` で5点分割、例外行、列マスクだけでの重複除去、列の和集合と行数の検査を扱う。`paid_projection` で各選択後の予算を示す。 |
+| 彩色前の制約 | `PackingGuards` の `mask_tests`、`extraPool_by_edges` は共有辺と共有点の判定を結ぶ。`packing_capacity` は各点で全体7組以下、固定3平行類のとき追加4組以下を示す。`batch_capacity` は各5点集合の異なる候補が高々1個と示す。 |
+| 15 頂点の高速化 | `FastRows` と `BatchGate` で5点分割、例外行、列マスクだけでの重複除去、列の和集合と行数の検査を扱う。`paid_projection` で各選択後の予算を示す。`paid_column_break` が欠損の昇順で列を走査するときの打ち切りを正当化する。 |
 | 15 頂点の行 | `RowParts` と `Exceptional` で頂点分割と例外行を扱う。`GeneratedRows` の `generated_rows` が各行の生成条件を示す。`RowPrefix` は生成途中の費用が上限以内であることを示す。`Peeling`、`Compact` で圧縮後も完全被覆を選べることを示す。 |
 | 15 頂点の復元 | `SearchPacking`、`SearchEnd` が彩色から配置・被覆・復元用の行を構成する。`Reorder` の `permuted_passes` でどの色順でも復元結果が検査に通ることを示し、`lower15` で有限検査の結果と矛盾させる。 |
-| 配置数の別検算 | `Independence`、`LowDegree`、`Paths`、`PackingCounts` で削除再帰、成分ごとの積、道・閉路、配置数と各係数の対応を示す。`Truncation` は各演算後に高次項を捨てても必要な係数が変わらないことを示す。`Callback` の `Count.trace_exact` と `Count.callback_count` は、各配置を範囲内で1回ずつ出力し、件数が各係数に一致することを示す。`GraphRun` の `Count.eval_run` が各再帰分岐を正当化し、`Count.verify_counts` が再帰の出力と列挙件数を結ぶ。`--verify-counts` は最終定理の仮定に含めない。 |
+| 配置数の別検算 | `Independence`、`LowDegree`、`Paths`、`PackingCounts` で削除再帰、成分ごとの積、道・閉路、配置数と各係数の対応を示す。`Truncation` は各演算後に高次項を捨てても必要な係数が変わらないことを示す。`Callback` の `Count.trace_exact` と `Count.callback_count` は、各配置を範囲内で1回ずつ出力し、件数が各係数に一致することを示す。`GraphRun` の `Count.run_exists` は連結2頂点の場合と、最大次数が2以下の場合の最小次数による分岐を含む。`Count.eval_run` が各再帰分岐を正当化し、`Count.verify_counts` が再帰の出力と列挙件数を結ぶ。`--verify-counts` は最終定理の仮定に含めない。 |
 
 [正規形の別検算](../403799_normalization.py) はこのディレクトリで `python3 -B ../403799_normalization.py` として実行できる。第1マッチング135,135通り、第2マッチング6,040通り、行列2,040通りを検査する。C++ の実行や公理監査とは独立している。
 

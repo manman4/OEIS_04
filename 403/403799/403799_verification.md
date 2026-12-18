@@ -48,6 +48,14 @@ Theorems `dp_profile` and `dp_exclusion` cover the alternative DP lower bound. T
 
 [GraphRun](A403799Lean/A403799Lean/GraphRun.lean) models the empty graph, component products, cliques, paths, cycles and vertex deletion. `Count.shift_entries` gives the coefficient shift. `Count.runs_agree` permits reuse of results for the same graph and cutoff. `Count.verify_counts` equates the recursive result with the output count at each requested size for a complete traversal. The C++ implementation handles storage, arithmetic limits and interruption.
 
+### Checks used by the implementation
+
+[PackingGuards](A403799Lean/A403799Lean/PackingGuards.lean) applies before a colouring is known. Two triples share an edge exactly when they have at least two common points. At most seven triples meet a point, leaving at most four extra triples there for three fixed parallel classes. A five-set admits at most one distinct block, counting both an unordered pair of triples and a triple with its complementary unused edge. This bounds the mathematical candidates. The program must still enumerate each once. `paid_column_break` shows why a sorted column scan may stop at the first excessive defect.
+
+[Tabu](A403799Lean/A403799Lean/Tabu.lean) proves the multiplicity, distinct-colour and penalty updates for a single recolouring. Zero total penalty is equivalent to passing all four-set checks. This gives no guarantee of finding a colouring within the restart budget. The program checks the resulting table directly.
+
+In the optional count check, `Count.run_exists` uses `connected_pair_complete` and `regular_of_min_ne_one` to justify the two-vertex and cycle shortcuts. Both use the positive degree of every vertex in a connected component of size at least two.
+
 ## Finite verification boundary
 
 [FiniteChecks](A403799Lean/A403799Lean/Main.lean) records three inputs. These are mathematical statements about the checks carried out by the program. Running Lean does not ingest logs or execute C++.
