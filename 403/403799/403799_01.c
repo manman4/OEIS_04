@@ -18,8 +18,11 @@
  * The search mode independently decides whether at most COLORS suffice.
  * It uses no stored witnesses or lower bounds. N is in 4..16, COLORS is
  * in 1..16, and SECONDS is a CPU-time limit in 0..86400 (default 60).
- * A limit of zero disables the timer. UNKNOWN exits with status 2 and
- * does not establish infeasibility. A witness for SAT goes to stderr.
+ * A limit of zero disables timing. With timing enabled, the search
+ * checks the CPU clock on entry and then every 4096 nonterminal calls.
+ * UNKNOWN gives no feasibility decision and exits with status 2
+ * after a successful write to stdout.
+ * A status-output error causes EXIT_FAILURE. A SAT witness goes to stderr.
  *
  * Edge colors are zero-based. Witnesses below are numerical outputs from
  * the computations for this problem, stored by increasing right endpoint
@@ -132,7 +135,9 @@ static const uint8_t witness15[] = {
     4, 6, 3, 9, 5, 2, 0, 10, 8, 11, 12, 1, 7, 13,
 };
 
-/* At most C(16,2)-1 = 119. Callers pass i < j. */
+/* For 0 <= i < j < n <= 16 this maps edges to indices 0..119.
+ * edge_id(0, n) gives the edge count C(n,2), at most 120.
+ */
 static int edge_id(int i, int j)
 {
     return j * (j - 1) / 2 + i;
@@ -199,7 +204,7 @@ static void cyclic_coloring(int p, uint8_t colors[MAX_EDGES])
 /*
  * A color class consists of isolated edges and paths of length two.
  * A triangle, a three-edge path, or a three-edge star violates the
- * four-set condition. For a single-edge components and b two-edge paths,
+ * four-set condition. If a counts isolated edges and b counts two-edge paths,
  * q = C(a+2*b,2) + (n-4)*b counts four-sets with a repeated color.
  * The b adjacent pairs each lie in n-3 four-sets. Other pairs are
  * disjoint and lie in one four-set. The structure makes these counts
@@ -208,8 +213,9 @@ static void cyclic_coloring(int p, uint8_t colors[MAX_EDGES])
  *
  * Minimize the sum over color classes with the correct total edge
  * count, dropping all cross-color constraints except the total cost.
- * All calls are for 4<=n<=8. Costs are bounded by 16*C(8,4) plus
- * 16*(8-4)*(8/3) even before applying edge-count restrictions.
+ * All calls are for 4<=n<=8. Finite totals are at most 16*C(8,4)
+ * because each color contributes at most C(n,4) such sets. Intermediate
+ * sums involving the sentinel are at most 2*INFINITY_COST.
  */
 static bool passes_pair_count(int n, int colors)
 {
@@ -420,6 +426,13 @@ static bool parse_decimal(const char *arg, int min, int max, int *parsed)
     return true;
 }
 
+static int report_search_result(const char *status, int exit_code)
+{
+    if (puts(status) == EOF || fflush(stdout) == EOF)
+        return EXIT_FAILURE;
+    return exit_code;
+}
+
 static int run_search(int n, int palette, int seconds)
 {
     if (!prepare_search(n, palette, seconds)) {
@@ -428,12 +441,10 @@ static int run_search(int n, int palette, int seconds)
     }
 
     const enum search_result result = find_coloring(0, 0);
-    if (result == UNKNOWN) {
-        puts("UNKNOWN");
-        return 2;
-    }
+    if (result == UNKNOWN)
+        return report_search_result("UNKNOWN", 2);
     if (result == IMPOSSIBLE)
-        return puts("UNSAT") == EOF ? EXIT_FAILURE : EXIT_SUCCESS;
+        return report_search_result("UNSAT", EXIT_SUCCESS);
 
     const int used = verify_coloring(n, search.colors);
     if (used < 0 || used > palette) {
@@ -443,7 +454,7 @@ static int run_search(int n, int palette, int seconds)
     fprintf(stderr, "Witness with %d colors in increasing right-endpoint order:\n", used);
     for (int e = 0; e < search.edges; ++e)
         fprintf(stderr, "%d%c", (int)search.colors[e], e + 1 == search.edges ? '\n' : ' ');
-    return puts("SAT") == EOF ? EXIT_FAILURE : EXIT_SUCCESS;
+    return report_search_result("SAT", EXIT_SUCCESS);
 }
 
 static int run_sequence(int nmax)
