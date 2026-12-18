@@ -62,7 +62,7 @@ lemma event_data (h : ThirdTable P t) (m : Increment P v (D,w)) :
       intro i hi
       simp only [mem_insert,mem_singleton] at hi la lb ⊢
       clear * - hi la lb
-      tauto
+      grind
     have le := (card_le_card sub).trans (card_insert_le _ _)
     rw [h.size _ r,sz] at le
     omega
@@ -70,7 +70,7 @@ lemma event_data (h : ThirdTable P t) (m : Increment P v (D,w)) :
     ⟨z,_,by exact mem_insert_self _ _,_,by exact mem_insert_of_mem (mem_singleton_self _),
       ne,by simp,by simp⟩,?_⟩
   change v ∈ ({z,a,b,c,d,w} : Finset Pt15) at mem
-  simp only [biUnion_insert,biUnion_singleton,id_eq,mem_insert,mem_singleton,mem_union] at mem ⊢
+  simp only [mem_biUnion,mem_insert,mem_singleton,id_eq,exists_eq_left,or_and_right,exists_or] at mem ⊢
   clear * - mem
   tauto
 
