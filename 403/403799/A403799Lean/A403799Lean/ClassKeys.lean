@@ -1,5 +1,6 @@
 import A403799Lean.Records
 import Mathlib.Data.List.Lex
+import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Finset.Max
 
@@ -19,7 +20,8 @@ lemma mask_bit (v : Point) (xs : List Point) :
   | nil => simp [maskList]
   | cons x xs ih =>
     change (2^x.val ||| maskList xs).testBit v.val = true ↔ _
-    simp [Nat.testBit_two_pow,ih,Fin.val_inj,eq_comm]
+    rw [Nat.testBit_or,Nat.testBit_two_pow,Bool.or_eq_true,ih,decide_eq_true_eq,List.mem_cons]
+    exact or_congr (Fin.val_inj.trans eq_comm) Iff.rfl
 
 def faceMask (s : Face) := maskList (s.sort (· ≤ ·))
 
@@ -63,7 +65,7 @@ lemma class_key_move {model H k} (p : Equiv.Perm Point) (h : Emitted model H k) 
   have inj : Function.Injective (relabel p) :=
     Function.LeftInverse.injective (fun t => relabel_undo p t)
   have diff : relabelFamily p H \ relabelFamily p A = relabelFamily p (H \ A) :=
-    (image_sdiff inj).symm
+    (image_sdiff H A inj).symm
   refine ⟨relabelFamily p A,p.symm.trans q,image_mono _ sub,
     (card_image_of_injective A inj).trans size,?_,?_⟩
   · rw [family_trans,family_undo,eq]
