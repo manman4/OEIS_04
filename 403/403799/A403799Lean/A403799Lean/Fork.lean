@@ -61,6 +61,7 @@ lemma event_data (h : ThirdTable P t) (m : Increment P v (D,w)) :
       have lb : b ∈ ({z,c,d} : Finset Pt15) := by rw [← eq]; simp
       intro i hi
       simp only [mem_insert,mem_singleton] at hi la lb ⊢
+      clear * - hi la lb
       tauto
     have le := (card_le_card sub).trans (card_insert_le _ _)
     rw [h.size _ r,sz] at le
@@ -70,6 +71,7 @@ lemma event_data (h : ThirdTable P t) (m : Increment P v (D,w)) :
       ne,by simp,by simp⟩,?_⟩
   change v ∈ ({z,a,b,c,d,w} : Finset Pt15) at mem
   simp only [biUnion_insert,biUnion_singleton,id_eq,mem_insert,mem_singleton,mem_union] at mem ⊢
+  clear * - mem
   tauto
 
 /-- The event determines a partner across the two blocks, regardless
@@ -110,16 +112,17 @@ lemma partner (h : ThirdTable P t) (m : Increment P v (D,w))
   have eb : B = {s,i,j} ∨ B = {s,k,l} := by
     have q : B ∈ D := by rw [eq]; simp
     rwa [e,mem_insert,mem_singleton] at q
+  clear * - ea eb xa xb a0 b0 ik jl cross u y u' y'
   rcases ea with rfl|rfl <;> rcases eb with rfl|rfl <;> simp only [mem_insert,mem_singleton] at xa xb ⊢
   · contradiction
   · rcases xa with rfl|rfl|rfl
-    · tauto
-    · exact ⟨k,by tauto,by grind,u⟩
-    · exact ⟨l,by tauto,by grind,y⟩
+    · exact (xb (.inl rfl)).elim
+    · exact ⟨k,by simp,by grind,u⟩
+    · exact ⟨l,by simp,by grind,y⟩
   · rcases xa with rfl|rfl|rfl
-    · tauto
-    · exact ⟨i,by tauto,by grind,u'⟩
-    · exact ⟨j,by tauto,by grind,y'⟩
+    · exact (xb (.inl rfl)).elim
+    · exact ⟨i,by simp,by grind,u'⟩
+    · exact ⟨j,by simp,by grind,y'⟩
   · contradiction
 
 end A403799
