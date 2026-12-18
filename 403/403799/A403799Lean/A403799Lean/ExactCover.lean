@@ -118,4 +118,36 @@ lemma budget_prune {ι : Type} [DecidableEq ι] (S : Finset ι) (d : ι → ℕ)
   have h := sum_le_sum (s := S.erase i) (fun j hj => pos j (mem_erase.mp hj).2)
   simpa [card_erase_of_mem hi] using Nat.add_le_add_left h (d i)
 
+
+/-- Restoring the same role choices restores the entire table on edges.
+The values of the two functions on other inputs are irrelevant. -/
+theorem reconstruction {n k} {c g : Coloring n k} (hn : 4 ≤ n) (hc : Valid c)
+    (edge : ∀ e ∈ outside c, g e = c e)
+    (bottom : ∀ v, ∀ p ∈ centered c v, g (base v p) = c (base v p))
+    (arms : ∀ i, ∀ p ∈ armSet c i, ∀ e ∈ p, g e = i) : Valid g := by
+  have eq : ∀ e ∈ edges (univ : Finset (Fin n)), g e = c e := by
+    intro e he
+    by_cases h : e ∈ covered c
+    · obtain ⟨p,hp,hpe⟩ := mem_biUnion.mp h
+      obtain ⟨i,hi⟩ := arm_exists c hn hc hp
+      obtain ⟨v,_,hv⟩ := mem_biUnion.mp hp
+      rw [(base_facts c hv).2] at hpe
+      rcases mem_insert.mp hpe with rfl|a
+      · exact bottom v p hv
+      · exact (arms i p hi e a).trans ((arm_mem c hi).2 e a).symm
+    · exact edge e (mem_sdiff.mpr ⟨he,h⟩)
+  intro s hs
+  have same : (edges s).image g = (edges s).image c :=
+    image_congr (fun e h => eq e (powersetCard_mono (subset_univ _) h))
+  rw [same]
+  exact hc s hs
+
+/-- Expanding a compact key by taking all matching rows contains the
+original assignment, including ambiguous keys. -/
+theorem all_lifts {I R K : Type} (key : R → K) (rows : I → Finset R)
+    (chosen : I → R) (found : ∀ i, chosen i ∈ rows i)
+    (test : (I → R) → Prop) (ok : test chosen) :
+    ∃ g : I → R, (∀ i, g i ∈ rows i ∧ key (g i) = key (chosen i)) ∧ test g :=
+  ⟨chosen,fun i => ⟨found i,rfl⟩,ok⟩
+
 end A403799
