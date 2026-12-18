@@ -14,9 +14,11 @@ def sets (S : Finset V) : Finset (Finset V) :=
 
 def poly (S : Finset V) := ∑ A ∈ sets E S, z ^ A.card
 
+omit [DecidableEq V] in
 lemma mem_sets {S A : Finset V} : A ∈ sets E S ↔ A ⊆ S ∧ Free E A := by
   simp only [sets,mem_filter,mem_powerset,Free]
 
+omit [DecidableEq V] [DecidableRel E] in
 lemma free_sub {A B : Finset V} (s : A ⊆ B) (h : Free E B) : Free E A :=
   fun x hx y hy => h x (s hx) y (s hy)
 
@@ -40,11 +42,11 @@ theorem deletion (sym : Symmetric E) (irr : Irreflexive E) {S : Finset V} {v : V
       refine mem_filter.mpr ⟨(mem_sets E).mpr ⟨insert_subset hv (fun x hx => (a x hx).1),?_⟩,
         mem_insert_self ..⟩
       intro x hx y hy
-      rcases mem_insert.mp hx with rfl|hx <;> rcases mem_insert.mp hy with rfl|hy
+      rcases mem_insert.mp hx with rfl|xa <;> rcases mem_insert.mp hy with rfl|ya
       · exact irr _
-      · exact (a _ hy).2
-      · exact fun e => (a _ hx).2 (sym e)
-      · exact free _ hx _ hy
+      · exact (a _ ya).2
+      · exact fun e => (a _ xa).2 (sym e)
+      · exact free _ xa _ ya
     · intro A ha B hb eq
       have no : ∀ C ∈ sets E (rest E S v), v ∉ C := fun C h hc =>
         (mem_erase.mp (mem_filter.mp (((mem_sets E).mp h).1 hc)).1).1 rfl
@@ -101,7 +103,13 @@ theorem factor (sym : Symmetric E) {S T : Finset V} (dis : Disjoint S T)
     obtain ⟨a,b⟩ := mem_product.mp hp
     rw [card_union_of_disjoint (dis.mono ((mem_sets E).mp a).1 ((mem_sets E).mp b).1),pow_add]
 
-@[simp] theorem empty : poly E z ∅ = 1 := by simp [poly,sets]
+omit [DecidableEq V] in
+@[simp] theorem empty : poly E z ∅ = 1 := by
+  have h : sets E ∅ = {∅} := by
+    ext A
+    rw [mem_sets,subset_empty,mem_singleton]
+    exact ⟨And.left,fun e => ⟨e,by subst A; simp [Free]⟩⟩
+  simp [poly,h]
 
 theorem complete (irr : Irreflexive E) (S : Finset V)
     (all : ∀ x ∈ S, ∀ y ∈ S, x ≠ y → E x y) :
