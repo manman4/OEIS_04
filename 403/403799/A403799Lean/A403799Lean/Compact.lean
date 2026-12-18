@@ -86,10 +86,11 @@ lemma within_board (m : Mark) {i} (hi : i ∈ rest f) :
     intro bad
     obtain ⟨j,hj,hpj⟩ := mem_biUnion.mp bad
     exact (mem_sdiff.mp hi).2 ((arm_unique f hpj hp) ▸ hj)
-  · simp [compress,board,slots,raw,loose]
+  · simp [compress,board,slots,raw,loose]; exact fun he _ => he
   · simp [board,slots]
 
-def keysOf (J : Finset Label) (R : Label → RawRow) := J.image (compress ∘ R)
+open scoped Classical
+noncomputable def keysOf (J : Finset Label) (R : Label → RawRow) := J.image (compress ∘ R)
 def usesSlot (k : Stamp) (x : Token) := x ∈ k.1
 
 theorem compressed_branch (hf : Valid f) (h : Candidate15 f m) :
