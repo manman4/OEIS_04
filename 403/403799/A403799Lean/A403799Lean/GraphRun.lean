@@ -87,6 +87,37 @@ lemma full_degree (irr : Irreflexive E) {S : Finset V}
   have eq := eq_of_subset_of_card_le sub (by rw [card_erase_of_mem hx]; exact deg x hx)
   exact (mem_filter.mp (show y ∈ nbr E S x by rw [eq]; exact mem_erase.mpr ⟨ne.symm,hy⟩)).2
 
+/-- Every singleton cut has a crossing edge, including for a two-vertex component. -/
+lemma connected_degree_pos {S : Finset V} (con : Connected E S) (size : 2 ≤ S.card)
+    (v : V) (hv : v ∈ S) : 1 ≤ (nbr E S v).card := by
+  have ne : (S \ {v}).Nonempty := by
+    rw [← card_pos,card_sdiff_of_subset (singleton_subset_iff.mpr hv),card_singleton]
+    omega
+  obtain ⟨x,hx,y,hy,e⟩ := con {v} (singleton_subset_iff.mpr hv) (singleton_nonempty _) ne
+  rw [mem_singleton] at hx
+  subst x
+  exact card_pos.mpr ⟨y,mem_filter.mpr ⟨(mem_sdiff.mp hy).1,e⟩⟩
+
+lemma connected_pair_complete (irr : Irreflexive E) {S : Finset V}
+    (con : Connected E S) (two : S.card = 2) :
+    ∀ x ∈ S, ∀ y ∈ S, x ≠ y → E x y := by
+  apply full_degree E irr
+  intro x hx
+  rw [two]
+  exact connected_degree_pos E con two.ge x hx
+
+/-- The cycle branch tests the minimum, not the degree of every vertex. -/
+lemma regular_of_min_ne_one {S : Finset V} (con : Connected E S) (size : 2 ≤ S.card)
+    (bd : ∀ u ∈ S, (nbr E S u).card ≤ 2) {v : V} (hv : v ∈ S)
+    (least : ∀ u ∈ S, (nbr E S v).card ≤ (nbr E S u).card)
+    (ne : (nbr E S v).card ≠ 1) :
+    ∀ u ∈ S, (nbr E S u).card = 2 := by
+  intro u hu
+  have := connected_degree_pos E con size v hv
+  have := least u hu
+  have := bd u hu
+  omega
+
 /-- Exhaustive branch selection with the same priority as the solver. -/
 theorem run_exists (irr : Irreflexive E) (K : ℕ) (S : Finset V) :
     ∃ a, GraphRun E K S a := by
@@ -96,15 +127,18 @@ theorem run_exists (irr : Irreflexive E) (K : ℕ) (S : Finset V) :
     rcases eq_empty_or_nonempty S with rfl|non
     · exact ⟨_,.nil⟩
     by_cases con : Connected E S
-    · by_cases all : ∀ x ∈ S, S.card - 1 ≤ (nbr E S x).card
+    · by_cases two : S.card = 2
+      · exact ⟨_,.clique (connected_pair_complete E irr con two)⟩
+      by_cases all : ∀ x ∈ S, S.card - 1 ≤ (nbr E S x).card
       · exact ⟨_,.clique (full_degree E irr all)⟩
       by_cases bd : ∀ x ∈ S, (nbr E S x).card ≤ 2
-      · by_cases reg : ∀ x ∈ S, (nbr E S x).card = 2
-        · exact ⟨_,.cycle con non reg⟩
-        push Not at reg
-        obtain ⟨v,hv,ne⟩ := reg
-        have := bd v hv
-        exact ⟨_,.chain con bd v hv (by omega)⟩
+      · have size : 2 ≤ S.card := by
+          by_contra! h
+          exact all (fun x _ => by omega)
+        obtain ⟨v,hv,least⟩ := exists_min_image S (fun v => (nbr E S v).card) non
+        by_cases leaf : (nbr E S v).card = 1
+        · exact ⟨_,.chain con bd v hv leaf.le⟩
+        exact ⟨_,.cycle con non (regular_of_min_ne_one E con size bd hv least leaf)⟩
       obtain ⟨v,hv,_⟩ := exists_max_image S (fun v => (nbr E S v).card) non
       obtain ⟨a,l⟩ := ih _ (erase_ssubset hv)
       obtain ⟨b,r⟩ := ih _ (Finset.ssubset_of_subset_of_ssubset

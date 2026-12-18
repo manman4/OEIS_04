@@ -28,11 +28,17 @@
 
 [OrderExists](A403799Lean/A403799Lean/OrderExists.lean) は `canonicalize_sts15` の許容順序の存在を証明する。[Canonical](A403799Lean/A403799Lean/Canonical.lean) は整列済みの三つ組のキーがラベル付きの系を区別することと、最小キーの一致が同型と同値であることを示す。`triple_order` は `encode_sts` の16進表現の大小を扱う。[STSCheck](A403799Lean/A403799Lean/STSCheck.lean) の `stored_mass` は完成形から得た代表の最小キーが相異なるときに安定化群の計数を適用する。和が数えるのは代表がある軌道に限られる。完成形の列挙とキーの照合はプログラムで行う。
 
+[ThirdTable](A403799Lean/A403799Lean/ThirdTable.lean) は完成形から第3点の表を構成し、異なる2点に対する逆引きの恒等式を証明する。[Fork](A403799Lean/A403799Lean/Fork.lean) と [Crossings](A403799Lean/A403799Lean/Crossings.lean) は端点の順序を問わず、2通りの交差を扱う。交わらないブロック対の寄与は0で、両方の交差が成功すれば別々に数える。[PaschCount](A403799Lean/A403799Lean/PaschCount.lean) の `scores_iff` で加算結果を得点に結び、`scored_iff` でその得点による最小化が `BestOrder` と同値であることを示す。`lower14` が `RootRecords.keys` を適用するときにこの同値性を使う。
+
 15 頂点の [Catalogue](A403799Lean/A403799Lean/Catalogue.lean) では平行類の対から始める。3組の親は2組、4〜6組の親は3組、7組の親は6組とする。`seed_projection` と `forced_projection` が初期の2型と第7平行類の強制条件を与える。`catalogue_complete` は帰納法により、保存した親の拡張を調べれば足りることを示す。`KeyMatch` の固定した2組は互いに異なり、残りの組に含まれない。[MatrixSeeds](A403799Lean/A403799Lean/MatrixSeeds.lean) が行と列の置換から15点の置換を構成する。[Records](A403799Lean/A403799Lean/Records.lean) の `added_projection` は各平行類を未使用の最小の点から生成できることを示す。`emitted_collision` が型から省略した2組を復元し、同一キーの統合を正当化する。`records_catalogue` はこれらの検査をまとめる。
+
+`canonicalize_t` について、[AxisKeys](A403799Lean/A403799Lean/AxisKeys.lean) は順序付きの平行類対と行・列の置換から得る候補が `Emitted` と一致することを示す。[ClassKeys](A403799Lean/A403799Lean/ClassKeys.lean) では、整列したマスクによる符号化の単射性、`MatrixCheck` の下での最小キーの存在、最小符号の一致と同型の同値性を証明する。型が小さい方を常に優先できる。下界証明には同一キーの統合が安全であれば足りる。代表の一意性には最小符号が相異なることも必要になる。
 
 仮に有効な彩色があれば、`projection15` により証明の途中で `Candidate15` が得られる。そこから配置を構成し、必要な行が生成条件を満たすことと、どの許された列を選んでも圧縮後の完全被覆をたどれることを示す。元の行はキーの展開候補になる。`raw_write` はこの行から書き込む色が元の彩色と一致すること、`decode_restores` は3種類の辺すべてを復元できることを示す。`reconstruct_and_verify` が復元時に色番号を付け替えても、元の行からはどの順でも検査に通ることを `permuted_passes` が示す。これが有限検査の結果と矛盾する。元の行の存在や復元の成功を外部に仮定する必要はない。
 
 `dp_profile` と `dp_exclusion` は動的計画法の下界を扱う。`Count.packing_iff` と `Count.by_size` は別検算用の独立多項式と配置数の対応を示す。[Truncation](A403799Lean/A403799Lean/Truncation.lean) は加算・乗算のたびに上限より高次の項を捨てても必要な係数が変わらないことを示す。[Callback](A403799Lean/A403799Lean/Callback.lean) は候補集合を固定して `enumerate_packings_tomita` を完走した場合を扱う。各呼び出しの入口でだけ現在の配置を報告し、同じループの続きでは再度報告しない。`Count.trace_exact` は範囲内の配置を各1回だけ報告することを示す。`Count.callback_count` は `B = 5*t + k` の報告件数が第 `k` 係数と一致することを、追加三角形が0個の場合も含めて示す。動的計画法と配置数の別検算は12項の定理には不要である。
+
+[GraphRun](A403799Lean/A403799Lean/GraphRun.lean) は空グラフ、成分分解、完全グラフ、道、閉路、頂点削除の再帰を扱う。`Count.shift_entries` が係数のシフトを、`Count.runs_agree` が同じグラフと打ち切り次数での結果の再利用を正当化する。`Count.verify_counts` は列挙が完走したとき、指定範囲の各サイズで再帰計算の結果と列挙件数が一致することを示す。記憶領域、整数の表現範囲、中断処理は C++ 側で扱う。
 
 `lower15` は `Negative15` を通じて次の枝刈りを扱う。
 
