@@ -100,7 +100,7 @@ theorem link_types {P M} (h : Rooted P M) : LinkTypes P M := by
     have eq : support p = {v,x,y} := by
       have e := union_sdiff_of_subset sub
       rw [hy] at e
-      simpa using e.symm
+      exact e.symm.trans (by ext z; simp; tauto)
     have ys : y ∈ S := by
       have ya : y ≠ a v := by
         intro ey
