@@ -24,6 +24,7 @@ def Survives14 (P : Family) (M : PairSet 14) : Prop :=
 
 variable {f : Coloring 14 12}
 
+set_option maxHeartbeats 1400000 in
 lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     {j} (hj : numCenters f j = 4) (wj : spare f j = 1) :
     MatchTail (allCherries f) (outside f) (type310 f) (armSet f) := by
@@ -49,7 +50,7 @@ lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
       subst i
       have := (mem_filter.mp hi).2.1
       omega
-    · rw [card_sdiff_of_subset sub,sz,(rooted_of_twelve hf).1,arms_size,hj]; decide
+    · rw [card_sdiff_of_subset sub,sz,(rooted_of_twelve hf).1,arms_size,hj]
   unfold MatchTail
   dsimp only
   change (allCherries f \ U).card = 4 ∧
@@ -70,6 +71,7 @@ lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     · rw [free_size (by decide) hf,hj,(alone_outside a).1]; decide
   exact id ▸ a
 
+set_option maxHeartbeats 1600000 in
 theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f) := by
   let S := type310 f
   have t := (rooted_of_twelve hf).1
