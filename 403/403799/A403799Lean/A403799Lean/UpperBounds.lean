@@ -40,4 +40,23 @@ theorem cyclic_cancel {p x y : ℕ} (hp : p = 11 ∨ p = 13) (hx : x < p) (hy : 
     (h : (2*x)%p = (2*y)%p ∨ (3*x)%p = (3*y)%p) : x = y := by
   rcases hp with rfl|rfl <;> omega
 
+
+/-- Two different opposite pairs cannot both repeat. In the second
+case the fourth point is infinity. Vertex order is immaterial: use x
+as the common finite vertex in the two equalities. -/
+theorem midpoint_obstruction {p x y z w : ℕ} (hp : p = 11 ∨ p = 13)
+    (hx : x < p) (hy : y < p) (hz : z < p) (hw : w < p)
+    (h : ((x+y)%p = (z+w)%p ∧ (x+z)%p = (y+w)%p) ∨
+         ((x+y)%p = (2*z)%p ∧ (x+z)%p = (2*y)%p)) :
+    y = z := by
+  rcases hp with rfl|rfl <;> rcases h with ⟨a,b⟩|⟨a,b⟩ <;> omega
+
+/-- Incident finite edges or a finite edge and the infinity edge at
+the same residue never collide. Colours are written doubled. -/
+theorem midpoint_incident {p x y z : ℕ} (hp : p = 11 ∨ p = 13)
+    (hx : x < p) (hy : y < p) (hz : z < p)
+    (h : (x+y)%p = (x+z)%p ∨ (2*y)%p = (2*z)%p) :
+    y = z := by
+  rcases hp with rfl|rfl <;> omega
+
 end A403799
