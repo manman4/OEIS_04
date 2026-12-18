@@ -18,7 +18,8 @@ lemma fibre_size (P : Blocks 15) (q : Lab) :
     exact mem_filter.mpr ⟨mem_univ _,by rw [relabel_trans,(mem_filter.mp hp).2]⟩
   · intro p _ r _ e
     ext x
-    exact q.injective (congrArg (fun t : Lab => t x) e)
+    have he : q (p x) = q (r x) := congrArg (fun t : Lab => t x) e
+    exact q.injective he
   · intro r hr
     refine ⟨r.trans q.symm,mem_filter.mpr ⟨mem_univ _,?_⟩,?_⟩
     · rw [relabel_trans,(mem_filter.mp hr).2,relabel_undo]
@@ -27,7 +28,7 @@ lemma fibre_size (P : Blocks 15) (q : Lab) :
 theorem orbit_formula (P : Blocks 15) :
     (copies P).card * (labellings P P).card = Nat.factorial 15 := by
   have cnt := card_eq_sum_card_fiberwise (s := (univ : Finset Lab)) (t := copies P)
-    (f := fun p => relabel p P) (fun p hp => mem_image_of_mem _ hp)
+    (f := fun p => relabel p P) (fun p _ => show relabel p P ∈ copies P from mem_image.mpr ⟨p,mem_univ _,rfl⟩)
   have eq : ∀ Q ∈ copies P, (labellings P Q).card = (labellings P P).card := by
     intro Q hQ
     obtain ⟨q,_,rfl⟩ := mem_image.mp hQ
@@ -67,7 +68,8 @@ theorem labelled_mass (S : Finset (Blocks 15))
   intro P _
   have pos : 0 < (labellings P P).card := by
     refine card_pos.mpr ⟨Equiv.refl _,mem_filter.mpr ⟨mem_univ _,?_⟩⟩
-    simp [relabel,transport]
+    have idt : transport (Equiv.refl (Fin 15)) = id := by funext s; simp [transport]
+    rw [relabel,idt,image_id]
   rw [← orbit_formula P,Nat.mul_div_cancel _ pos]
 
 end A403799
