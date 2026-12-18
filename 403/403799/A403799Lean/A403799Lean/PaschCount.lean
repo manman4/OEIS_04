@@ -53,6 +53,29 @@ theorem scores_iff (h : ThirdTable P t) (s : Pt15 → ℕ) :
   · rintro rfl v
     exact ⟨fun D => pairHits P D v,fun D m => (update_iff h m v _).mpr rfl,total v⟩
 
+noncomputable def scoredOrders (P : Blocks 15) (s : Pt15 → ℕ) :=
+  ((univ : Finset Lab).filter fun p =>
+    firstScores (fun i => s (p.symm i)) ∧ closureOrder (relabel p P)).image
+      (fun p => relabel p P)
+
+def ScoredBest (P Q : Blocks 15) (s : Pt15 → ℕ) :=
+  Q ∈ scoredOrders P s ∧ ∀ U ∈ scoredOrders P s, stsKey Q ≤ stsKey U
+
+theorem scored_iff {s Q} (h : ThirdTable P t) (run : Scores P t s) :
+    ScoredBest P Q s ↔ BestOrder P Q := by
+  rw [(scores_iff h s).mp run]
+  have eq : scoredOrders P (paschScore P) = admissible P := by
+    ext R
+    simp only [scoredOrders, admissible, copies, mem_image, mem_filter, mem_univ,
+      true_and, order_iff]
+    constructor
+    · rintro ⟨p,ok,rfl⟩
+      exact ⟨⟨p,rfl⟩,ok⟩
+    · rintro ⟨⟨p,rfl⟩,ok⟩
+      exact ⟨p,ok,rfl⟩
+  unfold ScoredBest BestOrder
+  rw [eq]
+
 noncomputable def tableCount (P Q : Blocks 15) (s : Pt15 → ℕ) : ℕ :=
   ((univ : Finset Lab).filter fun p =>
     (firstScores (fun i => s (p.symm i)) ∧ closureOrder (relabel p P)) ∧

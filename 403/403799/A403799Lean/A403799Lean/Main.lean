@@ -2,7 +2,7 @@ import A403799Lean.LinkSeed
 import A403799Lean.RootTransfer
 import A403799Lean.Ordered
 import A403799Lean.SearchEnd
-import A403799Lean.STSCheck
+import A403799Lean.PaschCount
 
 /-! A403799 on the interval 4..15, conditional on the explicit finite checks. -/
 namespace A403799
@@ -101,7 +101,8 @@ structure RootRecords (templates : Fin 4 → Blocks 14) (R : Finset (Blocks 15))
     (lab : Blocks 15 → Fin 15 → Equiv.Perm (Fin 15)) : Prop where
   links : LinkChecks templates
   keys : ∀ t T, seed14 (templates t) ⊆ T → Completed T fixedPairs →
-    STSBranch T fixedPairs → ∀ V, BestOrder (adjoinRoot T fixedPairs) V →
+    STSBranch T fixedPairs → ∀ t3 s V, ThirdTable (adjoinRoot T fixedPairs) t3 →
+    Scores (adjoinRoot T fixedPairs) t3 s → ScoredBest (adjoinRoot T fixedPairs) V s →
       ∃ U ∈ R, ∃ W, BestOrder U W ∧ stsKey V = stsKey W
   root : ∀ U ∈ R, ∀ r, lab U r r = 0
   test : ∀ U ∈ R, ∀ r P M, Rooted P M →
@@ -125,8 +126,9 @@ theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
   have fm : outside c = fixedPairs := by unfold c; rw [push_outside b ga,fixed,hb]
   rw [fm] at ct
   rw [← push_triangles b _ (by decide) ga] at sub
-  obtain ⟨V,hv⟩ := best_exists (third_completion ct)
-  obtain ⟨U,hu,W,hw,key⟩ := data.keys t _ sub ct (sts_branch ct) V hv
+  obtain ⟨tt,s,V,htab,hscores,hv,_,_⟩ := completion_scores ct
+  obtain ⟨U,hu,W,hw,key⟩ := data.keys t _ sub ct (sts_branch ct) tt s V
+    htab hscores ((scored_iff htab hscores).mpr hv)
   obtain ⟨u,eq⟩ := (key_iff_iso hv hw).mp key
   let r := u 0
   obtain ⟨g,drop⟩ := root_transfer ct.1 (u.trans (lab U r)) (data.root U hu r)
