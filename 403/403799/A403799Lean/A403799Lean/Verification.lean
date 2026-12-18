@@ -31,14 +31,15 @@ structure Candidate15 (f : Paint) (m : Mark) : Prop where
       (unmarked f m i) (excess f m i)) ∧
     8 ≤ ((rest f).filter fun i => unmarked f m i = 0 ∧ excess f m i = 0).card
 
+set_option maxHeartbeats 430000 in
 theorem projection15 {f : Paint} (hf : Valid f) : ∃ m, Candidate15 f m := by
   obtain ⟨m,hm⟩ := mark_exists hf
   obtain ⟨l,u,t⟩ := case_bounds f hf
   obtain ⟨n,_,p⟩ := extra_packing f hf
   exact ⟨m,hm,⟨l,u⟩,t,fun _ h => parallel_cover f hf h,triangle_disjoint f (by decide) hf,
     p,n,fun _ _ a _ b ne => arm_partition f (by decide) hf a b ne,
-    fun _ h => alone_outside h,fun _ _ h => ⟨alone_base (by decide) hf h,
-      base_missing f (by decide) hf h⟩,exact_columns f m hf hm,column_nonempty f m hf hm,
+    fun e h => alone_outside (c := f) (e := e) h,fun v p h => ⟨alone_base (v := v) (p := p) (by decide) hf h,
+      base_missing f (v := v) (p := p) (by decide) hf h⟩,exact_columns f m hf hm,column_nonempty f m hf hm,
     totals f m hf hm,max_defect f m hf hm,fun h _ hi => seven_bound f hf h hi,
     fun _ hb => filter30 hf hm hb,filter31 hf hm⟩
 
@@ -52,14 +53,14 @@ theorem distinct_rows {f : Paint} {m : Mark} (h : Candidate15 f m)
 
 /-- The external negative result is split by the two actual search indices.
 The Boolean table check is the final check after lifting compact covers. -/
-def Negative15 := ∀ t ∈ Icc 3 7, ∀ b ∈ Icc 30 35,
+def Negative15 := ∀ t b : ℕ, (3 ≤ t ∧ t ≤ 7) → (30 ≤ b ∧ b ≤ 35) →
   ∀ (f : Paint) (m : Mark), (full f).card = t → (allCherries f).card = b →
     Candidate15 f m → passes f = false
 
 theorem lower15 (checked : Negative15) : ¬ Feasible 15 13 := by
   rintro ⟨f,hf⟩
   obtain ⟨m,h⟩ := projection15 hf
-  have bad := checked _ (mem_Icc.mpr h.rangeT) _ (mem_Icc.mpr h.rangeB) f m rfl rfl h
+  have bad := checked _ _ h.rangeT h.rangeB f m rfl rfl h
   rw [(passes_iff f).mpr hf] at bad
   contradiction
 
