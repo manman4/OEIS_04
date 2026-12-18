@@ -38,6 +38,7 @@ theorem twelve_terms (h : FiniteChecks) :
 | 15 頂点の平行類 | `ClassPairs` と `Seventh` で空きマスの2型と第7平行類の強制を示す。`MatrixSeeds` が行・列の置換を頂点置換に移す。`Records` が省略した2組をキーから復元し、同一キーの統合を正当化する。`AxisKeys` の `grid_key_iff` は行・列の置換による候補と `Emitted` の一致を示す。`ClassKeys` の `class_key_iff_iso` は最小キーが同型を完全に判別することを示す。`Catalogue` の `catalogue_complete` は2組の代表と拡張の検査から必要な代表の網羅性を導く。`seed_projection` と `forced_projection` が初期の2型と最後の5個の条件を与える。 |
 | 15 頂点の上界探索 | `Tabu` の `update_occurrences`、`update_distinct`、`update_energy` が1辺の色の変更による差分更新を正当化する。`zero_after_move` は更新後の評価値が0であることと全4点検査の合格が同値であることを示す。探索の成功は仮定しない。 |
 | 15 頂点の配置 | `Tomita` の `packing_visited` で、貪欲彩色の途中のラウンドを含む上界と、候補を採用する枝・しない枝を扱う。 |
+| 第7平行類の生成 | `ClassKeys` の `extraPool_seventh` は、彩色を仮定せず、6平行類の残余三角形が5個なら第7平行類になることを示す。`seventh_key_exists` はその7平行類に最小キーが存在することを示す。 |
 | 彩色前の制約 | `PackingGuards` の `mask_tests`、`extraPool_by_edges` は共有辺と共有点の判定を結ぶ。`packing_capacity` は各点で全体7組以下、固定3平行類のとき追加4組以下を示す。`batch_capacity` は各5点集合の異なる候補が高々1個と示す。 |
 | 15 頂点の高速化 | `FastRows` と `BatchGate` で5点分割、例外行、列マスクだけでの重複除去、列の和集合と行数の検査を扱う。`paid_projection` で各選択後の予算を示す。`paid_column_break` が欠損の昇順で列を走査するときの打ち切りを正当化する。 |
 | 15 頂点の行 | `RowParts` と `Exceptional` で頂点分割と例外行を扱う。`GeneratedRows` の `generated_rows` が各行の生成条件を示す。`RowPrefix` は生成途中の費用が上限以内であることを示す。`Peeling`、`Compact` で圧縮後も完全被覆を選べることを示す。 |

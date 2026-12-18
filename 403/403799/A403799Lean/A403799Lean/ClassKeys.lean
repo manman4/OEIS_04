@@ -83,6 +83,88 @@ theorem least_key_exists {model H} (test : MatrixCheck model) (h : PartialFamily
   obtain ⟨k,hk,le⟩ := exists_min_image S classCode non
   exact ⟨k,(mem _).mp hk,fun l hl => le l ((mem _).mpr hl)⟩
 
+set_option maxHeartbeats 850000 in
+/-- Before colouring, six parallel classes leave exactly two unused edges
+at each point. If five triangles remain, they form a seventh parallel class. -/
+theorem extraPool_seventh {F : Bundle} (h : PartialFamily F) (six : F.card = 6)
+    (five : (extraPool F).card = 5) :
+    PartialFamily (insert (extraPool F) F) ∧ (insert (extraPool F) F).card = 7 := by
+  have prop (s : Face) (hs : s ∈ extraPool F) :
+      s.card = 3 ∧ ∀ A ∈ F, ∀ t ∈ A, Compatible s t :=
+    ⟨(mem_powersetCard.mp (mem_filter.mp hs).1).2,
+      fun A ha t ht => (mem_filter.mp hs).2 t (mem_biUnion.mpr ⟨A,ha,ht⟩)⟩
+  have avoid {s t : Face} {v : Point} (co : Compatible s t)
+      (a : v ∈ s) (b : v ∈ t) : Disjoint (s.erase v) (t.erase v) := by
+    apply disjoint_left.mpr
+    intro x hx hy
+    obtain ⟨ne,xs⟩ := mem_erase.mp hx
+    have sub : ({x,v} : Face) ⊆ s ∩ t :=
+      insert_subset (mem_inter.mpr ⟨xs,(mem_erase.mp hy).2⟩) (singleton_subset_iff.mpr (mem_inter.mpr ⟨a,b⟩))
+    have le := (card_le_card sub).trans co
+    simp [ne] at le
+  -- A residual triangle through v must consist of v and its two unused neighbours.
+  have dis : Set.PairwiseDisjoint (↑(extraPool F) : Set Face) id := by
+    intro s hs t ht ne
+    apply disjoint_left.mpr
+    intro v vs vt
+    change v ∈ s at vs
+    change v ∈ t at vt
+    have ex (B : Blocks 15) (hb : B ∈ F) : ∃ u ∈ B, v ∈ u :=
+      mem_biUnion.mp (show v ∈ B.biUnion id by rw [(h.1 B hb).2.1]; simp)
+    let g : Blocks 15 → Face := fun B => if p : B ∈ F then (ex B p).choose else ∅
+    have ok (B : Blocks 15) (hb : B ∈ F) : g B ∈ B ∧ v ∈ g B := by
+      simpa [g,hb] using (ex B hb).choose_spec
+    let f := fun B => (g B).erase v
+    have sep : Set.PairwiseDisjoint (↑F : Set (Blocks 15)) f := by
+      intro B hb C hc neq
+      exact avoid (h.2 hb hc neq _ (ok B hb).1 _ (ok C hc).1) (ok B hb).2 (ok C hc).2
+    have size (B) (hb : B ∈ F) : (f B).card = 2 := by
+      simp [f, card_erase_of_mem (ok B hb).2, (h.1 B hb).2.2 _ (ok B hb).1]
+    -- Each of the six classes accounts for two distinct neighbours of v.
+    have twelve : (F.biUnion f).card = 12 := by
+      rw [card_biUnion sep, sum_congr rfl size, sum_const, six]
+      decide
+    have eq (u : Face) (hu : u ∈ extraPool F) (vu : v ∈ u) :
+        u = univ \ F.biUnion f := by
+      have sub : u ⊆ univ \ F.biUnion f := by
+        intro x hx
+        refine mem_sdiff.mpr ⟨mem_univ _,?_⟩
+        intro m
+        obtain ⟨B,hb,xb⟩ := mem_biUnion.mp m
+        exact disjoint_left.mp (avoid ((prop u hu).2 B hb _ (ok B hb).1) vu (ok B hb).2)
+          (mem_erase.mpr ⟨(mem_erase.mp xb).1,hx⟩) xb
+      exact eq_of_subset_of_card_le sub (by simp [card_sdiff_of_subset (subset_univ _),twelve,(prop u hu).1])
+    exact ne ((eq s hs vs).trans (eq t ht vt).symm)
+  have cover : (extraPool F).biUnion id = univ := by
+    apply eq_of_subset_of_card_le (subset_univ _)
+    rw [card_biUnion dis]
+    simp only [id_eq]
+    rw [sum_congr rfl (fun s hs => (prop s hs).1),sum_const,five]
+    simp
+  have out : extraPool F ∉ F := by
+    intro bad
+    obtain ⟨s,hs⟩ := card_pos.mp (show 0 < (extraPool F).card by omega)
+    have co := (prop s hs).2 _ bad s hs
+    simp [Compatible,(prop s hs).1] at co
+  refine ⟨⟨?_,?_⟩,by rw [card_insert_of_notMem out,six]⟩
+  · intro A ha
+    rcases mem_insert.mp ha with rfl | ha
+    · exact ⟨five,cover,fun s hs => (prop s hs).1⟩
+    · exact h.1 _ ha
+  · intro A ha B hb ne s hs t ht
+    rcases mem_insert.mp ha with rfl | ha <;> rcases mem_insert.mp hb with rfl | hb
+    · exact False.elim (ne rfl)
+    · exact (prop s hs).2 B hb t ht
+    · simpa only [Compatible,inter_comm] using (prop t ht).2 A ha s hs
+    · exact h.2 ha hb ne s hs t ht
+
+/-- The seven-class branch can pass the entire residual pool to canonicalization. -/
+theorem seventh_key_exists {model F} (test : MatrixCheck model) (h : PartialFamily F)
+    (six : F.card = 6) (five : (extraPool F).card = 5) :
+    ∃ k, LeastClassKey model (insert (extraPool F) F) k := by
+  obtain ⟨valid, size⟩ := extraPool_seventh h six five
+  exact least_key_exists test valid (by rw [size]; decide)
+
 /-- A previously found smaller type makes the whole pair unnecessary. -/
 lemma skip_larger_type (A B : Bundle) : classCode (false,A) < classCode (true,B) := by
   apply List.Lex.rel

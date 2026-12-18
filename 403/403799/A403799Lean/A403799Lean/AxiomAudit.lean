@@ -67,6 +67,8 @@ import A403799Lean.PackingCounts
 #print axioms A403799.family_undo
 #print axioms A403799.class_key_move
 #print axioms A403799.least_key_exists
+#print axioms A403799.extraPool_seventh
+#print axioms A403799.seventh_key_exists
 #print axioms A403799.skip_larger_type
 #print axioms A403799.class_key_iff_iso
 #print axioms A403799.class_reps_unique
