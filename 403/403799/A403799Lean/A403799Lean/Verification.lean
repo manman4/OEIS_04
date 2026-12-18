@@ -19,6 +19,7 @@ theorem class_count {f : Paint} (hf : Valid f) :
   intro i hi j _ eq
   obtain ⟨a,ha⟩ := card_pos.mp (show 0 < (armSet f i).card by
     rw [(parallel_cover f hf hi).1]; decide)
+  change packed (armSet f i) = packed (armSet f j) at eq
   have hx : support a ∈ packed (armSet f j) :=
     eq ▸ (show support a ∈ packed (armSet f i) from mem_image_of_mem support ha)
   obtain ⟨b,hb,same⟩ := mem_image.mp hx
@@ -27,7 +28,7 @@ theorem class_count {f : Paint} (hf : Valid f) :
 
 lemma anchors {f : Paint} (hf : Valid f) :
     ∃ S ⊆ classes f, S.card = 3 :=
-  exists_subset_cardinality_eq (by rw [class_count hf]; exact (case_bounds f hf).2.2.1)
+  exists_subset_card_eq (by rw [class_count hf]; exact (case_bounds f hf).2.2.1)
 
 structure Candidate15 (f : Paint) (m : Mark) : Prop where
   marks_ok : Marked f m
