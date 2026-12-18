@@ -1,0 +1,202 @@
+import A403799Lean.Main
+
+/-! Check the public results and intermediate mathematical reductions. -/
+
+-- Cherries
+#print axioms A403799.support_pair
+#print axioms A403799.Repeat.restrict
+#print axioms A403799.triangles_linear
+#print axioms A403799.incident_repeat
+#print axioms A403799.base_isolated
+
+-- ColorClasses
+#print axioms A403799.erase_injective
+#print axioms A403799.repeat_unique
+#print axioms A403799.extend_four
+#print axioms A403799.Repeat.mono
+#print axioms A403799.unique_on_small
+
+-- Components
+#print axioms A403799.alone_base
+#print axioms A403799.alone_outside
+#print axioms A403799.arms_incident
+#print axioms A403799.absent_disjoint
+#print axioms A403799.alone_disjoint
+#print axioms A403799.outside_not_base
+#print axioms A403799.base_inj
+#print axioms A403799.component_cover
+
+-- Counting
+#print axioms A403799.packed_edges
+#print axioms A403799.packing_bound
+#print axioms A403799.extension_count
+
+-- Decomposition
+#print axioms A403799.base_facts
+#print axioms A403799.base_missing
+#print axioms A403799.center_disjoint
+#print axioms A403799.triangle_disjoint
+#print axioms A403799.sum_centers
+#print axioms A403799.sum_col_centers
+#print axioms A403799.outside_total
+#print axioms A403799.local_contribution
+#print axioms A403799.decomposition
+
+-- Definitions
+#print axioms A403799.palette_mono
+#print axioms A403799.some_palette
+#print axioms A403799.le_iff
+#print axioms A403799.exact_value
+#print axioms A403799.four_bound
+
+-- EqualityCase
+#print axioms A403799.tight_vertex
+#print axioms A403799.tight_base
+#print axioms A403799.tight_equation
+#print axioms A403799.missing_total
+#print axioms A403799.spare_total
+#print axioms A403799.thirteen
+
+-- ExactCover
+#print axioms A403799.pivot
+#print axioms A403799.compact_injective
+#print axioms A403799.nonfull
+#print axioms A403799.zero_missing
+#print axioms A403799.exact_columns
+#print axioms A403799.column_nonempty
+#print axioms A403799.star_cost
+#print axioms A403799.budget_prune
+#print axioms A403799.reconstruction
+#print axioms A403799.all_lifts
+
+-- Fifteen
+#print axioms A403799.base_sum
+#print axioms A403799.mark_exists
+#print axioms A403799.mark_le
+#print axioms A403799.row_budget
+#print axioms A403799.totals
+#print axioms A403799.case_bounds
+#print axioms A403799.max_defect
+
+-- Filter30
+#print axioms A403799.ordinary_profile
+#print axioms A403799.filter30
+#print axioms A403799.block_unique
+#print axioms A403799.lane
+
+-- Filter31
+#print axioms A403799.no_excess
+#print axioms A403799.cases31
+#print axioms A403799.filter31
+
+-- FivePoints
+#print axioms A403799.triple_in
+#print axioms A403799.five_points
+#print axioms A403799.no_outside_pair
+#print axioms A403799.free_size
+#print axioms A403799.base_free
+
+-- Fourteen
+#print axioms A403799.arm_mem
+#print axioms A403799.arms_size
+#print axioms A403799.arm_partition
+#print axioms A403799.count310
+
+-- Incidence
+#print axioms A403799.local_pair
+#print axioms A403799.degree_le
+#print axioms A403799.centered_image
+#print axioms A403799.centered_card
+#print axioms A403799.degree_identity
+#print axioms A403799.vertex_identity
+#print axioms A403799.switch_count
+#print axioms A403799.degree_sum
+#print axioms A403799.color_identity
+
+-- LowerBounds
+#print axioms A403799.star_mem
+#print axioms A403799.star_card
+#print axioms A403799.center_fields
+#print axioms A403799.center_cherry
+#print axioms A403799.missing_base
+#print axioms A403799.pair_in_star
+#print axioms A403799.two_centers
+#print axioms A403799.linear_lower
+#print axioms A403799.nine_to_twelve
+
+-- Main
+#print axioms A403799.lower14
+#print axioms A403799.on_interval
+#print axioms A403799.twelve_terms
+
+-- OrdinaryBlocks
+#print axioms A403799.own_unique
+#print axioms A403799.own_fan
+#print axioms A403799.own_mix
+#print axioms A403799.group_blocks
+#print axioms A403799.three_blocks
+#print axioms A403799.active_mem
+#print axioms A403799.partition_bound
+#print axioms A403799.fast_threshold
+
+-- ParallelClasses
+#print axioms A403799.arm_cover_size
+#print axioms A403799.parallel_cover
+#print axioms A403799.arm_unique
+#print axioms A403799.arm_exists
+#print axioms A403799.extra_count
+#print axioms A403799.seven_bound
+
+-- RootedSearch
+#print axioms A403799.outside_free
+#print axioms A403799.center_inner
+#print axioms A403799.last_edge
+#print axioms A403799.tail_size
+#print axioms A403799.tail_eq
+#print axioms A403799.tail_reduction
+#print axioms A403799.tail14
+#print axioms A403799.rooted_projection
+
+-- SmallValues
+#print axioms A403799.pair_data
+#print axioms A403799.cost_eq
+#print axioms A403799.double_count
+#print axioms A403799.endpoint_bound
+#print axioms A403799.fibre_total
+#print axioms A403799.affine_bound
+#print axioms A403799.small_exclusions
+#print axioms A403799.dp_bound
+
+-- Steiner
+#print axioms A403799.incident_triangle
+#print axioms A403799.outside_parity
+#print axioms A403799.outside_degrees
+#print axioms A403799.rooted_of_twelve
+
+-- Symmetry
+#print axioms A403799.valid_rename
+#print axioms A403799.representatives
+#print axioms A403799.keep_key
+
+-- TrianglePacking
+#print axioms A403799.support_inj
+#print axioms A403799.extra_packing
+#print axioms A403799.split_packing
+#print axioms A403799.tomita_bound
+
+-- UpperBounds
+#print axioms A403799.passes_iff
+#print axioms A403799.upper
+#print axioms A403799.small_lower
+#print axioms A403799.small_exact
+#print axioms A403799.cyclic_cancel
+#print axioms A403799.midpoint_obstruction
+#print axioms A403799.midpoint_incident
+
+-- Verification
+#print axioms A403799.isolated_projection
+#print axioms A403799.bases_projection
+#print axioms A403799.arms_projection
+#print axioms A403799.projection15
+#print axioms A403799.distinct_rows
+#print axioms A403799.lower15
