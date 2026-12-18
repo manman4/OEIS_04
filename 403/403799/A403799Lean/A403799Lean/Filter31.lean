@@ -25,6 +25,15 @@ lemma no_excess {f : Paint} (hf : Valid f) (m : Mark)
     omega
   simp [excess,h]
 
+lemma cases31 {b p w u x : ℕ} (hu : u ≤ 1) (hx : x ≤ 1)
+    (budget : p + 2*u + x + w = 3) (balance : 2+b+p = 5+u)
+    (used : u = 0 → p = 0 → x = 0) : row31 b p w u x := by
+  unfold row31
+  by_cases h : u = 0 ∧ p = 0
+  · have := used h.1 h.2; omega
+  · omega
+
+set_option maxHeartbeats 470000 in
 theorem filter31 {f : Paint} {m : Mark} (hf : Valid f) (hm : Marked f m)
     (ht : (full f).card = 3) (hb : (allCherries f).card = 31) :
     (∀ i ∈ rest f, row31 (numCenters f i) (marks m i) (spare f i)
@@ -37,11 +46,9 @@ theorem filter31 {f : Paint} {m : Mark} (hf : Valid f) (hm : Marked f m)
     have b := single_le_sum (s := univ) (f := excess f m) (fun _ _ => Nat.zero_le _) (mem_univ i)
     have r := row_budget f m hf hm i
     have d := max_defect f m hf hm i hi
-    have z := no_excess hf m i
-    unfold row31
-    by_cases hh : unmarked f m i = 0 ∧ marks m i = 0
-    · have := z hh.1 hh.2; omega
-    · omega
+    have dd : defect f m i = 1 := by omega
+    rw [dd] at r
+    exact cases31 (by omega) (by omega) (by omega) (by omega) (no_excess hf m i)
   · have h : ∀ i, 1 ≤ (if unmarked f m i = 0 ∧ excess f m i = 0 then 1 else 0)
         + unmarked f m i + excess f m i := by intro i; split_ifs <;> omega
     have b := sum_le_sum (s := rest f) (fun i _ => h i)
@@ -50,6 +57,6 @@ theorem filter31 {f : Paint} {m : Mark} (hf : Valid f) (hm : Marked f m)
     have s : (rest f).card = 10 := by
       rw [rest,card_sdiff_of_subset (subset_univ _),ht,card_univ,Fintype.card_fin]
     rw [sum_add_distrib,sum_add_distrib,← sum_filter] at b
-    simp only [sum_const,nsmul_eq_mul,mul_one,s] at b
+    simp [s] at b
     omega
 end A403799
