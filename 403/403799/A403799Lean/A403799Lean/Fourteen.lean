@@ -24,6 +24,7 @@ lemma arms_size (i : Fin k) : (armSet c i).card = numCenters c i := by
   by_contra hn
   have ha := local_pair c (v := v) (i := i) (Subset.refl _) (mem_filter.mp hv).2
   have hb := local_pair c (v := w) (i := i) (Subset.refl _) (mem_filter.mp hw).2
+  change localEdges c v i = localEdges c w i at eq
   exact disjoint_left.mp (center_disjoint c (mem_univ v) (mem_univ w) hn) ha (eq.symm ▸ hb)
 
 lemma arm_partition (hn : 4 ≤ n) (hc : Valid c) {i : Fin k} {p q}
@@ -74,7 +75,7 @@ theorem count310 {f : Coloring 14 12} (hf : Valid f) :
   have C := sum_le_sum (s := univ) (fun i _ => (h1 i).2.2.1)
   have D := sum_le_sum (s := univ) (fun i _ => (h1 i).2.2.2.1)
   have E := sum_le_sum (s := univ) (fun i _ => (h1 i).2.2.2.2)
-  have ha : ∑ i, a i = (type310 f).card := by simp [a,type310,← sum_filter]
+  have ha : ∑ i, a i = (type310 f).card := by simp [a,type310]
   simp only [sum_add_distrib,← mul_sum,ha,w,m,sum_const,card_univ,Fintype.card_fin,
     nsmul_eq_mul] at A B C D E
   by_cases h : (type310 f).card = 9
