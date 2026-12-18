@@ -60,44 +60,50 @@ lemma last_edge {n k} {c : Coloring n k} (hn : 4 ≤ n) (hc : Valid c) (i : Fin 
     (h.trans (alone_outside a).1.symm)).le
   rw [← eq]; exact a
 
-set_option maxHeartbeats 650000 in
+lemma matchTail_intro {P : Family} {M : PairSet 14} {S : Finset (Fin 12)}
+    {A : Fin 12 → Family} {R : Family}
+    (eq : R = P \ S.biUnion A) (h : R.card = 4)
+    (hd : Set.PairwiseDisjoint (↑R : Set (PairSet 14)) support)
+    (hm : univ \ R.biUnion support ∈ M) : MatchTail P M S A := by
+  subst R
+  exact ⟨h,hd,hm⟩
+
+lemma tail_size {n k} {c : Coloring n k} {S : Finset (Fin k)}
+    (h8 : S.card = 8) (h : ∀ i ∈ S, numCenters c i = 3) :
+    (S.biUnion (armSet c)).card = 24 := by
+  rw [card_biUnion]
+  · have a : ∀ i ∈ S, (armSet c i).card = 3 := fun i hi => (arms_size c i).trans (h i hi)
+    rw [sum_congr rfl a,sum_const,h8]; decide
+  · intro i _ l _ ne
+    exact disjoint_left.mpr fun _ a b => ne (arm_unique c a b)
+
+lemma tail_eq {n k} {c : Coloring n k} {S : Finset (Fin k)} {j}
+    (h8 : S.card = 8) (h : ∀ i ∈ S, numCenters c i = 3) (hj : numCenters c j = 4)
+    (t : (allCherries c).card = 28) :
+    armSet c j = allCherries c \ S.biUnion (armSet c) := by
+  have sub : S.biUnion (armSet c) ⊆ allCherries c := by
+    intro p hp
+    obtain ⟨_,_,a⟩ := mem_biUnion.mp hp
+    exact (arm_mem c a).1
+  apply eq_of_subset_of_card_le
+  · intro p hp
+    refine mem_sdiff.mpr ⟨(arm_mem c hp).1,?_⟩
+    intro hh
+    obtain ⟨i,hi,ha⟩ := mem_biUnion.mp hh
+    have a := h i hi
+    rw [arm_unique c ha hp,hj] at a
+    contradiction
+  · rw [card_sdiff_of_subset sub,tail_size h8 h,t,arms_size,hj]
+
 lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     {j} (hj : numCenters f j = 4) (wj : spare f j = 1) :
     MatchTail (allCherries f) (outside f) (type310 f) (armSet f) := by
-  let U := (type310 f).biUnion (armSet f)
-  have sub : U ⊆ allCherries f := by
-    intro p hp
-    obtain ⟨_,_,a⟩ := mem_biUnion.mp hp
-    exact (arm_mem f a).1
-  have sz : U.card = 24 := by
-    unfold U; rw [card_biUnion]
-    · have h : ∀ i ∈ type310 f, (armSet f i).card = 3 :=
-        fun i hi => (arms_size f i).trans (mem_filter.mp hi).2.1
-      rw [sum_congr rfl h,sum_const,h8]; decide
-    · intro i _ l _ ne
-      exact disjoint_left.mpr fun _ a b => ne (arm_unique f a b)
-  have eq : armSet f j = allCherries f \ U := by
-    apply eq_of_subset_of_card_le
-    · intro p hp
-      refine mem_sdiff.mpr ⟨(arm_mem f hp).1,?_⟩
-      intro h
-      obtain ⟨i,hi,ha⟩ := mem_biUnion.mp h
-      have e := arm_unique f ha hp
-      subst i
-      have := (mem_filter.mp hi).2.1
-      omega
-    · rw [card_sdiff_of_subset sub,sz,(rooted_of_twelve hf).1,arms_size,hj]
-  unfold MatchTail
-  dsimp only
-  change (allCherries f \ U).card = 4 ∧
-    Set.PairwiseDisjoint (↑(allCherries f \ U) : Set (PairSet 14)) support ∧
-    leftover (allCherries f \ U) ∈ outside f
-  rw [← eq,arms_size,hj]
-  refine ⟨rfl,fun _ a _ b ne => arm_partition f (by decide) hf a b ne,?_⟩
-  unfold leftover
+  have eq := tail_eq (c := f) h8 (fun i hi => (mem_filter.mp hi).2.1)
+    hj (rooted_of_twelve hf).1
   have hh := last_edge (c := f) (by decide) hf j (by rw [hj]) wj
   unfold freePoints at hh
-  exact hh
+  exact matchTail_intro (R := armSet f j) eq ((arms_size f j).trans hj)
+    (fun _ a _ b ne => arm_partition f (by decide) hf a b ne) hh
 
 set_option maxHeartbeats 520000 in
 theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f) := by
@@ -145,7 +151,7 @@ theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f
   · intro i _ j _ ne
     exact disjoint_left.mpr fun _ a b => ne (arm_unique f a b)
   · intro i hi j hj ne
-    unfold Function.onFun
+    change Disjoint (inner (allCherries f) (armSet f i)) (inner (allCherries f) (armSet f j))
     rw [eq i hi,eq j hj]
     exact center_disjoint f (mem_univ _) (mem_univ _) (fun e => ne (vinj hi hj e))
   · intro D sub p hp hno hs
