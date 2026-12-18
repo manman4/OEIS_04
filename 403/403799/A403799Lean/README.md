@@ -13,7 +13,7 @@ lake build &&
 lake env lean A403799Lean/AxiomAudit.lean
 ```
 
-`A403799Lean.lean` が `Main.lean`、軌道検算用の `Pasch.lean` と、配置数の別検算を扱う `PackingCounts.lean` を読み込む。`AxiomAudit.lean` は別に実行する。公理監査では `propext`、`Classical.choice`、`Quot.sound` と、定理の引数で受け取る有限検査結果を区別する。
+`A403799Lean.lean` が `Main.lean`、軌道検算用の `Pasch.lean` と、配置数の別検算を扱う `PackingCounts.lean` と `Truncation.lean` を読み込む。`AxiomAudit.lean` は別に実行する。公理監査では `propext`、`Classical.choice`、`Quot.sound` と、定理の引数で受け取る有限検査結果を区別する。
 
 ## 何が証明されるか
 
@@ -33,16 +33,16 @@ theorem twelve_terms (h : FiniteChecks) :
 | 対象 | 証明と利用箇所 |
 |---|---|
 | 小さい頂点数 | `SmallValues` の `dp_profile` と `dp_exclusion` は実際の色が動的計画法の遷移条件を満たすことと、表から下界が従うことを示す。`small_lower` は表を使わずに同じ下界を得る。 |
-| 14 頂点 | `completion` が根を加えた三つ組系の各点対の一意性を示す。`Alternating` と `Links` が交互閉路の4型を導く。`sts_branch` が固定済みの三つ組を除いた後の任意の点対から探索を継続できることを示す。`push_triangles` で代表に移し、`lower14` が必要条件を再構成する。 |
+| 14 頂点 | `completion` が根を加えた三つ組系の各点対の一意性を示す。`Alternating` と `Links` が交互閉路の4型を導く。`sts_branch` が固定済みの三つ組を除いた後の任意の点対から探索を継続できることを示す。`LinkSeed` が2つのマッチングの検査結果から初期の三つ組を固定する。`RootTransfer` は同型写像による根の移動と削除を扱う。`lower14` が代表上の必要条件を再構成する。 |
 | 軌道の検算 | `Orbits` の `orbit_formula` と `labelled_mass` が代表ごとのラベル付けの個数と和を与える。`accepted_count` はラベル付け後のブロックだけで採否が決まる場合を扱う。`Pasch` の `pasch_invariant` と `sts_order_count` が最初の2点の選択と第3点の強制に適用する。 |
-| 15 頂点の平行類 | `ClassPairs` と `Seventh` で空きマスの2型と第7平行類の強制を示す。`Catalogue` の `catalogue_complete` は2組の代表と拡張の検査から必要な代表の網羅性を導く。`seed_projection` と `forced_projection` が初期の2型と最後の5個の条件を与える。 |
+| 15 頂点の平行類 | `ClassPairs` と `Seventh` で空きマスの2型と第7平行類の強制を示す。`MatrixSeeds` が行・列の置換を頂点置換に移す。`Records` が省略した2組をキーから復元し、同一キーの統合を正当化する。`Catalogue` の `catalogue_complete` は2組の代表と拡張の検査から必要な代表の網羅性を導く。`seed_projection` と `forced_projection` が初期の2型と最後の5個の条件を与える。 |
 | 15 頂点の配置 | `Tomita` の `packing_visited` で、貪欲彩色の途中のラウンドを含む上界と、候補を採用する枝・しない枝を扱う。 |
 | 15 頂点の高速化 | `FastRows` と `BatchGate` で5点分割、例外行、列マスクだけでの重複除去、列の和集合と行数の検査を扱う。`paid_projection` で各選択後の予算を示す。 |
-| 15 頂点の行 | `RowParts` と `Exceptional` で頂点分割と例外行を扱う。`GeneratedRows` の `generated_rows` が各行の生成条件を示す。`Peeling`、`Compact` で圧縮後も完全被覆を選べることを示す。 |
+| 15 頂点の行 | `RowParts` と `Exceptional` で頂点分割と例外行を扱う。`GeneratedRows` の `generated_rows` が各行の生成条件を示す。`RowPrefix` は生成途中の費用が上限以内であることを示す。`Peeling`、`Compact` で圧縮後も完全被覆を選べることを示す。 |
 | 15 頂点の復元 | `SearchPacking`、`SearchEnd` が彩色から配置・被覆・復元用の行を構成する。`Reorder` の `permuted_passes` でどの色順でも復元結果が検査に通ることを示し、`lower15` で有限検査の結果と矛盾させる。 |
-| 配置数の別検算 | `Independence`、`LowDegree`、`Paths`、`PackingCounts` で削除再帰、成分ごとの積、道・閉路、配置数と各係数の対応を示す。`--verify-counts` は最終定理の仮定に含めない。 |
+| 配置数の別検算 | `Independence`、`LowDegree`、`Paths`、`PackingCounts` で削除再帰、成分ごとの積、道・閉路、配置数と各係数の対応を示す。`Truncation` は各演算後に高次項を捨てても必要な係数が変わらないことを示す。`--verify-counts` は最終定理の仮定に含めない。 |
 
-[正規形の別検算](../403799_normalization.py) はこのディレクトリで `python3 -B ../403799_normalization.py` として実行できる。C++ の実行や公理監査とは独立している。
+[正規形の別検算](../403799_normalization.py) はこのディレクトリで `python3 -B ../403799_normalization.py` として実行できる。第1マッチング135,135通り、第2マッチング6,040通り、行列2,040通りを検査する。C++ の実行や公理監査とは独立している。
 
 ## 完了基準と仮定
 

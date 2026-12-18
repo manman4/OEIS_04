@@ -1,3 +1,4 @@
+import A403799Lean.Truncation
 import A403799Lean.Pasch
 import A403799Lean.Main
 import A403799Lean.PackingCounts
@@ -205,6 +206,10 @@ import A403799Lean.PackingCounts
 #print axioms A403799.decode_restores
 #print axioms A403799.decode_passes
 
+-- LinkSeed
+#print axioms A403799.push_outside
+#print axioms A403799.second_seed
+
 -- Links
 #print axioms A403799.mate_of_unique
 #print axioms A403799.root_mates
@@ -233,6 +238,12 @@ import A403799Lean.PackingCounts
 #print axioms A403799.lower14
 #print axioms A403799.on_interval
 #print axioms A403799.twelve_terms
+
+-- MatrixSeeds
+#print axioms A403799.axis_labels
+#print axioms A403799.line_transport
+#print axioms A403799.row_size5
+#print axioms A403799.normalize_pair
 
 -- Orbits
 #print axioms A403799.fibre_size
@@ -284,6 +295,13 @@ import A403799Lean.PackingCounts
 #print axioms A403799.peel_cover
 #print axioms A403799.image_cover
 
+-- Records
+#print axioms A403799.emitted_decode
+#print axioms A403799.emitted_collision
+#print axioms A403799.new_class
+#print axioms A403799.added_projection
+#print axioms A403799.records_catalogue
+
 -- Relabel
 #print axioms A403799.transport_trans
 #print axioms A403799.transport_undo
@@ -300,6 +318,10 @@ import A403799Lean.PackingCounts
 #print axioms A403799.permuted_hit
 #print axioms A403799.permuted_passes
 
+-- RootTransfer
+#print axioms A403799.restrict_perm
+#print axioms A403799.root_transfer
+
 -- RootedSearch
 #print axioms A403799.outside_free
 #print axioms A403799.center_inner
@@ -315,6 +337,10 @@ import A403799Lean.PackingCounts
 #print axioms A403799.block_size
 #print axioms A403799.region_total
 #print axioms A403799.row_partition
+
+-- RowPrefix
+#print axioms A403799.within_row
+#print axioms A403799.prefix_projection
 
 -- SearchEnd
 #print axioms A403799.clean_full
@@ -370,6 +396,10 @@ import A403799Lean.PackingCounts
 #print axioms A403799.extra_packing
 #print axioms A403799.split_packing
 #print axioms A403799.tomita_bound
+
+-- Truncation
+#print axioms A403799.Count.low_coeff
+#print axioms A403799.Count.truncated_packings
 
 -- UpperBounds
 #print axioms A403799.passes_iff
