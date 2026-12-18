@@ -76,7 +76,11 @@ theorem grid_key_iff {model H k} (h : PartialFamily H) :
       (fun x => congrArg Prod.fst (hf x))
     have br := line_transport (a := b) (b := Prod.snd ∘ model k.1) p c
       (fun x => congrArg Prod.snd (hf x))
-    exact ⟨{stripes a,stripes b},p,by simp [ha,hb],by simp [ne],
+    exact ⟨{stripes a,stripes b},p,by
+      intro A hA
+      rcases mem_insert.mp hA with rfl|hA
+      · exact ha
+      · exact (mem_singleton.mp hA).symm ▸ hb,card_eq_two.mpr ⟨_,_,ne,rfl⟩,
       by simp [relabelFamily,ar,br,anchors5],rest⟩
 
 end A403799
