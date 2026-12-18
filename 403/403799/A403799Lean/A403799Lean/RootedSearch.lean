@@ -95,12 +95,14 @@ lemma tail_eq {n k} {c : Coloring n k} {S : Finset (Fin k)} {j}
     contradiction
   · rw [card_sdiff_of_subset sub,tail_size h8 h,t,arms_size,hj]
 
+set_option maxHeartbeats 460000 in
 lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     {j} (hj : numCenters f j = 4) (wj : spare f j = 1) :
     MatchTail (allCherries f) (outside f) (type310 f) (armSet f) := by
   have eq := tail_eq (c := f) h8 (fun i hi => (mem_filter.mp hi).2.1)
     hj (rooted_of_twelve hf).1
-  have hh := last_edge (c := f) (by decide) hf j (by rw [hj]) wj
+  have hnum : 14 - 3*numCenters f j = 2 := congrArg (fun x : ℕ => 14-3*x) hj
+  have hh := last_edge (n := 14) (k := 12) (c := f) (by decide) hf j hnum wj
   unfold freePoints at hh
   exact matchTail_intro (R := armSet f j) eq ((arms_size f j).trans hj)
     (fun _ a _ b ne => arm_partition f (by decide) hf a b ne) hh
@@ -153,7 +155,7 @@ theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f
   · intro i hi j hj ne
     change Disjoint (inner (allCherries f) (armSet f i)) (inner (allCherries f) (armSet f j))
     rw [eq i hi,eq j hj]
-    exact center_disjoint f (mem_univ _) (mem_univ _) (fun e => ne (vinj hi hj e))
+    exact center_disjoint f (mem_univ (v i)) (mem_univ (v j)) (fun e => ne (vinj hi hj e))
   · intro D sub p hp hno hs
     obtain ⟨w,_,hw⟩ := mem_biUnion.mp hp
     have a : w ∈ support p := by

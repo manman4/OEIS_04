@@ -1,0 +1,43 @@
+import A403799Lean.RootedSearch
+import A403799Lean.Verification
+
+/-! A403799 on the interval 4..15, conditional on the explicit finite checks. -/
+namespace A403799
+
+def Negative14 := ∀ P M, Rooted P M → ¬ Survives14 P M
+
+theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
+  rintro ⟨f,hf⟩
+  exact checked _ _ (rooted_of_twelve hf).2.2 (rooted_projection hf)
+
+structure FiniteChecks : Prop where
+  tables : ∀ n, 4 ≤ n → n ≤ 15 → ∃ c : Coloring n (target n), passes c = true
+  fourteen : Negative14
+  fifteen : Negative15
+
+theorem on_interval (h : FiniteChecks) (n : ℕ) (lo : 4 ≤ n) (hi : n ≤ 15) :
+    a n = target n := by
+  obtain ⟨c,ok⟩ := h.tables n lo hi
+  by_cases small : n ≤ 13
+  · exact small_exact lo small c ok
+  have high : a n ≤ target n := upper c ok
+  have lower : ¬ Feasible n (target n - 1) := by
+    have : n = 14 ∨ n = 15 := by omega
+    rcases this with rfl|rfl
+    · exact lower14 h.fourteen
+    · exact lower15 h.fifteen
+  have : ¬ a n ≤ target n - 1 := mt le_iff.mp lower
+  omega
+
+theorem twelve_terms (h : FiniteChecks) :
+    [a 4,a 5,a 6,a 7,a 8,a 9,a 10,a 11,a 12,a 13,a 14,a 15] =
+      [5,5,5,7,7,8,9,10,11,12,13,14] := by
+  have eq := on_interval h
+  rw [eq 4 (by decide) (by decide),eq 5 (by decide) (by decide),
+    eq 6 (by decide) (by decide),eq 7 (by decide) (by decide),
+    eq 8 (by decide) (by decide),eq 9 (by decide) (by decide),
+    eq 10 (by decide) (by decide),eq 11 (by decide) (by decide),
+    eq 12 (by decide) (by decide),eq 13 (by decide) (by decide),
+    eq 14 (by decide) (by decide),eq 15 (by decide) (by decide)]
+  rfl
+end A403799
