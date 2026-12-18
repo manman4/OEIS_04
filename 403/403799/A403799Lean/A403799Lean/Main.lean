@@ -1,3 +1,5 @@
+import A403799Lean.LinkSeed
+import A403799Lean.RootTransfer
 import A403799Lean.RootedSearch
 import A403799Lean.SearchEnd
 import A403799Lean.Orbits
@@ -100,24 +102,46 @@ theorem sts_branch {T M} (h : Completed T M) : STSBranch T M := by
     intro t ht
     exact uniq t ⟨mem_union_left _ (mem_sdiff.mp ht.1).1,(mem_powersetCard.mp ht.2).1⟩
 
-/-- Each representative is stored after deleting the chosen root.
-The matching is determined by the uncovered edges. -/
-def Negative14 := ∃ R : Finset (Blocks 14),
-  (∀ P M, Completed (packed P) M → LinkTypes P M → STSBranch (packed P) M →
-    ∃ Q ∈ R, ∃ p q : Equiv.Perm (Fin 14), relabel p (packed P) = relabel q Q) ∧
-  ∀ P M, Rooted P M → packed P ∈ R → ¬ Survives14 P M
+/-- Finite data only: a key is a full relabelled STS. The last check
+deletes each root after moving it to zero, as in the rooted search. -/
+structure RootRecords (templates : Fin 4 → Blocks 14) (R : Finset (Blocks 15))
+    (lab : Blocks 15 → Fin 15 → Equiv.Perm (Fin 15)) : Prop where
+  links : LinkChecks templates
+  keys : ∀ t T, seed14 (templates t) ⊆ T → Completed T fixedPairs →
+    STSBranch T fixedPairs → ∃ U ∈ R, ∃ p q : Equiv.Perm (Fin 15),
+      relabel p (adjoinRoot T fixedPairs) = relabel q U
+  root : ∀ U ∈ R, ∀ r, lab U r r = 0
+  test : ∀ U ∈ R, ∀ r P M, Rooted P M →
+    packed P = dropRoot (relabel (lab U r) U) → ¬ Survives14 P M
+
+def Negative14 := ∃ templates R lab, RootRecords templates R lab
 
 theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
   rintro ⟨f,hf⟩
-  obtain ⟨R,cover,test⟩ := checked
-  have h := (rooted_of_twelve hf).2.2
-  obtain ⟨Q,hQ,p,q,eq⟩ := cover _ _ (completion h) (link_types h) (sts_branch (completion h))
-  let c := push (p.trans q.symm) f
-  have hc : Valid c := push_valid _ f hf
-  have key : packed (allCherries c) = Q := by
-    unfold c
-    rw [push_triangles _ f (by decide) hf,relabel_trans,eq,relabel_undo]
-  exact test _ _ (rooted_of_twelve hc).2.2 (key.symm ▸ hQ) (rooted_projection hc)
+  obtain ⟨templates,R,lab,data⟩ := checked
+  have h := completion (rooted_of_twelve hf).2.2
+  obtain ⟨a,ha⟩ := data.links.first _ h.2.1 h.2.2.1
+  have ga := push_valid a f hf
+  have fixed : outside (push a f) = fixedPairs := (push_outside a hf).trans ha
+  have rooted := (rooted_of_twelve ga).2.2
+  rw [fixed] at rooted
+  obtain ⟨b,t,hb,sub⟩ := second_seed data.links rooted
+  let c := push b (push a f)
+  have hc : Valid c := push_valid b _ ga
+  have ct := completion (rooted_of_twelve hc).2.2
+  have fm : outside c = fixedPairs := by unfold c; rw [push_outside b ga,fixed,hb]
+  rw [fm] at ct
+  rw [← push_triangles b _ (by decide) ga] at sub
+  obtain ⟨U,hu,p,q,key⟩ := data.keys t _ sub ct (sts_branch ct)
+  let u := p.trans q.symm
+  let r := u 0
+  have eq : relabel u (adjoinRoot (packed (allCherries c)) fixedPairs) = U :=
+    (sts_collision key).1
+  obtain ⟨g,drop⟩ := root_transfer ct.1 (u.trans (lab U r)) (data.root U hu r)
+  rw [relabel_trans,eq] at drop
+  have valid := push_valid g c hc
+  refine data.test U hu r _ _ (rooted_of_twelve valid).2.2 ?_ (rooted_projection valid)
+  exact (push_triangles g c (by decide) hc).trans drop.symm
 
 structure FiniteChecks : Prop where
   tables : ∀ n, 4 ≤ n → n ≤ 15 → ∃ c : Coloring n (target n), passes c = true

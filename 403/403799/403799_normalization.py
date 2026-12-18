@@ -6,16 +6,31 @@ templates only. They do not read the C++ source or run the colouring search.
 from itertools import combinations, permutations, product
 
 
-def matchings(vertices):
-    """All perfect matchings avoiding the fixed pairs (2i, 2i+1)."""
+def matchings(vertices, avoid_fixed=True):
+    """All perfect matchings, optionally avoiding the fixed pairs (2i, 2i+1)."""
     if not vertices:
         yield ()
         return
     a = vertices[0]
     for j, b in enumerate(vertices[1:], 1):
-        if a // 2 != b // 2:
-            for tail in matchings(vertices[1:j] + vertices[j+1:]):
+        if not avoid_fixed or a // 2 != b // 2:
+            for tail in matchings(vertices[1:j] + vertices[j+1:], avoid_fixed):
                 yield ((a, b),) + tail
+
+
+def check_first_link():
+    # Map the endpoints of the i-th edge to 2i, 2i+1. Old labels are 0..13.
+    fixed = tuple((2*i, 2*i+1) for i in range(7))
+    vertices = tuple(range(14))
+    count = 0
+    for pairs in matchings(vertices, avoid_fixed=False):
+        perm = {v: 2*i+j for i, e in enumerate(pairs) for j, v in enumerate(e)}
+        if set(perm) != set(vertices) or tuple((perm[x], perm[y]) for x, y in pairs) != fixed:
+            raise ValueError(f"invalid first link {pairs}")
+        count += 1
+    if count != 135135:  # 13 * 11 * 9 * 7 * 5 * 3
+        raise ValueError(f"unexpected first link count {count}")
+    print("First links checked:", count)
 
 
 def check_links():
@@ -63,5 +78,6 @@ def check_pairs():
 
 
 if __name__ == "__main__":
+    check_first_link()
     check_links()
     check_pairs()

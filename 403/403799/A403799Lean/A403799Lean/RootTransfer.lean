@@ -46,7 +46,7 @@ theorem root_transfer {T M : Blocks 14} (size : ∀ s ∈ T, s.card = 3)
       have hit : (0 : Fin 15) ∈ s.image Fin.succ := by
         rw [← eq,transport,image_insert,h]
         simp
-      simpa using hit
+      simp at hit
   · intro hs
     obtain ⟨u,hu,rfl⟩ := mem_image.mp hs
     exact mem_filter.mpr ⟨mem_powersetCard.mpr ⟨subset_univ _,by
