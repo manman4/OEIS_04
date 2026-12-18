@@ -1,3 +1,4 @@
+import Mathlib.Algebra.BigOperators.Ring.Finset
 import A403799Lean.LowerBounds
 
 /-! Count repeated pairs on 4-sets. Affine minorants also certify the
@@ -43,7 +44,7 @@ lemma cost_eq (hn : 4 ≤ n) (i : Fin k) :
       intro p hp
       have h := (pair_data c hp).2.1
       rw [quads,extension_count _ (by omega)]
-      rcases h with h|h <;> simp [h] <;> omega
+      rcases h with h|h <;> simp [h]; omega
 
 lemma double_count (hn : 4 ≤ n) (hc : Valid c) :
     ∑ i, cost n (fibre c i).card (adjacent c i).card ≤ n.choose 4 := by
@@ -60,7 +61,7 @@ lemma double_count (hn : 4 ≤ n) (hc : Valid c) :
     exact ⟨rfl,((pair_data c hp).2.2 x hx).symm.trans ((pair_data c hq).2.2 x hx)⟩
   have hU : ∀ i, (U i).card = cost n (fibre c i).card (adjacent c i).card := by
     intro i
-    rw [cost_eq c hn,U,card_biUnion]
+    unfold U; rw [cost_eq c hn,card_biUnion]
     intro p hp q hq ne
     exact disjoint_left.mpr fun s hs ht => ne (uniq i i p hp q hq s hs ht).1
   have sub : univ.biUnion U ⊆ (univ : Finset (Fin n)).powersetCard 4 := by
@@ -146,5 +147,67 @@ lemma endpoint_bound (s : PairSet n) (hs : ∀ e ∈ s, e.card = 2) :
     change _ ≤ _ + (A (insert e s)).card
     unfold U at h
     omega
+
+
+lemma fibre_total : ∑ i, (fibre c i).card = n.choose 2 := by
+  have h := card_eq_sum_card_fiberwise (s := edges (univ : Finset (Fin n)))
+    (t := univ) (f := c) (fun x _ => mem_univ (c x))
+  simpa [fibre,edges,card_powersetCard] using h.symm
+
+theorem affine_bound (hn : 4 ≤ n) (hc : Valid c) (L R : ℕ)
+    (minor : ∀ e b : ℕ, 2*e ≤ n+b → L*e ≤ cost n e b + R) :
+    L*n.choose 2 ≤ n.choose 4 + k*R := by
+  have h : ∀ i, 2*(fibre c i).card ≤ n+(adjacent c i).card := by
+    intro i
+    have a := endpoint_bound (fibre c i)
+      (fun e he => (mem_powersetCard.mp (mem_filter.mp he).1).2)
+    have b := card_le_univ (support (fibre c i))
+    rw [Fintype.card_fin] at b
+    exact a.trans (Nat.add_le_add_right b _)
+  have bound := sum_le_sum (s := univ) (fun i _ => minor _ _ (h i))
+  rw [← mul_sum,fibre_total,sum_add_distrib,sum_const,card_univ,Fintype.card_fin,
+    smul_eq_mul] at bound
+  exact bound.trans (Nat.add_le_add_right (double_count c hn hc) _)
+
+theorem small_exclusions : ¬ Feasible 6 4 ∧ ¬ Feasible 7 6 ∧ ¬ Feasible 8 6 := by
+  refine ⟨fun h => (by decide : ¬ 5 ≤ 4) (four_bound (by decide) h),?_,?_⟩
+  · rintro ⟨f,hf⟩
+    apply (by decide : ¬ 6*Nat.choose 7 2 ≤ Nat.choose 7 4 + 6*15)
+    apply affine_bound f (by decide) hf
+    intro e b hb
+    unfold cost
+    rw [Nat.choose_two_right]
+    by_cases h : e ≤ 3
+    · interval_cases e <;> norm_num <;> omega
+    · have : 12 ≤ e*(e-1) := Nat.mul_le_mul (by omega : 4 ≤ e) (by omega : 3 ≤ e-1)
+      omega
+  · rintro ⟨f,hf⟩
+    apply (by decide : ¬ 12*Nat.choose 8 2 ≤ Nat.choose 8 4 + 6*42)
+    apply affine_bound f (by decide) hf
+    intro e b hb
+    unfold cost
+    rw [Nat.choose_two_right]
+    by_cases h : e ≤ 4
+    · interval_cases e <;> norm_num <;> omega
+    · have low : 5 ≤ e := by omega
+      have h' : 8*e ≤ e*(e-1)+20 := by
+        have eq : e = (e-5)+5 := by omega
+        have eq' : e-1 = (e-5)+4 := by omega
+        nlinarith [Nat.zero_le ((e-5)*(e-5)),congrArg (fun x => x*(e-1)) eq,
+          congrArg (fun x => (e-5+5)*x) eq']
+      omega
+
+/-- A DP table giving lower bounds for every transition is sound even
+when several component profiles have the same edge count. -/
+theorem dp_bound (N : ℕ) (D : ℕ → ℕ → ℕ) (init : D 0 0 = 0)
+    (step : ∀ i s e b, 2*e ≤ N+b → D (i+1) (s+e) ≤ D i s + cost N e b)
+    (S : Finset (Fin k)) (E B : Fin k → ℕ) (h : ∀ i ∈ S, 2*E i ≤ N+B i) :
+    D S.card (∑ i ∈ S, E i) ≤ ∑ i ∈ S, cost N (E i) (B i) := by
+  induction S using Finset.induction_on with
+  | empty => simp [init]
+  | @insert i S hi ih =>
+    rw [card_insert_of_notMem hi,sum_insert hi,sum_insert hi,add_comm (E i),add_comm (cost ..)]
+    exact (step _ _ _ _ (h i (mem_insert_self ..))).trans
+      (Nat.add_le_add_right (ih fun j hj => h j (mem_insert_of_mem hj)) _)
 
 end A403799
