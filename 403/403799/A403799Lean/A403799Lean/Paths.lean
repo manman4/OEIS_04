@@ -42,8 +42,8 @@ theorem path_value (sym : Symmetric E) (irr : Irreflexive E)
     subst w
     have yv : y ≠ v := fun eq => irr v (eq ▸ e)
     have hit : y ∈ nbr E S v := mem_filter.mpr ⟨(mem_sdiff.mp hy).1,e⟩
-    have one : nbr E S v = {y} := eq_of_subset_of_card_le
-      (singleton_subset_iff.mpr hit) (by simpa using lo)
+    have one : nbr E S v = {y} := (eq_of_subset_of_card_le
+      (singleton_subset_iff.mpr hit) (by simpa using lo)).symm
     have next := connected_erase E sym irr con hv (bd _ hv) (by omega)
     have y' := mem_erase.mpr ⟨yv,(mem_sdiff.mp hy).1⟩
     obtain ⟨a,b⟩ := ih _ (erase_ssubset hv) next (reduced E bd v) y y'
@@ -53,7 +53,7 @@ theorem path_value (sym : Symmetric E) (irr : Irreflexive E)
     rw [deletion E z sym irr hv,rest_eq,one,sdiff_singleton_eq_erase,a,b]
     have k : S.card = (S.card-2)+2 := by omega
     conv => rhs; rw [k,path]
-    rw [show S.card-1 = (S.card-2).succ by omega]
+    rw [show S.card-1 = (S.card-2).succ by omega,Nat.succ_sub_one]
 
 theorem cycle_value (sym : Symmetric E) (irr : Irreflexive E)
     {S : Finset V} (con : Connected E S) (non : S.Nonempty)
