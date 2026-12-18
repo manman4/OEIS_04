@@ -60,7 +60,7 @@ lemma last_edge {n k} {c : Coloring n k} (hn : 4 ≤ n) (hc : Valid c) (i : Fin 
     (h.trans (alone_outside a).1.symm)).le
   rw [← eq]; exact a
 
-set_option maxHeartbeats 420000 in
+set_option maxHeartbeats 650000 in
 lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     {j} (hj : numCenters f j = 4) (wj : spare f j = 1) :
     MatchTail (allCherries f) (outside f) (type310 f) (armSet f) := by
@@ -94,7 +94,10 @@ lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     leftover (allCherries f \ U) ∈ outside f
   rw [← eq,arms_size,hj]
   refine ⟨rfl,fun _ a _ b ne => arm_partition f (by decide) hf a b ne,?_⟩
-  exact last_edge (c := f) (by decide) hf j (by rw [hj]) wj
+  unfold leftover
+  have hh := last_edge (c := f) (by decide) hf j (by rw [hj]) wj
+  unfold freePoints at hh
+  exact hh
 
 set_option maxHeartbeats 520000 in
 theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f) := by
@@ -142,6 +145,7 @@ theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f
   · intro i _ j _ ne
     exact disjoint_left.mpr fun _ a b => ne (arm_unique f a b)
   · intro i hi j hj ne
+    unfold Function.onFun
     rw [eq i hi,eq j hj]
     exact center_disjoint f (mem_univ _) (mem_univ _) (fun e => ne (vinj hi hj e))
   · intro D sub p hp hno hs
