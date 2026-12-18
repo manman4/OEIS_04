@@ -52,16 +52,15 @@ theorem filter30 {f : Paint} {m : Mark} (hf : Valid f) (hm : Marked f m)
 
 /-- A five-set specifies its triangle resources uniquely: either two
 bases or one extra triangle and its complementary outside pair. -/
-inductive Block (f : Paint) (s : Finset (Fin 15)) : Finset (PairSet 15) → Prop
+inductive Block {n k : ℕ} (f : Coloring n k) (s : Finset (Fin n)) : Finset (PairSet n) → Prop
   | bow {p q} (a : p ∈ inside f s) (b : q ∈ inside f s) (ne : p ≠ q) : Block f s {p,q}
   | mixed {p} (a : p ∈ inside f s) (out : s \ support p ∈ outside f) : Block f s {p}
 
-set_option maxHeartbeats 800000 in
-lemma block_unique {f : Paint} (hf : Valid f) {s : Finset (Fin 15)} (h : s.card = 5)
+lemma block_unique {n k} {f : Coloring n k} (hn : 4 ≤ n) (hf : Valid f) {s : Finset (Fin n)} (h : s.card = 5)
     {P} (a : Block f s P) : P = inside f s := by
   cases a with
-  | bow x y ne => exact (five_points (by decide) hf h x y ne).2.2.symm
-  | mixed x y => exact (no_outside_pair (by decide) hf h x y).symm
+  | @bow p q x y ne => exact (five_points (p := p) (q := q) hn hf h x y ne).2.2.symm
+  | @mixed p x y => exact (no_outside_pair (c := f) (s := s) (p := p) hn hf h x y).symm
 
 /-- Bit parallelism: intersections and unions are exact at each lane. -/
 theorem lane {α : Type} (A B C : α → Bool) (x : α) :
