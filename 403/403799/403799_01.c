@@ -1,41 +1,45 @@
+#define _POSIX_C_SOURCE 200809L
+
 /*
  * A403799, the Erdős–Gyárfás function f(n,4,5) (Erdős Problem 136).
- * Minimum number of colors in an edge coloring of K_n in which every
- * four vertices have at least five distinct colors on their six edges.
+ * Compute the least number of edge colors so every four vertices see
+ * at least five colors. Print the terms together once all are proved.
  *
  *   cc -O3 -std=c11 -Wall -Wextra -Wpedantic 403799_01.c -o 403799_01
- *   ./403799_01 [NMAX]                     (4..15, default 15)
- *   ./403799_01 --search N COLORS [SECONDS]
+ *   ./403799_01 13
+ *   ./403799_01 15 ERDOS_DIR STS15_FILE 6
+ *   ./403799_01 --search 9 7
  *
- * The sequence mode verifies explicit upper bounds. For n=4..13 it
- * evaluates mathematical lower bounds. For n=14 and 15 it uses the
- * previously established exclusion of 12 and 13 colors, respectively.
- * The n=14 result follows from exhaustive search on rooted Steiner triple
- * systems of order 15, also checked by LRAT. The n=15 result follows from
- * exhaustive triangle packing and color assignment. These large exclusion
- * searches are separate from this program's sequence mode.
+ * Run from this source directory when using the packing driver.
+ * ERDOS_DIR holds the research search programs for Erdős Problem 136.
+ * STS15_FILE is the catalogue of Steiner triple systems used by the
+ * n=14 proof. It describes incidence systems, not edge colorings.
+ * All the packing cases are generated and searched during execution.
+ * No sequence data or stored colorings are read.
  *
- * The search mode independently decides whether at most COLORS suffice.
- * It uses no stored witnesses or lower bounds. N is in 4..16, COLORS is
- * in 1..16, and SECONDS is a CPU-time limit in 0..86400 (default 60).
- * A limit of zero disables timing. With timing enabled, the search
- * checks the CPU clock on entry and then every 4096 nonterminal calls.
- * UNKNOWN gives no feasibility decision and exits with status 2
- * after a successful write to stdout.
- * A status-output error causes EXIT_FAILURE. A SAT witness goes to stderr.
+ * Sequence mode uses proven combinatorial lower bounds, computes fresh
+ * upper-bound colorings and runs the packing exclusions for n=14,15.
+ * It has no time limit. The temporary work budget of the tabu search
+ * only controls when to switch to complete search.
  *
- * Edge colors are zero-based. Witnesses below are numerical outputs from
- * the computations for this problem, stored by increasing right endpoint
- * and then increasing left endpoint. The C algorithms are independent
- * implementations. No external libraries or data files are needed.
+ * --search decides feasibility with at most the given palette by
+ * complete backtracking. An optional CPU-time limit defaults to zero
+ * (disabled). Positive limits are checked every 4096 nonterminal calls
+ * after the initial check. UNKNOWN with exit status 2 gives no decision.
+ * SAT witnesses go to stderr in increasing right-endpoint order.
  */
-
+#include <errno.h>
+#include <spawn.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
+
+extern char **environ;
 
 enum {
     MAX_VERTICES = 16,
@@ -48,92 +52,6 @@ enum {
 };
 #define REPEAT_BIT (UINT32_C(1) << MAX_COLORS)
 
-
-static const uint8_t witness6[] = {
-    3,
-    4, 1,
-    1, 0, 2,
-    2, 4, 0, 3,
-    0, 2, 3, 4, 1,
-};
-
-static const uint8_t witness8[] = {
-    5,
-    0, 3,
-    1, 6, 2,
-    6, 2, 4, 0,
-    4, 0, 1, 5, 3,
-    2, 4, 5, 3, 1, 6,
-    3, 1, 6, 4, 5, 2, 0,
-};
-
-static const uint8_t witness9[] = {
-    3,
-    2, 5,
-    5, 4, 6,
-    2, 6, 0, 3,
-    6, 7, 3, 1, 5,
-    1, 0, 3, 2, 7, 4,
-    7, 2, 1, 7, 4, 0, 6,
-    4, 6, 7, 0, 1, 2, 5, 3,
-};
-
-static const uint8_t witness10[] = {
-    0,
-    1, 4,
-    2, 3, 0,
-    3, 1, 5, 7,
-    4, 2, 8, 6, 0,
-    5, 8, 6, 1, 4, 7,
-    6, 7, 2, 5, 8, 3, 0,
-    7, 5, 3, 8, 6, 1, 2, 4,
-    8, 6, 7, 4, 2, 5, 3, 1, 0,
-};
-
-static const uint8_t witness11[] = {
-    0,
-    7, 8,
-    2, 6, 0,
-    5, 4, 6, 9,
-    4, 9, 6, 5, 1,
-    1, 5, 7, 8, 3, 2,
-    8, 3, 4, 7, 0, 5, 6,
-    6, 1, 3, 3, 2, 8, 4, 9,
-    3, 7, 2, 1, 7, 0, 9, 2, 5,
-    9, 2, 5, 4, 8, 3, 0, 1, 7, 6,
-};
-
-static const uint8_t witness13[] = {
-    6,
-    8, 11,
-    3, 8, 2,
-    5, 0, 9, 1,
-    11, 1, 5, 7, 3,
-    5, 1, 7, 11, 4, 10,
-    7, 3, 2, 0, 6, 8, 9,
-    9, 2, 10, 9, 7, 6, 8, 1,
-    2, 3, 6, 4, 8, 2, 6, 10, 0,
-    10, 2, 1, 6, 11, 8, 0, 4, 5, 9,
-    1, 4, 11, 10, 2, 0, 3, 5, 8, 9, 7,
-    0, 7, 8, 5, 10, 9, 2, 11, 4, 1, 3, 6,
-};
-
-static const uint8_t witness15[] = {
-    11,
-    1, 0,
-    10, 3, 8,
-    8, 4, 3, 7,
-    12, 5, 11, 2, 10,
-    9, 9, 12, 1, 6, 4,
-    8, 7, 9, 5, 0, 1, 13,
-    7, 1, 4, 13, 11, 0, 10, 3,
-    10, 1, 13, 0, 2, 4, 8, 6, 12,
-    6, 2, 1, 4, 11, 13, 5, 2, 9, 3,
-    2, 13, 7, 6, 4, 7, 3, 12, 5, 9, 0,
-    12, 8, 13, 11, 1, 3, 0, 4, 2, 5, 10, 6,
-    5, 3, 10, 12, 1, 6, 2, 11, 6, 7, 8, 8, 9,
-    4, 6, 3, 9, 5, 2, 0, 10, 8, 11, 12, 1, 7, 13,
-};
 
 /* For 0 <= i < j < n <= 16 this maps edges to indices 0..119.
  * edge_id(0, n) gives the edge count C(n,2), at most 120.
@@ -280,33 +198,11 @@ static int lower_bound(int n)
     if (n <= 13)
         return n - 1;
 
-    /* Established separately by exhaustive exclusion, as above. */
-    return n == 14 ? 13 : 14;
-}
-
-static int upper_bound(int n)
-{
-    uint8_t constructed[MAX_EDGES];
-    const uint8_t *witness;
-    if (n <= 6)
-        witness = witness6;
-    else if (n <= 8)
-        witness = witness8;
-    else if (n == 9)
-        witness = witness9;
-    else if (n == 10)
-        witness = witness10;
-    else if (n == 11)
-        witness = witness11;
-    else if (n == 13)
-        witness = witness13;
-    else if (n == 15)
-        witness = witness15;
-    else {
-        cyclic_coloring(n - 1, constructed);
-        witness = constructed;
-    }
-    return verify_coloring(n, witness);
+    /* With n-3 colors the same vertex argument gives at least three
+     * centered paths at each vertex, hence at least 9*n edges. This
+     * exceeds C(n,2) at n=14,15. Packing exclusions sharpen this bound.
+     */
+    return n - 2;
 }
 
 enum search_result { IMPOSSIBLE, FOUND, UNKNOWN };
@@ -317,7 +213,9 @@ enum search_result { IMPOSSIBLE, FOUND, UNKNOWN };
  */
 static struct search_state {
     int edges;
+    int fours;
     int palette;
+    uint16_t quad[MAX_FOURS][6];
     uint16_t incident[MAX_EDGES][MAX_FOURS_PER_EDGE];
     int incident_count[MAX_EDGES];
     uint32_t state[MAX_FOURS];
@@ -329,6 +227,7 @@ static struct search_state {
 
 static bool prepare_search(int n, int palette, int seconds)
 {
+    memset(&search, 0, sizeof(search));
     search.edges = edge_id(0, n);
     search.palette = palette;
     search.seconds = seconds;
@@ -345,6 +244,7 @@ static bool prepare_search(int n, int palette, int seconds)
                     four_edges(a, b, c, d, ids);
                     for (int i = 0; i < 6; ++i) {
                         const int e = ids[i];
+                        search.quad[q][i] = (uint16_t)e;
                         const int count_at_edge = search.incident_count[e];
                         if (count_at_edge >= MAX_FOURS_PER_EDGE)
                             return false;
@@ -352,6 +252,7 @@ static bool prepare_search(int n, int palette, int seconds)
                         ++search.incident_count[e];
                     }
                 }
+    search.fours = q;
     search.start = seconds == 0 ? (clock_t)0 : clock();
     return search.start != (clock_t)-1;
 }
@@ -457,18 +358,224 @@ static int run_search(int n, int palette, int seconds)
     return report_search_result("SAT", EXIT_SUCCESS);
 }
 
-static int run_sequence(int nmax)
+
+/* A tabu search proposes upper bounds. Its output is always checked
+ * directly. After a fixed number of moves, the caller falls back to
+ * complete search with the timer disabled.
+ */
+static uint32_t random_state = UINT32_C(271828182);
+
+static uint32_t random_word(void)
+{
+    uint32_t x = random_state;
+    x ^= (x & UINT32_C(0x0007ffff)) << 13;
+    x ^= x >> 17;
+    x ^= (x & UINT32_C(0x07ffffff)) << 5;
+    random_state = x;
+    return x;
+}
+
+static int random_below(int bound)
+{
+    return (int)(random_word() % (uint32_t)bound);
+}
+
+static int penalty(int distinct)
+{
+    return distinct < 5 ? 5 - distinct : 0;
+}
+
+static bool find_upper_by_tabu(void)
+{
+    /* A four-set has at most six occurrences and penalty at most four.
+     * Total cost is at most 4*MAX_FOURS and tabu dates at most MOVES+15.
+     * There are at most MAX_EDGES*MAX_COLORS moves tied for best.
+     */
+    enum { MOVES = 250000, RESTARTS = 8 };
+    int multiplicity[MAX_FOURS][MAX_COLORS];
+    int distinct[MAX_FOURS];
+    int tabu_until[MAX_EDGES][MAX_COLORS];
+    const int palette = search.palette;
+
+    for (int restart = 0; restart < RESTARTS; ++restart) {
+        memset(multiplicity, 0, sizeof(multiplicity));
+        memset(tabu_until, 0, sizeof(tabu_until));
+        for (int e = 0; e < search.edges; ++e)
+            search.colors[e] = (uint8_t)random_below(palette);
+        int cost = 0;
+        for (int q = 0; q < search.fours; ++q) {
+            int used = 0;
+            for (int j = 0; j < 6; ++j) {
+                const int c = search.colors[search.quad[q][j]];
+                if (++multiplicity[q][c] == 1)
+                    ++used;
+            }
+            distinct[q] = used;
+            cost += penalty(used);
+        }
+        int record = cost;
+        for (int step = 1; step <= MOVES; ++step) {
+            if (cost == 0)
+                return true;
+
+            bool consider[MAX_EDGES] = {false};
+            if (cost <= 14) {
+                for (int e = 0; e < search.edges; ++e)
+                    consider[e] = true;
+            } else {
+                int bad[MAX_FOURS], count = 0;
+                for (int q = 0; q < search.fours; ++q)
+                    if (distinct[q] < 5)
+                        bad[count++] = q;
+                if (count == 0)
+                    return false;
+                for (int i = 0; i < 2; ++i) {
+                    const int q = bad[random_below(count)];
+                    for (int j = 0; j < 6; ++j)
+                        consider[search.quad[q][j]] = true;
+                }
+            }
+
+            int best_edge = -1, best_color = 0, best_change = MAX_FOURS;
+            int ties = 0;
+            for (int e = 0; e < search.edges; ++e) {
+                if (!consider[e])
+                    continue;
+                int common = 0, extra[MAX_COLORS] = {0};
+                const int old = search.colors[e];
+                for (int i = 0; i < search.incident_count[e]; ++i) {
+                    const int q = search.incident[e][i];
+                    const int without = distinct[q] - (multiplicity[q][old] == 1);
+                    const int fresh = penalty(without + 1);
+                    common += fresh - penalty(distinct[q]);
+                    if (penalty(without) > fresh)
+                        for (int c = 0; c < palette; ++c)
+                            extra[c] += multiplicity[q][c] != 0;
+                }
+                for (int c = 0; c < palette; ++c) {
+                    const int change = common + extra[c];
+                    if (c == old || (tabu_until[e][c] > step && cost + change >= record))
+                        continue;
+                    if (change < best_change) {
+                        best_change = change;
+                        ties = 1;
+                        best_edge = e;
+                        best_color = c;
+                    } else if (change == best_change && random_below(++ties) == 0) {
+                        best_edge = e;
+                        best_color = c;
+                    }
+                }
+            }
+            if (best_edge < 0)
+                break;
+            const int old = search.colors[best_edge];
+            for (int i = 0; i < search.incident_count[best_edge]; ++i) {
+                const int q = search.incident[best_edge][i];
+                int *const occ = multiplicity[q];
+                int *const count = &distinct[q];
+                const int before = penalty(*count);
+                *count -= --occ[old] == 0;
+                *count += ++occ[best_color] == 1;
+                cost += penalty(*count) - before;
+            }
+            search.colors[best_edge] = (uint8_t)best_color;
+            tabu_until[best_edge][old] = step + 7 + random_below(9);
+            if (cost < record)
+                record = cost;
+        }
+        if (cost == 0)
+            return true;
+    }
+    return false;
+}
+
+
+/* Invoke the exact enumeration driver using argument vectors. Its
+ * diagnostics go to stderr so stdout is reserved for the sequence.
+ */
+static bool exclude_by_packing(int n, const char *erdos_dir, const char *catalog,
+                               const char *workers)
+{
+    char order[3];
+    if (snprintf(order, sizeof(order), "%d", n) != 2)
+        return false;
+    char *const args[] = {
+        "python3", "-B", "403799_proof.py", order,
+        (char *)erdos_dir, (char *)catalog, (char *)workers, NULL
+    };
+    posix_spawn_file_actions_t actions;
+    int error = posix_spawn_file_actions_init(&actions);
+    if (error != 0) {
+        fprintf(stderr, "Could not initialize proof process: %s\n", strerror(error));
+        return false;
+    }
+    pid_t child;
+    error = posix_spawn_file_actions_adddup2(&actions, STDERR_FILENO, STDOUT_FILENO);
+    if (error == 0)
+        error = posix_spawnp(&child, args[0], &actions, NULL, args, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    if (error != 0) {
+        fprintf(stderr, "Could not start proof process: %s\n", strerror(error));
+        return false;
+    }
+    int status;
+    pid_t waited;
+    do {
+        waited = waitpid(child, &status, 0);
+    } while (waited < 0 && errno == EINTR);
+    return waited == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+static int run_sequence(int nmax, const char *erdos_dir, const char *catalog,
+                        const char *workers)
 {
     int terms[MAX_TERMS_N - 3];
+    int previous = 0;
     for (int n = 4; n <= nmax; ++n) {
-        const int lower = lower_bound(n);
-        const int upper = upper_bound(n);
-        if (lower != upper || upper < 0) {
-            fprintf(stderr, "n=%d: upper and lower bounds do not certify a term (%d, %d).\n",
-                    n, lower, upper);
+        int palette = lower_bound(n);
+        if (previous > palette)
+            palette = previous;
+        if (n >= 14) {
+            /* At n=14 the general bound gives 12. At n=15 monotonicity
+             * supplies the previously computed term. Each proof driver
+             * is for exactly the palette checked here.
+             */
+            if (palette != n - 2 || !exclude_by_packing(n, erdos_dir, catalog, workers)) {
+                fprintf(stderr, "n=%d: packing exclusion did not complete successfully.\n", n);
+                return EXIT_FAILURE;
+            }
+            ++palette;
+        }
+
+        int value = -1;
+        if (n == 12 || n == 14) {
+            uint8_t constructed[MAX_EDGES];
+            cyclic_coloring(n - 1, constructed);
+            if (verify_coloring(n, constructed) == palette)
+                value = palette;
+        }
+        for (; value < 0 && palette <= MAX_COLORS; ++palette) {
+            if (!prepare_search(n, palette, 0))
+                return EXIT_FAILURE;
+            fprintf(stderr, "n=%d: looking for a coloring with at most %d colors\n", n, palette);
+            const bool found = (n >= 11 && find_upper_by_tabu()) ||
+                               find_coloring(0, 0) == FOUND;
+            if (found) {
+                value = verify_coloring(n, search.colors);
+                if (value != palette) {
+                    fprintf(stderr, "n=%d: coloring disagrees with the lower bound.\n", n);
+                    return EXIT_FAILURE;
+                }
+            }
+        }
+        if (value < 0) {
+            fprintf(stderr, "n=%d: no coloring found within the supported palette.\n", n);
             return EXIT_FAILURE;
         }
-        terms[n - 4] = lower;
+        terms[n - 4] = value;
+        previous = value;
+        fprintf(stderr, "n=%d: minimum %d\n", n, value);
     }
     for (int n = 4; n <= nmax; ++n)
         if (printf("%s%d", n == 4 ? "" : ", ", terms[n - 4]) < 0)
@@ -481,21 +588,24 @@ static int run_sequence(int nmax)
 int main(int argc, char **argv)
 {
     int n = MAX_TERMS_N;
-    if (argc == 1 || (argc == 2 && parse_decimal(argv[1], 4, MAX_TERMS_N, &n)))
-        return run_sequence(n);
-
     if ((argc == 4 || argc == 5) && strcmp(argv[1], "--search") == 0) {
         int palette;
-        int seconds = 60;
+        int seconds = 0;
         if (parse_decimal(argv[2], 4, MAX_VERTICES, &n) &&
             parse_decimal(argv[3], 1, MAX_COLORS, &palette) &&
             (argc == 4 || parse_decimal(argv[4], 0, 86400, &seconds)))
             return run_search(n, palette, seconds);
+    } else if (argc == 2 && parse_decimal(argv[1], 4, 13, &n)) {
+        return run_sequence(n, NULL, NULL, NULL);
+    } else if ((argc == 4 || argc == 5) && parse_decimal(argv[1], 14, MAX_TERMS_N, &n)) {
+        int workers;
+        if (argc == 4 || parse_decimal(argv[4], 1, 256, &workers))
+            return run_sequence(n, argv[2], argv[3], argc == 4 ? "6" : argv[4]);
     }
-
-    fprintf(stderr, "Usage: %s [NMAX (4..15)]\n"
+    fprintf(stderr, "Usage: %s NMAX (4..13)\n"
+                    "       %s NMAX (14..15) ERDOS_DIR STS15_FILE [WORKERS (1..256)]\n"
                     "       %s --search N (4..16) COLORS (1..16) [SECONDS (0..86400)]\n",
-            argv[0], argv[0]);
+            argv[0], argv[0], argv[0]);
     return EXIT_FAILURE;
 }
 
