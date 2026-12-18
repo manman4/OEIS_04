@@ -17,8 +17,10 @@
 //      - For t = 3, B = 31 (r = 1): 64-packing bit-parallel 5-subset + exception-row
 //        bitset exact cover (Batch31Solver).
 //      - For all other cases: component-partition exact cover with reusable buffers.
-//   4. Whenever an exact cover is found, reconstruct the full 13-coloring of K_15
-//      and directly verify all 1,365 K_4s for >= 5 distinct colors.
+//   4. Send packings that pass the B = 30 or B = 31 batch filters to the
+//      general exact-cover solver. Reconstruct candidate 13-colorings from
+//      its covers. Accept a candidate if every K_4 has at least 5 distinct
+//      colors, and reject it at the first violation.
 //
 // Build from the directory containing this file. Requires C++17, threads,
 // and compiler support for __uint128_t and bit builtins. No data files are needed.
