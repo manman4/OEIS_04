@@ -16,13 +16,21 @@ The definition in [Definitions](A403799Lean/A403799Lean/Definitions.lean) permit
 | 15, fast paths | `seven_bound`, `filter30`, `filter31`, `three_blocks`, `fast_threshold` | For three full classes, batch the cases with 30 and 31 triangles. Pass survivors to the general solver. |
 | Reconstruction | `compact_injective`, `pivot`, `reconstruction`, `projection15` | Expand compact keys, restore roles and test every candidate colouring. |
 
+### Representatives and reconstruction
+
+For order 14, `completion` and `link_types` give the rooted system and the four possible cycle types. In `lower14`, the permutation also acts on the colouring. The proof uses `push_triangles` to rederive the necessary conditions on a representative.
+
+For order 15, `class_count`, `anchors`, `pair_types` and `seventh` constrain the full classes. `SameKey` requires agreement after decoding both fixed classes and every remaining class. Theorems `family_collision` and `push_classes` allow `lower15` to apply `projection15` again on the representative. The fields of `Candidate15` include compatibility with fixed triples and the conclusions of `row_partition`, `star_limits`, `geometry31` and `project_masks`. A lift satisfying `Restores` recovers outside edges, bases and arms. By `reconstruction` a valid colouring must then pass. For a candidate rejected early, its original table is a possible lift (`restores_self`), and rejection still needs justification.
+
+Theorems `dp_profile` and `dp_exclusion` cover the alternative DP lower bound. Theorems `Count.packing_iff` and `Count.by_size` relate the optional independence polynomial to packing counts. Neither check is required by the twelve-term theorem.
+
 ## Finite verification boundary
 
 [FiniteChecks](A403799Lean/A403799Lean/Main.lean) records three inputs. These are mathematical statements about the checks carried out by the program. Running Lean does not ingest logs or execute C++.
 
 1. **tables** requires a passing colouring at each target. For 15 vertices the constructed 14-colouring passes all 1,365 four-sets.
-2. **fourteen** rules out `Survives14` for every rooted system. The full run generated 80 STS(15) representatives and the labelled orbit sum 60,281,712,691,200. Testing 1,200 roots generated 20,115 individual candidates and no surviving family. The projection only uses necessary conditions.
-3. **fifteen** rules out a passing reconstruction of any [Candidate15](A403799Lean/A403799Lean/Verification.lean) for each $`3\le t\le7`$ and $`30\le B\le35`$. The contract represents a reconstructed row assignment by its edge table and marks. The actual program iterates representatives, packings, component masks and their lifts. Completeness of the concrete enumerators, including canonicalization and mask operations, is part of the external verification.
+2. **fourteen** requires coverage of the root-deleted systems up to vertex permutations and excludes `Survives14` on the representatives. The full run generated 80 STS(15) representatives and the labelled orbit sum 60,281,712,691,200. Testing 1,200 roots generated 20,115 individual candidates and no surviving family. The projection only uses necessary conditions.
+3. **fifteen** requires coverage of full-class families via `SameKey` and excludes a passing reconstruction of any [Candidate15](A403799Lean/A403799Lean/Verification.lean) for each $`3\le t\le7`$ and $`30\le B\le35`$. The contract represents a reconstructed row assignment by its edge table and marks. The actual program iterates representatives, packings, component masks and their lifts. Completeness of the concrete enumerators, including canonicalization and mask operations, is part of the external verification.
 
 | $`t`$ | Representatives | Packings | Prefiltered | Covers | Valid |
 |---:|---:|---:|---:|---:|---:|

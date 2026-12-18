@@ -24,7 +24,7 @@ theorem completion {P M} (h : Rooted P M) : Completed (packed P) M := by
     exact h.1 p hp
   · intro v
     obtain ⟨e,he⟩ := card_eq_one.mp (h.2.2.2 v)
-    refine ⟨e,mem_filter.mp (by rw [he]; simp),?_⟩
+    refine ⟨e,mem_filter.mp (show e ∈ M.filter (v ∈ ·) by rw [he]; simp),?_⟩
     intro a ha
     have hit : a ∈ M.filter (v ∈ ·) := mem_filter.mpr ha
     rwa [he,mem_singleton] at hit

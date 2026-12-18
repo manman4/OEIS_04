@@ -13,7 +13,7 @@ lake build &&
 lake env lean A403799Lean/AxiomAudit.lean
 ```
 
-`A403799Lean.lean` が `Main.lean` を読み込む。`AxiomAudit.lean` は別に実行する。公理監査では `propext`、`Classical.choice`、`Quot.sound` と、定理の引数で受け取る有限検査結果を区別する。
+`A403799Lean.lean` が `Main.lean` と、配置数の別検算を扱う `PackingCounts.lean` を読み込む。`AxiomAudit.lean` は別に実行する。公理監査では `propext`、`Classical.choice`、`Quot.sound` と、定理の引数で受け取る有限検査結果を区別する。
 
 ## 何が証明されるか
 
@@ -27,6 +27,16 @@ theorem twelve_terms (h : FiniteChecks) :
     [a 4,a 5,a 6,a 7,a 8,a 9,a 10,a 11,a 12,a 13,a 14,a 15] =
       [5,5,5,7,7,8,9,10,11,12,13,14]
 ```
+
+## 探索の省略を正当化する定理
+
+| 対象 | 証明と利用箇所 |
+|---|---|
+| 小さい頂点数 | `SmallValues` の `dp_profile` と `dp_exclusion` は実際の色が動的計画法の遷移条件を満たすことと、表から下界が従うことを示す。`small_lower` は表を使わずに同じ下界を得る。 |
+| 14 頂点 | `completion` が根を加えた三つ組系の各点対の一意性を示す。`Alternating` と `Links` が交互閉路の4型を導く。`push_triangles` で代表に移し、`lower14` が必要条件を再構成する。 |
+| 15 頂点の平行類 | `ClassPairs` で空きマスの2型、`Seventh` で7番目の平行類の強制を示す。`class_count`、`anchors`、`extend_relabel` が3組からの拡張を支える。`family_collision` と `push_classes` を `lower15` で使う。 |
+| 15 頂点の行 | `RowParts` の `row_partition` と `Exceptional` の `star_limits`、`geometry31` で頂点分割と例外行を扱う。`key_exact` と `project_masks` が圧縮時の条件を示す。`Restores` の3種類の辺の情報から `reconstruction` が妥当性を復元する。 |
+| 配置数の別検算 | `Independence`、`LowDegree`、`Paths`、`PackingCounts` で削除再帰、成分ごとの積、道・閉路、配置数と各係数の対応を示す。`--verify-counts` は最終定理の仮定に含めない。 |
 
 ## 完了基準と仮定
 

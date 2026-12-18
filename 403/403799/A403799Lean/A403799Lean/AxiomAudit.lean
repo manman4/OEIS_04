@@ -178,6 +178,7 @@ import A403799Lean.PackingCounts
 #print axioms A403799.nine_to_twelve
 
 -- Main
+#print axioms A403799.completion
 #print axioms A403799.lower14
 #print axioms A403799.on_interval
 #print axioms A403799.twelve_terms
@@ -282,6 +283,8 @@ import A403799Lean.PackingCounts
 #print axioms A403799.midpoint_incident
 
 -- Verification
+#print axioms A403799.class_count
+#print axioms A403799.anchors
 #print axioms A403799.isolated_projection
 #print axioms A403799.bases_projection
 #print axioms A403799.arms_projection
