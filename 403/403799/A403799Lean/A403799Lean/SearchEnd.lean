@@ -1,4 +1,7 @@
 import A403799Lean.Catalogue
+import A403799Lean.BatchGate
+import A403799Lean.Tomita
+import A403799Lean.Reorder
 
 /-! The negative input only tests decodings of lifted compact covers.
 Neither a hidden colouring nor a forbidden-colouring hypothesis occurs
@@ -82,12 +85,55 @@ theorem lifted_projection (hf : Valid f) (h : Candidate15 f m) :
     simp only [weight,bottom_count hf]
     exact h.seven t i hi
 
+theorem paid_projection (hf : Valid f) (h : Candidate15 f m) :
+    let r := (allBlocks (classes f) (packed (extras f))).card - 30
+    Paid (keysOf (rest f) (raw f m)) 10 r r := by
+  let K := keysOf (rest f) (raw f m)
+  have zero (i : Label) (hi : i ∈ full f) :
+      defect f m i = 0 ∧ unmarked f m i = 0 ∧ excess f m i = 0 := by
+    have t := row_budget f m hf h.marks_ok i
+    have b : numCenters f i = 5 := (mem_filter.mp hi).2
+    omega
+  have sm (g : Stamp → ℕ) (v : Label → ℕ)
+      (eq : ∀ i, g (compress (raw f m i)) = v i) (z : ∀ i ∈ full f, v i = 0) :
+      ∑ k ∈ K, g k = ∑ i, v i := by
+    have inj := (lifted_projection hf h).injective
+    unfold K keysOf
+    rw [sum_image inj]
+    simp only [Function.comp_apply,eq]
+    apply sum_subset (subset_univ _)
+    intro i _ hn
+    exact z i (by simpa [rest] using hn)
+  have d (i) : (compress (raw f m i)).2.1 = defect f m i := by
+    change cost3 (raw f m i) / 3 = _
+    rw [(raw_costs hf h.marks_ok i).2.2]
+    omega
+  have pos : ∀ k ∈ K, 1 ≤ k.2.1 := by
+    intro k hk
+    obtain ⟨i,hi,rfl⟩ := mem_image.mp hk
+    simp only [Function.comp_apply,d]
+    exact (h.limits i hi).1
+  have tree := paid_sums K pos
+  rw [sm (fun k => k.2.1) (defect f m) d (fun i hi => (zero i hi).1),
+    sm (fun k => k.2.2.1) (unmarked f m) (fun i => (raw_costs hf h.marks_ok i).1)
+      (fun i hi => (zero i hi).2.1),
+    sm (fun k => k.2.2.2) (excess f m) (fun i => (raw_costs hf h.marks_ok i).2.1)
+      (fun i hi => (zero i hi).2.2),h.budget.2.2] at tree
+  simp only [packed_all,pack_card hf]
+  have u := h.budget.1
+  have x := h.budget.2.1
+  rw [show (allCherries f).card - 30 = ∑ i, unmarked f m i by omega]
+  rw [show (∑ i, excess f m i) = ∑ i, unmarked f m i by omega] at tree
+  exact tree
+
 /-- External tasks: cover uncoloured families and reject every
 generated lift on those representatives. -/
 def Negative15 := ∃ reps : Finset Bundle,
   Catalogue reps ∧
-  ∀ F ∈ reps, ∀ X, Packing F X → ∀ K, Ready F X K →
-    ∀ J R, Lifted F X K J R → passes (decode R) = false
+  ∀ F ∈ reps, ∀ X, Packing F X → Reached F X → ∀ K, Ready F X K →
+    FastGate (allBlocks F X) X F.card K →
+    Paid K 10 ((allBlocks F X).card - 30) ((allBlocks F X).card - 30) →
+    ∀ J R, Lifted F X K J R → ∃ q : Equiv.Perm Label, passes (decode (R ∘ q)) = false
 
 theorem lower15 (checked : Negative15) : ¬ Feasible 15 13 := by
   rintro ⟨f,hf⟩
@@ -100,9 +146,10 @@ theorem lower15 (checked : Negative15) : ¬ Feasible 15 13 := by
     rw [show classes c = relabelFamily p (classes f) from push_classes p f]
     exact hp
   obtain ⟨m,h⟩ := projection15 hc
-  have bad := test _ mem _ (packing_projection hc h) _ (ready_projection hc h)
-    _ _ (lifted_projection hc h)
-  rw [decode_passes hc m] at bad
+  have pack := packing_projection hc h
+  obtain ⟨q,bad⟩ := test _ mem _ pack (packing_visited pack) _ (ready_projection hc h)
+    (fast_projection hc h) (paid_projection hc h) _ _ (lifted_projection hc h)
+  rw [permuted_passes hc m q] at bad
   contradiction
 
 end A403799
