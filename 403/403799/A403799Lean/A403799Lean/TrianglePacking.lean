@@ -8,7 +8,7 @@ def Compatible {n : ℕ} (s t : Finset (Fin n)) : Prop := (s ∩ t).card ≤ 1
 def packed {n : ℕ} (P : Finset (PairSet n)) := P.image support
 
 theorem support_inj {n k} (c : Coloring n k) (hn : 4 ≤ n) (hc : Valid c) :
-    Set.InjOn support ↑(allCherries c) := by
+    Set.InjOn support (↑(allCherries c) : Set (PairSet n)) := by
   intro p hp q hq h
   obtain ⟨_,_,a⟩ := mem_biUnion.mp hp
   obtain ⟨_,_,b⟩ := mem_biUnion.mp hq
@@ -21,7 +21,7 @@ theorem extra_packing (f : Paint) (hf : Valid f) :
     (packed (extras f)).card + 5*(full f).card = (allCherries f).card ∧
     (∀ s ∈ packed (extras f), s.card = 3 ∧
       ∀ t ∈ packed (fixed f), Compatible s t) ∧
-    Set.Pairwise (↑(packed (extras f))) Compatible := by
+    Set.Pairwise (↑(packed (extras f)) : Set (Finset (Fin 15))) Compatible := by
   have ch : ∀ p ∈ allCherries f, Cherry f p := by
     intro p hp
     obtain ⟨_,_,a⟩ := mem_biUnion.mp hp
@@ -29,8 +29,8 @@ theorem extra_packing (f : Paint) (hf : Valid f) :
   refine ⟨?_,?_,?_⟩
   · rw [packed,card_image_iff.mpr]
     · exact extra_count f
-    · exact (support_inj f (by decide) hf).mono (show ↑(extras f) ⊆ (↑(allCherries f) : Set _) from
-        fun _ h => (mem_sdiff.mp h).1)
+    · intro x hx y hy eq
+      exact support_inj f (by decide) hf (mem_sdiff.mp hx).1 (mem_sdiff.mp hy).1 eq
   · intro s hs
     obtain ⟨p,hp,rfl⟩ := mem_image.mp hs
     obtain ⟨ap,bp⟩ := mem_sdiff.mp hp

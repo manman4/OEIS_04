@@ -21,7 +21,7 @@ theorem valid_rename (p : Equiv.Perm (Fin n)) (q : Equiv.Perm (Fin k))
         intro a b h
         ext x
         have := congrArg (fun t : Finset (Fin n) => p x ∈ t) h
-        simpa [mem_image_of_injective _ p.injective] using this
+        simpa [mem_image,p.injective.eq_iff] using this
       rw [card_image_of_injective _ inj]
       simp [edges,card_powersetCard,card_image_of_injective _ p.injective]
   have a := hc (s.image p) ((card_image_of_injective _ p.injective).trans hs)
