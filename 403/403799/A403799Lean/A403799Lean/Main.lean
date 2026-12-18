@@ -54,10 +54,56 @@ theorem completion {P M} (h : Rooted P M) : Completed (packed P) M := by
         exact (hit (mem_biUnion.mpr ⟨p,hp,mem_powersetCard.mpr ⟨le,sz⟩⟩)).elim
       exact sub _ a le
 
+/-- Delete the root and the triples already committed, including
+the link of the second point. Any remaining pair may be the pivot.
+All three pairs of its true completing triple are still available. -/
+def STSBranch (T : Blocks 14) (M : PairSet 14) : Prop :=
+  ∀ A ⊆ T, Peels (fun s e => e ∈ edges s) (fun s => s.card = 3)
+    (fun _ _ => True) (T \ A) ((edges univ \ M) \ A.biUnion edges)
+
+theorem sts_branch {T M} (h : Completed T M) : STSBranch T M := by
+  intro A sub
+  apply peel_cover
+  · exact fun _ hs => h.1 _ (mem_sdiff.mp hs).1
+  · intro s hs
+    obtain ⟨e,he,eq⟩ := exists_subset_card_eq
+      (show 2 ≤ s.card by rw [h.1 _ (mem_sdiff.mp hs).1]; decide)
+    exact ⟨e,mem_powersetCard.mpr ⟨he,eq⟩⟩
+  · intro s hs e he
+    obtain ⟨st,sa⟩ := mem_sdiff.mp hs
+    obtain ⟨es,sz⟩ := mem_powersetCard.mp he
+    have eu : e ∈ edges (univ : Finset (Fin 14)) := mem_powersetCard.mpr ⟨subset_univ _,sz⟩
+    have uniq := h.2.2.2 e eu
+    have one : s ∈ T ∪ M ∧ e ⊆ s := ⟨mem_union_left _ st,es⟩
+    refine mem_sdiff.mpr ⟨mem_sdiff.mpr ⟨eu,?_⟩,?_⟩
+    · intro em
+      have eq := uniq.unique one (show e ∈ T ∪ M ∧ e ⊆ e from ⟨mem_union_right _ em,Subset.refl _⟩)
+      have three := h.1 s st
+      rw [eq,sz] at three
+      contradiction
+    · intro ea
+      obtain ⟨t,ta,et⟩ := mem_biUnion.mp ea
+      have eq := uniq.unique one (show t ∈ T ∪ M ∧ e ⊆ t from
+        ⟨mem_union_left _ (sub ta),(mem_powersetCard.mp et).1⟩)
+      exact sa (eq.symm ▸ ta)
+  · intro e he
+    obtain ⟨eu,ea⟩ := mem_sdiff.mp he
+    obtain ⟨ep,em⟩ := mem_sdiff.mp eu
+    have sz := (mem_powersetCard.mp ep).2
+    obtain ⟨s,⟨sm,es⟩,uniq⟩ := h.2.2.2 e ep
+    have st : s ∈ T := by
+      refine (mem_union.mp sm).resolve_right (fun hm => em ?_)
+      have eq := eq_of_subset_of_card_le es (by rw [sz,h.2.1 s hm])
+      exact eq.symm ▸ hm
+    have hit : e ∈ edges s := mem_powersetCard.mpr ⟨es,sz⟩
+    refine ⟨s,⟨mem_sdiff.mpr ⟨st,fun sa => ea (mem_biUnion.mpr ⟨s,sa,hit⟩)⟩,hit⟩,?_⟩
+    intro t ht
+    exact uniq t ⟨mem_union_left _ (mem_sdiff.mp ht.1).1,(mem_powersetCard.mp ht.2).1⟩
+
 /-- Each representative is stored after deleting the chosen root.
 The matching is determined by the uncovered edges. -/
 def Negative14 := ∃ R : Finset (Blocks 14),
-  (∀ P M, Completed (packed P) M → LinkTypes P M →
+  (∀ P M, Completed (packed P) M → LinkTypes P M → STSBranch (packed P) M →
     ∃ Q ∈ R, ∃ p q : Equiv.Perm (Fin 14), relabel p (packed P) = relabel q Q) ∧
   ∀ P M, Rooted P M → packed P ∈ R → ¬ Survives14 P M
 
@@ -65,7 +111,7 @@ theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
   rintro ⟨f,hf⟩
   obtain ⟨R,cover,test⟩ := checked
   have h := (rooted_of_twelve hf).2.2
-  obtain ⟨Q,hQ,p,q,eq⟩ := cover _ _ (completion h) (link_types h)
+  obtain ⟨Q,hQ,p,q,eq⟩ := cover _ _ (completion h) (link_types h) (sts_branch (completion h))
   let c := push (p.trans q.symm) f
   have hc : Valid c := push_valid _ f hf
   have key : packed (allCherries c) = Q := by

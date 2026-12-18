@@ -26,11 +26,50 @@ def batchRow (T X : Blocks 15) (k : Stamp) : Prop :=
     (T.card = 31 → batchShape T a ∧
       row31 a.arms.card a.marks.card a.singles.card (uCost a) (xCost a))
 
+/-- The two batch solvers can reject a list if it has fewer than
+ten distinct entries or fails to cover all columns. A true compact
+cover rules out both tests, even after discarding every numeric cost. -/
+def BatchMasks (K : Finset Stamp) (C : Finset Token) : Prop :=
+  (K.image Prod.fst).card = 10 ∧
+  ∀ M : Finset (Finset Token), K.image Prod.fst ⊆ M →
+    (∀ a ∈ M, a ⊆ C) → 10 ≤ M.card ∧ M.biUnion id = C ∧
+      Peels (fun a x => x ∈ a) (fun a => a ∈ M) (fun _ _ => True) (K.image Prod.fst) C
+
+theorem mask_projection {f : Paint} {m : Mark} (hf : Valid f) (h : Candidate15 f m)
+    (ht : (full f).card = 3) :
+    BatchMasks (keysOf (rest f) (raw f m)) (board f) := by
+  let bit := fun i => (compress (raw f m i)).1
+  have pr := h.masks (Finset Token) bit (fun k x => token x ∈ k)
+    (fun i _ => token_correct hf m i)
+  have size : ((rest f).image bit).card = 10 := by
+    rw [pr.1,rest,card_sdiff_of_subset (subset_univ _),card_univ,Fintype.card_fin,ht]
+  unfold BatchMasks keysOf
+  rw [image_image]
+  refine ⟨size,?_⟩
+  intro M sub within
+  have bound := card_le_card sub
+  refine ⟨le_trans size.ge bound,Subset.antisymm ?_ ?_,peel_cover _ _ _ _ _ sub ?_ ?_ ?_⟩
+  · intro x hx
+    obtain ⟨a,ha,ax⟩ := mem_biUnion.mp hx
+    exact within a ha ax
+  · intro z hz
+    obtain ⟨x,rfl⟩ := token_onto z hz
+    obtain ⟨a,⟨ha,hit⟩,_⟩ := pr.2 x
+    exact mem_biUnion.mpr ⟨a,sub ha,hit⟩
+  · intro k hk
+    obtain ⟨i,hi,rfl⟩ := mem_image.mp hk
+    obtain ⟨x,hx⟩ := h.nonempty_rows i hi
+    exact ⟨token x,(token_correct hf m i x).mpr hx⟩
+  · exact fun a ha _ hx => within a (sub ha) hx
+  · intro z hz
+    obtain ⟨x,rfl⟩ := token_onto z hz
+    exact pr.2 x
+
 def FastGate (T X : Blocks 15) (t : ℕ) (K : Finset Stamp) : Prop :=
   t = 3 →
     (T.card = 30 → 10 ≤ (partitions5 T X).card) ∧
     (T.card = 31 → 8 ≤ (partitions5 T X).card) ∧
-    K.card = 10 ∧
+    BatchMasks K (slots T X (unusedEdges T)) ∧
     Peels usesSlot (batchRow T X) (fun _ _ => True) K (slots T X (unusedEdges T))
 
 theorem fast_projection {f : Paint} {m : Mark} (hf : Valid f) (h : Candidate15 f m) :
@@ -40,10 +79,9 @@ theorem fast_projection {f : Paint} {m : Mark} (hf : Valid f) (h : Candidate15 f
   rw [packed_all,class_count hf,pack_card hf,unused_projection]
   intro ht
   have le := card_le_card (active_subset hf)
-  obtain ⟨size,tree⟩ := compressed_branch hf h
+  have tree := (compressed_branch hf h).2
   refine ⟨fun hb => le_trans ((h.thresholds ht).1 hb) le,
-    fun hb => le_trans ((h.thresholds ht).2 hb) le,?_,strengthen_peels tree ?_⟩
-  · rw [size,rest,card_sdiff_of_subset (subset_univ _),card_univ,Fintype.card_fin,ht]
+    fun hb => le_trans ((h.thresholds ht).2 hb) le,mask_projection hf h ht,strengthen_peels tree ?_⟩
   · intro k hk
     obtain ⟨i,hi,rfl⟩ := mem_image.mp hk
     unfold batchRow

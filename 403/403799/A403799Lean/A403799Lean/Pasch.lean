@@ -1,4 +1,5 @@
 import A403799Lean.Orbits
+import Mathlib.Data.Finset.Prod
 
 /-! The rooted STS search uses the first two Pasch scores and the
 first pair whose third point is still unlabelled. Both tests depend
@@ -35,7 +36,7 @@ lemma increment_move (p : Lab) {P v e} (h : Increment P v e) :
   obtain ⟨z,a,b,c,d,he,A,B,C,D,sz,m⟩ := h
   have block (i j k : Fin 15) (t : ({i,j,k} : Finset (Fin 15)) ∈ P) :
       ({p i,p j,p k} : Finset (Fin 15)) ∈ relabel p P := by
-    simpa [transport] using mem_image_of_mem (transport p) t
+    simpa [transport,relabel] using mem_image_of_mem (transport p) t
   refine ⟨p z,p a,p b,p c,p d,?_,block _ _ _ A,block _ _ _ B,block _ _ _ C,block _ _ _ D,?_,?_⟩
   · simp [moveEvent,he,relabel,transport]
   · have t := card_image_of_injective ({z,a,b,c,d,e.2} : Finset (Fin 15)) p.injective
@@ -43,8 +44,18 @@ lemma increment_move (p : Lab) {P v e} (h : Increment P v e) :
     simpa [moveEvent] using t
   · simpa [moveEvent] using mem_image_of_mem p m
 
+noncomputable def increments (P : Blocks 15) (v : Fin 15) :=
+  (P.powerset ×ˢ (univ : Finset (Fin 15))).filter (Increment P v)
+
+lemma mem_increments {P v e} : e ∈ increments P v ↔ Increment P v e :=
+  by
+    rw [increments,mem_filter]
+    refine and_iff_right_of_imp ?_
+    rintro ⟨z,a,b,c,d,he,A,B,_⟩
+    exact mem_product.mpr ⟨mem_powerset.mpr (by rw [he]; exact insert_subset A (singleton_subset_iff.mpr B)),mem_univ _⟩
+
 noncomputable def paschScore (P : Blocks 15) (v : Fin 15) :=
-  (univ.filter (Increment P v)).card
+  (increments P v).card
 
 theorem pasch_invariant (p : Lab) (P : Blocks 15) (v : Fin 15) :
     paschScore (relabel p P) (p v) = paschScore P v := by
@@ -52,13 +63,13 @@ theorem pasch_invariant (p : Lab) (P : Blocks 15) (v : Fin 15) :
   unfold paschScore
   apply card_bij (fun e _ => moveEvent p e)
   · intro e he
-    exact mem_filter.mpr ⟨mem_univ _,increment_move p (mem_filter.mp he).2⟩
+    exact mem_increments.mpr (increment_move p (mem_increments.mp he))
   · intro e _ f _ eq
     simpa [event_undo] using congrArg (moveEvent p.symm) eq
   · intro e he
-    have h := increment_move p.symm (mem_filter.mp he).2
+    have h := increment_move p.symm (mem_increments.mp he)
     rw [relabel_undo,Equiv.symm_apply_apply] at h
-    exact ⟨_,mem_filter.mpr ⟨mem_univ _,h⟩,event_undo p.symm e⟩
+    exact ⟨_,mem_increments.mpr h,event_undo p.symm e⟩
 
 /-- Compare with the smallest score on the unused vertices. At the
 second position this is the second order statistic, including ties. -/
@@ -89,8 +100,9 @@ theorem sts_order_count (P Q : Blocks 15) (found : Q ∈ copies P) (ok : stsOrde
       (firstScores (fun i => paschScore P (p.symm i)) ∧ closureOrder (relabel p P)) ∧
         relabel p P = Q).card = (labellings P P).card := by
   refine Eq.trans ?_ (accepted_count P Q stsOrder found ok)
-  congr 1
-  ext p
-  simp only [mem_filter,order_iff]
+  apply congrArg Finset.card
+  apply filter_congr
+  intro p _
+  exact and_congr_left' (order_iff P p)
 
 end A403799
