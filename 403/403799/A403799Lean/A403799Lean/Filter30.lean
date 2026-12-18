@@ -17,6 +17,7 @@ theorem ordinary_profile {f : Paint} {m : Mark} (hf : Valid f) (hm : Marked f m)
   have b := row_budget f m hf hm i
   have d := max_defect f m hf hm i hi
   have r := mark_le f m hm i
+  simp only [u,x] at b
   unfold unmarked at u
   unfold excess at x
   refine ⟨by omega,by omega,?_,?_⟩
@@ -55,7 +56,8 @@ inductive Block (f : Paint) (s : Finset (Fin 15)) : Finset (PairSet 15) → Prop
   | bow {p q} (a : p ∈ inside f s) (b : q ∈ inside f s) (ne : p ≠ q) : Block f s {p,q}
   | mixed {p} (a : p ∈ inside f s) (out : s \ support p ∈ outside f) : Block f s {p}
 
-lemma block_unique {f : Paint} (hf : Valid f) {s} (h : s.card = 5)
+set_option maxHeartbeats 800000 in
+lemma block_unique {f : Paint} (hf : Valid f) {s : Finset (Fin 15)} (h : s.card = 5)
     {P} (a : Block f s P) : P = inside f s := by
   cases a with
   | bow x y ne => exact (five_points (by decide) hf h x y ne).2.2.symm
