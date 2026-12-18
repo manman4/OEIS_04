@@ -48,9 +48,13 @@ lemma center_inner {n k} {c : Coloring n k} {i : Fin k} {v : Fin n}
   exact (five_points (c := c) (s := freePoints c i) (p := p) (q := q)
     hn hc h a b ne).2.2.trans eq.symm
 
+def LastEdge {n k} (c : Coloring n k) (i : Fin k) : Prop :=
+  freePoints c i ∈ outside c
+
 lemma last_edge {n k} {c : Coloring n k} (hn : 4 ≤ n) (hc : Valid c) (i : Fin k)
     (h : n - 3*numCenters c i = 2) (w : spare c i = 1) :
-    freePoints c i ∈ outside c := by
+    LastEdge c i := by
+  unfold LastEdge
   have hex : ∃ e ∈ outside c, c e = i := by
     obtain ⟨e,he⟩ := card_pos.mp (show 0 < spare c i by omega)
     exact ⟨e,(mem_filter.mp he).1,(mem_filter.mp he).2⟩
@@ -103,9 +107,10 @@ lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     hj (rooted_of_twelve hf).1
   have hnum : 14 - 3*numCenters f j = 2 := congrArg (fun x : ℕ => 14-3*x) hj
   have hh := last_edge (n := 14) (k := 12) (c := f) (by decide) hf j hnum wj
-  unfold freePoints at hh
-  exact matchTail_intro (R := armSet f j) eq ((arms_size f j).trans hj)
-    (fun _ a _ b ne => arm_partition f (by decide) hf a b ne) hh
+  refine matchTail_intro (R := armSet f j) eq ((arms_size f j).trans hj)
+    (fun _ a _ b ne => arm_partition f (by decide) hf a b ne) ?_
+  change LastEdge f j
+  exact hh
 
 set_option maxHeartbeats 520000 in
 theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f) := by
