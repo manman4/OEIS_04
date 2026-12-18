@@ -4,12 +4,24 @@ import A403799Lean.Verification
 /-! A403799 on the interval 4..15, conditional on the explicit finite checks. -/
 namespace A403799
 
-def Negative14 := ∀ P M, Rooted P M → LinkTypes P M → ¬ Survives14 P M
+/-- Each representative is stored after deleting the chosen root.
+The matching is determined by the uncovered edges. -/
+def Negative14 := ∃ R : Finset (Blocks 14),
+  (∀ P M, Rooted P M → LinkTypes P M →
+    ∃ Q ∈ R, ∃ p q : Equiv.Perm (Fin 14), relabel p (packed P) = relabel q Q) ∧
+  ∀ P M, Rooted P M → packed P ∈ R → ¬ Survives14 P M
 
 theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
   rintro ⟨f,hf⟩
+  obtain ⟨R,cover,test⟩ := checked
   have h := (rooted_of_twelve hf).2.2
-  exact checked _ _ h (link_types h) (rooted_projection hf)
+  obtain ⟨Q,hQ,p,q,eq⟩ := cover _ _ h (link_types h)
+  let c := push (p.trans q.symm) f
+  have hc : Valid c := push_valid _ f hf
+  have key : packed (allCherries c) = Q := by
+    unfold c
+    rw [push_triangles _ f (by decide) hf,relabel_trans,eq,relabel_undo]
+  exact test _ _ (rooted_of_twelve hc).2.2 (key.symm ▸ hQ) (rooted_projection hc)
 
 structure FiniteChecks : Prop where
   tables : ∀ n, 4 ≤ n → n ≤ 15 → ∃ c : Coloring n (target n), passes c = true

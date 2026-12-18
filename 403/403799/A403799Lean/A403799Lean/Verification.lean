@@ -1,5 +1,5 @@
 import A403799Lean.OrdinaryBlocks
-import A403799Lean.Relabel
+import A403799Lean.Equivariance
 import A403799Lean.Exceptional
 import A403799Lean.ClassPairs
 import A403799Lean.Seventh
@@ -100,17 +100,43 @@ theorem distinct_rows {f : Paint} {m : Mark} (h : Candidate15 f m)
     Set.InjOn key ↑(rest f) :=
   compact_injective h.resources h.nonempty_rows key preserve
 
-/-- The external negative result is split by the two actual search indices.
-The Boolean table check is the final check after lifting compact covers. -/
-def Negative15 := ∀ t b : ℕ, (3 ≤ t ∧ t ≤ 7) → (30 ≤ b ∧ b ≤ 35) →
-  ∀ (f : Paint) (m : Mark), (full f).card = t → (allCherries f).card = b →
-    Candidate15 f m → passes f = false
+/-- The two fixed classes are part of the decoded key. -/
+def SameKey (F G : Finset (Blocks 15)) : Prop :=
+  ∃ (p q : Equiv.Perm (Fin 15)) (x y : Blocks 15) (A : Finset (Blocks 15)),
+    relabelFamily p F = insert x (insert y A) ∧
+    relabelFamily q G = insert x (insert y A)
+
+/-- Edge roles after undoing the ordering of the residual colours. -/
+def Restores (f g : Paint) : Prop :=
+  (∀ e ∈ outside f, g e = f e) ∧
+  (∀ v, ∀ p ∈ centered f v, g (base v p) = f (base v p)) ∧
+  (∀ i, ∀ p ∈ armSet f i, ∀ e ∈ p, g e = i)
+
+lemma restores_self (f : Paint) : Restores f f :=
+  ⟨fun _ _ => rfl,fun _ _ _ => rfl,fun _ _ hp => (arm_mem f hp).2⟩
+
+/-- Coverage and rejection are separate obligations. For a branch
+eliminated early the original edge table is itself a possible lift. -/
+def Negative15 := ∃ R : Finset (Finset (Blocks 15)),
+  (∀ f m, Candidate15 f m → ∃ G ∈ R, SameKey (classes f) G) ∧
+  ∀ t b : ℕ, (3 ≤ t ∧ t ≤ 7) → (30 ≤ b ∧ b ≤ 35) →
+    ∀ (f : Paint) (m : Mark), classes f ∈ R →
+    (full f).card = t → (allCherries f).card = b →
+    Candidate15 f m → ∃ g, Restores f g ∧ passes g = false
 
 theorem lower15 (checked : Negative15) : ¬ Feasible 15 13 := by
   rintro ⟨f,hf⟩
+  obtain ⟨R,cover,test⟩ := checked
   obtain ⟨m,h⟩ := projection15 hf
-  have bad := checked _ _ h.rangeT h.rangeB f m rfl rfl h
-  rw [(passes_iff f).mpr hf] at bad
+  obtain ⟨G,hG,p,q,x,y,A,left,right⟩ := cover f m h
+  let c := push (p.trans q.symm) f
+  have hc : Valid c := push_valid _ f hf
+  have eq : classes c = G := (push_classes _ f).trans (family_collision left right rfl)
+  have mem : classes c ∈ R := eq.symm ▸ hG
+  obtain ⟨l,d⟩ := projection15 hc
+  obtain ⟨g,⟨edge,bottom,arms⟩,bad⟩ := test _ _ d.rangeT d.rangeB c l mem rfl rfl d
+  have ok := reconstruction (g := g) (by decide) hc edge bottom arms
+  rw [(passes_iff g).mpr ok] at bad
   contradiction
 
 end A403799
