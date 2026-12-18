@@ -10,10 +10,10 @@ variable {V : Type} [DecidableEq V] (E : V → V → Prop) [DecidableRel E]
 
 def loadPoly (K : ℕ) (p : ℕ[X]) := crop K p.coeff
 def times (K : ℕ) (a b : CoeffTable) := crop K (convolution a b)
-def shifted (K : ℕ) (a b : CoeffTable) :=
+noncomputable def shifted (K : ℕ) (a b : CoeffTable) :=
   crop K (fun i => a i + times K (loadPoly K X) b i)
 
-def pathTable (K : ℕ) : ℕ → CoeffTable
+noncomputable def pathTable (K : ℕ) : ℕ → CoeffTable
   | 0 => loadPoly K 1
   | 1 => loadPoly K (1 + X)
   | n+2 => shifted K (pathTable K (n+1)) (pathTable K n)
@@ -98,14 +98,14 @@ theorem run_exists (irr : Irreflexive E) (K : ℕ) (S : Finset V) :
     obtain ⟨A,sub,⟨x,hx⟩,⟨y,hy⟩,apart⟩ := con
     obtain ⟨a,l⟩ := ih A ⟨sub,fun rev => (mem_sdiff.mp hy).2 (rev (mem_sdiff.mp hy).1)⟩
     obtain ⟨b,r⟩ := ih (S \ A) ⟨sdiff_subset,fun rev => (mem_sdiff.mp (rev (sub hx))).2 hx⟩
-    have h := GraphRun.split (disjoint_sdiff_self_left : Disjoint A (S \ A)) apart l r
+    have h := GraphRun.split (disjoint_sdiff_self_left.symm : Disjoint A (S \ A)) apart l r
     rw [union_sdiff_of_subset sub] at h
     exact ⟨_,h⟩
 
 theorem verify_counts {T : Blocks 15} {out : List (Blocks 15)}
     {a : CoeffTable} {lo hi k : ℕ} (low : lo ≤ k) (high : k ≤ hi)
-    (run : Trace joinable lo hi true 0 T out) (calc : GraphRun conflict hi T a) :
+    (run : Trace joinable lo hi true 0 T out) (result : GraphRun conflict hi T a) :
     (out.filter (fun P => decide (P.card = k))).length = a k :=
-  callback_count low high run (eval_run conflict conflict_sym conflict_irr calc)
+  callback_count low high run (eval_run conflict conflict_sym conflict_irr result)
 
 end A403799.Count
