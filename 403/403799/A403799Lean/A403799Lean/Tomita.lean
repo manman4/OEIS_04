@@ -50,7 +50,7 @@ theorem prefix_colours (sym : Symmetric R) {S r} (h : Prefix R S r) :
       · omega
     intro x hx y hy ne adj
     simp only
-    by_cases a : x ∈ S <;> by_cases b : y ∈ S <;> simp only [if_pos,if_neg,a,b]
+    by_cases a : x ∈ S <;> by_cases b : y ∈ S <;> simp only [if_pos,a,b]
     · exact ok x a y b ne adj
     · exact (lt x a).ne
     · exact (lt y b).ne'
