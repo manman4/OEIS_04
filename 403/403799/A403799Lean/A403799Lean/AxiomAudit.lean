@@ -9,6 +9,11 @@ import A403799Lean.PackingCounts
 #print axioms A403799.alternating_cycles
 #print axioms A403799.cycle_shapes
 
+-- Catalogue
+#print axioms A403799.partial_of_subset
+#print axioms A403799.family_trans
+#print axioms A403799.catalogue_complete
+
 -- Cherries
 #print axioms A403799.support_pair
 #print axioms A403799.Repeat.restrict
@@ -30,6 +35,15 @@ import A403799Lean.PackingCounts
 #print axioms A403799.extend_four
 #print axioms A403799.Repeat.mono
 #print axioms A403799.unique_on_small
+
+-- Compact
+#print axioms A403799.raw_star
+#print axioms A403799.centered_all
+#print axioms A403799.role_unique
+#print axioms A403799.token_correct
+#print axioms A403799.token_onto
+#print axioms A403799.within_board
+#print axioms A403799.compressed_branch
 
 -- Components
 #print axioms A403799.alone_base
@@ -136,6 +150,16 @@ import A403799Lean.PackingCounts
 #print axioms A403799.arm_partition
 #print axioms A403799.count310
 
+-- GeneratedRows
+#print axioms A403799.bottom_count
+#print axioms A403799.raw_costs
+#print axioms A403799.erase_parts
+#print axioms A403799.footprint_eq
+#print axioms A403799.raw_partition
+#print axioms A403799.centre_in
+#print axioms A403799.legal_projection
+#print axioms A403799.generated_rows
+
 -- Incidence
 #print axioms A403799.local_pair
 #print axioms A403799.degree_le
@@ -154,6 +178,13 @@ import A403799Lean.PackingCounts
 #print axioms A403799.Count.factor
 #print axioms A403799.Count.empty
 #print axioms A403799.Count.complete
+
+-- Lift
+#print axioms A403799.raw_write
+#print axioms A403799.decoder_hit
+#print axioms A403799.bottom_hit
+#print axioms A403799.decode_restores
+#print axioms A403799.decode_passes
 
 -- Links
 #print axioms A403799.mate_of_unique
@@ -182,6 +213,12 @@ import A403799Lean.PackingCounts
 #print axioms A403799.lower14
 #print axioms A403799.on_interval
 #print axioms A403799.twelve_terms
+
+-- Orbits
+#print axioms A403799.fibre_size
+#print axioms A403799.orbit_formula
+#print axioms A403799.accepted_count
+#print axioms A403799.labelled_mass
 
 -- OrdinaryBlocks
 #print axioms A403799.own_unique
@@ -213,6 +250,11 @@ import A403799Lean.PackingCounts
 #print axioms A403799.Count.path_value
 #print axioms A403799.Count.cycle_value
 
+-- Peeling
+#print axioms A403799.mem_remaining
+#print axioms A403799.peel_cover
+#print axioms A403799.image_cover
+
 -- Relabel
 #print axioms A403799.transport_trans
 #print axioms A403799.transport_undo
@@ -239,6 +281,20 @@ import A403799Lean.PackingCounts
 #print axioms A403799.block_size
 #print axioms A403799.region_total
 #print axioms A403799.row_partition
+
+-- SearchEnd
+#print axioms A403799.clean_full
+#print axioms A403799.ready_projection
+#print axioms A403799.lifted_projection
+#print axioms A403799.lower15
+
+-- SearchPacking
+#print axioms A403799.parallel_projection
+#print axioms A403799.fixed_blocks
+#print axioms A403799.packed_all
+#print axioms A403799.unused_projection
+#print axioms A403799.pack_card
+#print axioms A403799.packing_projection
 
 -- Seventh
 #print axioms A403799.saturated
@@ -291,4 +347,3 @@ import A403799Lean.PackingCounts
 #print axioms A403799.projection15
 #print axioms A403799.distinct_rows
 #print axioms A403799.restores_self
-#print axioms A403799.lower15

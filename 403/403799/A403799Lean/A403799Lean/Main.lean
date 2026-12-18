@@ -1,5 +1,6 @@
 import A403799Lean.RootedSearch
 import A403799Lean.SearchEnd
+import A403799Lean.Orbits
 
 /-! A403799 on the interval 4..15, conditional on the explicit finite checks. -/
 namespace A403799

@@ -1,4 +1,4 @@
-import A403799Lean.SearchPacking
+import A403799Lean.Catalogue
 
 /-! The negative input only tests decodings of lifted compact covers.
 Neither a hidden colouring nor a forbidden-colouring hypothesis occurs
@@ -85,18 +85,20 @@ theorem lifted_projection (hf : Valid f) (h : Candidate15 f m) :
 /-- External tasks: cover uncoloured families and reject every
 generated lift on those representatives. -/
 def Negative15 := ∃ reps : Finset Bundle,
-  (∀ F, ParallelFamily F → ∃ G ∈ reps, SameKey F G) ∧
+  Catalogue reps ∧
   ∀ F ∈ reps, ∀ X, Packing F X → ∀ K, Ready F X K →
     ∀ J R, Lifted F X K J R → passes (decode R) = false
 
 theorem lower15 (checked : Negative15) : ¬ Feasible 15 13 := by
   rintro ⟨f,hf⟩
   obtain ⟨reps,cover,test⟩ := checked
-  obtain ⟨G,hG,p,q,_,_,_,left,right⟩ := cover _ (parallel_projection hf)
-  let c := push (p.trans q.symm) f
-  have hc : Valid c := push_valid _ f hf
-  have eq : classes c = G := (push_classes _ f).trans (family_collision left right rfl)
-  have mem : classes c ∈ reps := eq.symm ▸ hG
+  have size := (parallel_projection hf).size
+  obtain ⟨p,hp⟩ := catalogue_complete hf cover (classes f) (Subset.refl _) (by omega) size.2
+  let c := push p f
+  have hc : Valid c := push_valid p f hf
+  have mem : classes c ∈ reps := by
+    rw [show classes c = relabelFamily p (classes f) from push_classes p f]
+    exact hp
   obtain ⟨m,h⟩ := projection15 hc
   have bad := test _ mem _ (packing_projection hc h) _ (ready_projection hc h)
     _ _ (lifted_projection hc h)
