@@ -77,7 +77,7 @@ flowchart LR
 
 | ID | 省略・置換した処理 | 保存するものと根拠 | 残す元の参照版・証拠 |
 | --- | --- | --- | --- |
-| S1 | 全グラフへDPを適用する代わりに、次数順のグラフに限定する。 | **最大値**。`exists_degree_ordered_copy` と `a_eq_sup_degree_ordered_partitionDP`。同次数の順序は自由で、同型類ごとに一意の代表を選ぶとは主張しない。 | [Enumeration.lean](A403114Lean/A403114Lean/Enumeration.lean) と [DegreeOrder.lean](A403114Lean/A403114Lean/DegreeOrder.lean)。 |
+| S1 | 全グラフへDPを適用する代わりに、次数順のグラフに限定する。 | **最大値**。`exists_degree_ordered_copy` と `a_eq_sup_degree_ordered_partitionDP`。各 `k ≤ n` で、k頂点の誘導部分グラフにわたる最大値が `a k` に等しいことは `a_le_iff_degree_ordered_induced_partitionDP` で示す。同次数の順序は自由で、同型類ごとに一意の代表を選ぶとは主張しない。 | [Enumeration.lean](A403114Lean/A403114Lean/Enumeration.lean) と [DegreeOrder.lean](A403114Lean/A403114Lean/DegreeOrder.lean)。 |
 | S2 | DPの全候補を最後まで走査せず、証明済み下界に達したら停止する。 | **各状態の値**。`partitionDPEarlyStop_eq_partitionDP`。正の同質集合サイズ上界は誘導部分グラフにも有効である。 | [SubsetDP.lean](A403114Lean/A403114Lean/SubsetDP.lean) と [EarlyStopDP.lean](A403114Lean/A403114Lean/EarlyStopDP.lean)。 |
 | S3 | 全28頂点グラフを直接列挙せず、小さい上界・実例と伝播を使う。C版の実行時には12・20頂点の証明を再実行しない。 | **上下界の一致による確定値**。上のU12・U20・F。実行が速くなっても、再利用した補題とE/Pへの依存は消えない。 | C/C++両実装、U12・U20の帰着、カタログと元のCNF・証明書・検査記録。 |
 | S4 | 固定辺から同質になれない4点集合のフラグを省く。 | **充足可能性**。`reducedTwentyCNF_equisatisfiable`。元のCNFと変数数・節リストが同一という主張ではない。 | [TwentyCNF.lean](A403114Lean/A403114Lean/TwentyCNF.lean) と [ReducedTwentyCNF.lean](A403114Lean/A403114Lean/ReducedTwentyCNF.lean)。 |

@@ -599,6 +599,8 @@ import A403114Lean
 
 #print axioms A403114.a_eq_sup_degree_ordered_partitionDP
 
+#print axioms A403114.a_le_iff_degree_ordered_induced_partitionDP
+
 -- Certified lower bounds and early termination of subset DP.
 #print axioms A403114.earlyStopMin_eq_of_minimum
 #print axioms A403114.ceiling_bound_le_cochromaticNumber

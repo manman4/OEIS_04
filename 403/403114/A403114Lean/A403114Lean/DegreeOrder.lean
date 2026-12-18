@@ -85,4 +85,33 @@ theorem a_eq_sup_degree_ordered_partitionDP (n : ℕ) :
   intro G _
   exact (partitionDP_eq_cochromaticNumber n G (by simp)).symm
 
+/-- For any `k ≤ n`, a bound on `a k` is equivalent to the same bound on the
+DP values of all induced k-vertex subgraphs of degree-ordered n-vertex graphs.
+Extend a k-vertex graph by isolated vertices and track its vertices through
+the degree ordering to recover it as an induced subgraph. -/
+theorem a_le_iff_degree_ordered_induced_partitionDP {k n b : ℕ} (h : k ≤ n) :
+    a k ≤ b ↔ ∀ (H : SimpleGraph (Fin n)), DegreeOrdered H →
+      ∀ f : Fin k ↪ Fin n, partitionDP n (H.comap f) ≤ b := by
+  classical
+  have hk : Fintype.card (Fin k) ≤ n := by simpa using h
+  constructor
+  · intro hb H _ f
+    rw [partitionDP_eq_cochromaticNumber _ _ hk]
+    exact a_le_iff.mp hb _
+  · intro hall
+    apply a_le_iff.mpr
+    intro G
+    let i := Fin.castLEEmb h
+    let X := G.map i
+    obtain ⟨H, ho, ⟨e⟩, _⟩ := exists_degree_ordered_copy X
+    let f : Fin k ↪ Fin n := ⟨fun u => e.symm (i u), e.symm.injective.comp i.injective⟩
+    have he : H.comap f = G := by
+      ext u v
+      change H.Adj (e.symm (i u)) (e.symm (i v)) ↔ G.Adj u v
+      rw [e.symm.map_adj_iff]
+      exact SimpleGraph.map_adj_apply
+    have hb := hall H ho f
+    rw [he, partitionDP_eq_cochromaticNumber _ _ hk] at hb
+    exact hb
+
 end A403114
