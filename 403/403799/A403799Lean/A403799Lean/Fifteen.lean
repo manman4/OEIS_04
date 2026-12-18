@@ -127,6 +127,8 @@ theorem max_defect (hc : Valid c) (hm : Marked c m) (i : Fin 13) (hi : i ∈ res
   rw [← add_sum_erase _ _ hi,(totals c m hc hm).2.2] at r
   rw [sum_const,card_erase_of_mem hi,rest,card_sdiff_of_subset (subset_univ _),
     card_univ,Fintype.card_fin,nsmul_eq_mul] at l
-  exact ⟨h i hi,by unfold rest at r; omega⟩
+  have lh : 13 - (full c).card - 1 ≤ ∑ j ∈ (rest c).erase i, defect c m j := by simpa [rest] using l
+  have hi7 := (case_bounds c hc).2.2.2
+  exact ⟨h i hi,by omega⟩
 
 end A403799
