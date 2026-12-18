@@ -200,14 +200,64 @@ theorem small_exclusions : ¬ Feasible 6 4 ∧ ¬ Feasible 7 6 ∧ ¬ Feasible 8
 /-- A DP table giving lower bounds for every transition is sound even
 when several component profiles have the same edge count. -/
 theorem dp_bound (N : ℕ) (D : ℕ → ℕ → ℕ) (init : D 0 0 = 0)
-    (step : ∀ i s e b, 2*e ≤ N+b → D (i+1) (s+e) ≤ D i s + cost N e b)
-    (S : Finset (Fin k)) (E B : Fin k → ℕ) (h : ∀ i ∈ S, 2*E i ≤ N+B i) :
+    (step : ∀ i s e b, i < k → s+e ≤ N.choose 2 → 2*b ≤ e → 2*e ≤ N+b →
+      D (i+1) (s+e) ≤ D i s + cost N e b)
+    (S : Finset (Fin k)) (E B : Fin k → ℕ) (h : ∀ i ∈ S, 2*B i ≤ E i ∧ 2*E i ≤ N+B i)
+    (tot : ∑ i ∈ S, E i ≤ N.choose 2) :
     D S.card (∑ i ∈ S, E i) ≤ ∑ i ∈ S, cost N (E i) (B i) := by
   induction S using Finset.induction_on with
   | empty => simp [init]
   | @insert i S hi ih =>
+    have sz := card_le_univ (insert i S)
+    rw [card_insert_of_notMem hi,Fintype.card_fin] at sz
+    rw [sum_insert hi,add_comm (E i)] at tot
     rw [card_insert_of_notMem hi,sum_insert hi,sum_insert hi,add_comm (E i),add_comm (cost ..)]
-    exact (step _ _ _ _ (h i (mem_insert_self ..))).trans
-      (Nat.add_le_add_right (ih fun j hj => h j (mem_insert_of_mem hj)) _)
+    obtain ⟨p,q⟩ := h i (mem_insert_self ..)
+    exact (step _ _ _ _ (by omega) tot p q).trans
+      (Nat.add_le_add_right (ih (fun j hj => h j (mem_insert_of_mem hj)) (by omega)) _)
+
+/-- Distinct cherries of the same colour share no edge. Consequently
+the C++ loops with b paths and e-2b singleton edges include every colour. -/
+lemma dp_profile (hn : 4 ≤ n) (hc : Valid c) (i : Fin k) :
+    2*(adjacent c i).card ≤ (fibre c i).card ∧
+    2*(fibre c i).card ≤ n+(adjacent c i).card := by
+  constructor
+  · have sub : (adjacent c i).biUnion id ⊆ fibre c i := by
+      intro e he
+      obtain ⟨p,hp,a⟩ := mem_biUnion.mp he
+      exact (mem_powersetCard.mp (mem_filter.mp hp).1).1 a
+    have s := card_le_card sub
+    have dis : Set.PairwiseDisjoint (↑(adjacent c i) : Set (PairSet n)) id := by
+      intro p hp q hq ne
+      apply disjoint_left.mpr
+      intro e he he'
+      have a := mem_filter.mp hp
+      have b := mem_filter.mp hq
+      have bound := triangles_linear hn hc (p := p) (q := q)
+        ⟨(pair_data c a.1).1,a.2⟩ ⟨(pair_data c b.1).1,b.2⟩ ne
+      have sz := (mem_powersetCard.mp (mem_filter.mp
+        ((mem_powersetCard.mp a.1).1 he)).1).2
+      have sube : e ⊆ support p ∩ support q := fun x hx => mem_inter.mpr
+        ⟨mem_biUnion.mpr ⟨e,he,hx⟩,mem_biUnion.mpr ⟨e,he',hx⟩⟩
+      have := card_le_card sube
+      omega
+    rw [card_biUnion dis] at s
+    have eq : ∀ p ∈ adjacent c i, (id p).card = 2 :=
+      fun _ hp => (mem_powersetCard.mp (mem_filter.mp hp).1).2
+    rw [sum_congr rfl eq] at s
+    simpa [mul_comm] using s
+  · have h := endpoint_bound (fibre c i)
+      (fun e he => (mem_powersetCard.mp (mem_filter.mp he).1).2)
+    exact h.trans (Nat.add_le_add_right (by simpa using card_le_univ (support (fibre c i))) _)
+
+theorem dp_exclusion (hn : 4 ≤ n) (D : ℕ → ℕ → ℕ) (init : D 0 0 = 0)
+    (step : ∀ i s e b, i < k → s+e ≤ n.choose 2 → 2*b ≤ e → 2*e ≤ n+b →
+      D (i+1) (s+e) ≤ D i s + cost n e b)
+    (cut : n.choose 4 < D k (n.choose 2)) : ¬ Feasible n k := by
+  rintro ⟨f,hf⟩
+  have h := dp_bound n D init step univ (fun i => (fibre f i).card)
+    (fun i => (adjacent f i).card) (fun i _ => dp_profile f hn hf i) (fibre_total f).le
+  rw [card_univ,Fintype.card_fin,fibre_total] at h
+  exact (not_lt.mpr (h.trans (double_count f hn hf))) cut
 
 end A403799
