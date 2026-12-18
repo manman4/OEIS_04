@@ -39,7 +39,7 @@ theorem trace_exists (R : V → V → Prop) [DecidableRel R] (lo hi : ℕ)
     · exact ⟨[],.stop (by tauto)⟩
     obtain ⟨v,hv⟩ := nonempty_iff_ne_empty.mpr (show S ≠ ∅ by tauto)
     obtain ⟨_,right⟩ := ih _ (erase_ssubset hv) n
-    obtain ⟨_,left⟩ := ih _ (ssubset_of_subset_of_ssubset
+    obtain ⟨_,left⟩ := ih _ (Finset.ssubset_of_subset_of_ssubset
       (filter_subset (R v) (S.erase v)) (erase_ssubset hv)) (n+1)
     exact ⟨_,.split hv (.call left) right⟩
 
