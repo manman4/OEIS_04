@@ -50,7 +50,7 @@ theorem no_outside_pair (hn : 4 ≤ n) (hc : Valid c) (hs : s.card = 5)
   intro q hq
   rw [mem_singleton]
   by_contra ne
-  have h := (five_points hn hc hs hp hq ne.symm).2.1
+  have h := (five_points hn hc hs hp hq (Ne.symm ne)).2.1
   have sub : s \ support p ⊆ support q := by
     intro x hx
     obtain ⟨a,b⟩ := mem_sdiff.mp hx
