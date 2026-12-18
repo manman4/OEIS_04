@@ -1,3 +1,5 @@
+import A403799Lean.Callback
+import A403799Lean.STSCheck
 import A403799Lean.Truncation
 import A403799Lean.Pasch
 import A403799Lean.Main
@@ -16,6 +18,21 @@ import A403799Lean.PackingCounts
 #print axioms A403799.mask_projection
 #print axioms A403799.fast_projection
 #print axioms A403799.paid_sums
+
+-- Callback
+#print axioms A403799.Count.trace_exists
+#print axioms A403799.Count.trace_exact
+#print axioms A403799.Count.callback_count
+
+-- Canonical
+#print axioms A403799.triple_order
+#print axioms A403799.key_injective
+#print axioms A403799.best_exists
+#print axioms A403799.copies_relabel
+#print axioms A403799.same_minimum
+#print axioms A403799.key_iff_iso
+#print axioms A403799.best_count
+#print axioms A403799.canonical_mass
 
 -- Catalogue
 #print axioms A403799.partial_of_subset
@@ -251,6 +268,17 @@ import A403799Lean.PackingCounts
 #print axioms A403799.accepted_count
 #print axioms A403799.labelled_mass
 
+-- OrderExists
+#print axioms A403799.map_triple
+#print axioms A403799.third_relabel
+#print axioms A403799.forced_unique
+#print axioms A403799.swap_forced
+#print axioms A403799.prefix_step
+#print axioms A403799.ordered_copy
+
+-- Ordered
+#print axioms A403799.order_candidates
+
 -- OrdinaryBlocks
 #print axioms A403799.own_unique
 #print axioms A403799.own_fan
@@ -341,6 +369,11 @@ import A403799Lean.PackingCounts
 -- RowPrefix
 #print axioms A403799.within_row
 #print axioms A403799.prefix_projection
+
+-- STSCheck
+#print axioms A403799.same_block
+#print axioms A403799.third_completion
+#print axioms A403799.stored_mass
 
 -- SearchEnd
 #print axioms A403799.clean_full

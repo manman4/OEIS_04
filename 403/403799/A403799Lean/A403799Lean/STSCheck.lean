@@ -1,11 +1,18 @@
 import A403799Lean.Canonical
-import A403799Lean.Main
+import A403799Lean.RootTransfer
 
 /-! The completed rooted systems used in the 14-vertex check satisfy
 the pair uniqueness needed for canonicalization. -/
 namespace A403799
 open Finset
 open scoped Classical
+
+/-- Blocks through the new point are encoded by their two old
+points. The last two clauses cover root pairs and old pairs. -/
+def Completed (T : Blocks 14) (M : PairSet 14) :=
+  (∀ s ∈ T, s.card = 3) ∧ (∀ e ∈ M, e.card = 2) ∧
+  (∀ v : Fin 14, ∃! e, e ∈ M ∧ v ∈ e) ∧
+  ∀ e ∈ edges (univ : Finset (Fin 14)), ∃! s, s ∈ T ∪ M ∧ e ⊆ s
 
 lemma same_block {T M} (h : Completed T M) {s t : Finset (Fin 15)}
     (hs : s ∈ adjoinRoot T M) (ht : t ∈ adjoinRoot T M) {x y : Fin 15} (ne : x ≠ y)

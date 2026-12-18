@@ -2,19 +2,12 @@ import A403799Lean.LinkSeed
 import A403799Lean.RootTransfer
 import A403799Lean.Ordered
 import A403799Lean.SearchEnd
-import A403799Lean.Orbits
+import A403799Lean.STSCheck
 
 /-! A403799 on the interval 4..15, conditional on the explicit finite checks. -/
 namespace A403799
 
 open Finset
-
-/-- Blocks through the new point are encoded by their two old
-points. The last two clauses cover root pairs and old pairs. -/
-def Completed (T : Blocks 14) (M : PairSet 14) :=
-  (∀ s ∈ T, s.card = 3) ∧ (∀ e ∈ M, e.card = 2) ∧
-  (∀ v : Fin 14, ∃! e, e ∈ M ∧ v ∈ e) ∧
-  ∀ e ∈ edges (univ : Finset (Fin 14)), ∃! s, s ∈ T ∪ M ∧ e ⊆ s
 
 theorem completion {P M} (h : Rooted P M) : Completed (packed P) M := by
   have two : ∀ e ∈ M, e.card = 2 := by
@@ -108,8 +101,8 @@ structure RootRecords (templates : Fin 4 → Blocks 14) (R : Finset (Blocks 15))
     (lab : Blocks 15 → Fin 15 → Equiv.Perm (Fin 15)) : Prop where
   links : LinkChecks templates
   keys : ∀ t T, seed14 (templates t) ⊆ T → Completed T fixedPairs →
-    STSBranch T fixedPairs → ∃ U ∈ R, ∃ p q : Equiv.Perm (Fin 15),
-      relabel p (adjoinRoot T fixedPairs) = relabel q U
+    STSBranch T fixedPairs → ∀ V, BestOrder (adjoinRoot T fixedPairs) V →
+      ∃ U ∈ R, ∃ W, BestOrder U W ∧ stsKey V = stsKey W
   root : ∀ U ∈ R, ∀ r, lab U r r = 0
   test : ∀ U ∈ R, ∀ r P M, Rooted P M →
     packed P = dropRoot (relabel (lab U r) U) → ¬ Ordered14 P M
@@ -132,11 +125,10 @@ theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
   have fm : outside c = fixedPairs := by unfold c; rw [push_outside b ga,fixed,hb]
   rw [fm] at ct
   rw [← push_triangles b _ (by decide) ga] at sub
-  obtain ⟨U,hu,p,q,key⟩ := data.keys t _ sub ct (sts_branch ct)
-  let u := p.trans q.symm
+  obtain ⟨V,hv⟩ := best_exists (third_completion ct)
+  obtain ⟨U,hu,W,hw,key⟩ := data.keys t _ sub ct (sts_branch ct) V hv
+  obtain ⟨u,eq⟩ := (key_iff_iso hv hw).mp key
   let r := u 0
-  have eq : relabel u (adjoinRoot (packed (allCherries c)) fixedPairs) = U :=
-    (sts_collision key).1
   obtain ⟨g,drop⟩ := root_transfer ct.1 (u.trans (lab U r)) (data.root U hu r)
   rw [relabel_trans,eq] at drop
   have valid := push_valid g c hc
