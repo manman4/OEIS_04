@@ -6,15 +6,14 @@ swapping two still unused positions. The prefix already fixed by the DFS
 continues to satisfy both its score and closure restrictions. -/
 namespace A403799
 open Finset
-abbrev Pt15 := Fin 15
 
 def ThirdUnique (P : Blocks 15) : Prop :=
-  ∀ a b c d : Pt15, a ≠ b → a ≠ c → b ≠ c → a ≠ d → b ≠ d →
-    ({a,b,c} : Finset Pt15) ∈ P → ({a,b,d} : Finset Pt15) ∈ P → c = d
+  ∀ a b c d : Fin 15, a ≠ b → a ≠ c → b ≠ c → a ≠ d → b ≠ d →
+    ({a,b,c} : Finset (Fin 15)) ∈ P → ({a,b,d} : Finset (Fin 15)) ∈ P → c = d
 
-lemma map_triple (p : Lab) {P : Blocks 15} {a b w : Pt15}
-    (h : ({a,b,w} : Finset Pt15) ∈ P) :
-    ({p a,p b,p w} : Finset Pt15) ∈ relabel p P := by
+lemma map_triple (p : Lab) {P : Blocks 15} {a b w : Fin 15}
+    (h : ({a,b,w} : Finset (Fin 15)) ∈ P) :
+    ({p a,p b,p w} : Finset (Fin 15)) ∈ relabel p P := by
   simpa [relabel,transport] using mem_image_of_mem (transport p) h
 
 lemma third_relabel (p : Lab) {P} (h : ThirdUnique P) : ThirdUnique (relabel p P) := by
@@ -25,9 +24,9 @@ lemma third_relabel (p : Lab) {P} (h : ThirdUnique P) : ThirdUnique (relabel p P
   exact p.symm.injective (h _ _ _ _ (p.symm.injective.ne ab) (p.symm.injective.ne ac)
     (p.symm.injective.ne bc) (p.symm.injective.ne ad) (p.symm.injective.ne bd) u v)
 
-def ForcedPoint (P : Blocks 15) (i w : Pt15) : Prop :=
-  ∃ a b : Pt15, a < b ∧ b < i ∧ i ≤ w ∧ ({a,b,w} : Finset Pt15) ∈ P ∧
-    ∀ x y z : Pt15, x < y → y < i → i ≤ z → ({x,y,z} : Finset Pt15) ∈ P →
+def ForcedPoint (P : Blocks 15) (i w : Fin 15) : Prop :=
+  ∃ a b : Fin 15, a < b ∧ b < i ∧ i ≤ w ∧ ({a,b,w} : Finset (Fin 15)) ∈ P ∧
+    ∀ x y z : Fin 15, x < y → y < i → i ≤ z → ({x,y,z} : Finset (Fin 15)) ∈ P →
       a < x ∨ (a = x ∧ b ≤ y)
 
 lemma forced_unique {P i w z} (u : ThirdUnique P) (hw : ForcedPoint P i w)
@@ -42,17 +41,17 @@ lemma forced_unique {P i w z} (u : ThirdUnique P) (hw : ForcedPoint P i w)
   exact u _ _ _ _ ab.ne (by omega) (by omega) (by omega) (by omega) h g
 
 def PrefixOrder (P : Blocks 15) (k : ℕ) : Prop :=
-  ∀ i : Pt15, i.val < k →
+  ∀ i : Fin 15, i.val < k →
     (i.val < 2 → ∀ j, i ≤ j → paschScore P i ≤ paschScore P j) ∧
     (∀ w, ForcedPoint P i w → w = i)
 
-lemma swap_forced {P : Blocks 15} {i j v w : Pt15} (ij : i ≤ j) (jv : j ≤ v)
+lemma swap_forced {P : Blocks 15} {i j v w : Fin 15} (ij : i ≤ j) (jv : j ≤ v)
     (h : ForcedPoint (relabel (Equiv.swap j v) P) i w) :
     ForcedPoint P i (Equiv.swap j v w) := by
   let p := Equiv.swap j v
-  have fix (x : Pt15) (lt : x < i) : p x = x :=
+  have fix (x : Fin 15) (lt : x < i) : p x = x :=
     Equiv.swap_apply_of_ne_of_ne (by omega) (by omega)
-  have ge (x : Pt15) (hx : i ≤ x) : i ≤ p x := by
+  have ge (x : Fin 15) (hx : i ≤ x) : i ≤ p x := by
     by_contra! bad
     have eq := fix _ bad
     rw [show p (p x) = x from Equiv.swap_apply_self ..] at eq
@@ -60,7 +59,7 @@ lemma swap_forced {P : Blocks 15} {i j v w : Pt15} (ij : i ≤ j) (jv : j ≤ v)
   obtain ⟨a,b,ab,bi,iw,e,first⟩ := h
   have back := map_triple (Equiv.swap j v).symm e
   rw [relabel_undo] at back
-  change ({p a,p b,p w} : Finset Pt15) ∈ P at back
+  change ({p a,p b,p w} : Finset (Fin 15)) ∈ P at back
   rw [fix a (lt_trans ab bi),fix b bi] at back
   refine ⟨a,b,ab,bi,ge w iw,back,?_⟩
   intro x y z xy yi iz hit
@@ -68,7 +67,7 @@ lemma swap_forced {P : Blocks 15} {i j v w : Pt15} (ij : i ≤ j) (jv : j ≤ v)
   rw [fix x (lt_trans xy yi),fix y yi] at forward
   exact first _ _ _ xy yi (ge z iz) forward
 
-lemma prefix_step {P : Blocks 15} (u : ThirdUnique P) (j : Pt15)
+lemma prefix_step {P : Blocks 15} (u : ThirdUnique P) (j : Fin 15)
     (h : PrefixOrder P j.val) :
     ∃ p : Lab, PrefixOrder (relabel p P) (j.val+1) := by
   classical
@@ -89,7 +88,7 @@ lemma prefix_step {P : Blocks 15} (u : ThirdUnique P) (j : Pt15)
   refine ⟨p,?_⟩
   intro i bound
   have ij : i ≤ j := by omega
-  have ge (x : Pt15) (hx : i ≤ x) : i ≤ p x := by
+  have ge (x : Fin 15) (hx : i ≤ x) : i ≤ p x := by
     by_cases a : x = j
     · simpa [p,a] using ij.trans jv
     by_cases b : x = v
