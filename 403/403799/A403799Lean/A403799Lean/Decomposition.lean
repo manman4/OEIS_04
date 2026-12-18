@@ -129,7 +129,7 @@ lemma local_contribution (hn : 4 ≤ n) (hc : Valid c) (v : Fin n) (i : Fin k) :
     ⟨fun h => (mem_powersetCard.mp (mem_filter.mp h).1).2,
      fun h => local_pair c (Subset.refl _) h⟩
   rw [sum_congr rfl h,sum_add_distrib,sum_ite_eq']
-  simp [mem,baseCount,← sum_filter]
+  simp [mem,baseCount]
 
 theorem decomposition (hn : 4 ≤ n) (hc : Valid c) (i : Fin k) :
     3*numCenters c i + missing c i + 2*(∑ v, baseCount c v i) + 2*spare c i = n := by
@@ -145,7 +145,7 @@ theorem decomposition (hn : 4 ≤ n) (hc : Valid c) (i : Fin k) :
   rw [covered,sum_biUnion (triangle_disjoint c hn hc),allCherries,
     sum_biUnion (center_disjoint c)] at hs
   have hf : ∀ p, ∑ e ∈ triEdges p, val e = ((triEdges p).filter fun e => c e = i).card := by
-    intro p; simp [val,← sum_filter]
+    intro p; simp [val]
   simp only [hf,local_contribution c hn hc,sum_add_distrib] at hs
   have id : (∑ v, if deg c v i = 2 then 2 else 0) = 2*numCenters c i := by
     rw [← sum_filter]; simp [numCenters,mul_comm]
