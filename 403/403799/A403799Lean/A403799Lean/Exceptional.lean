@@ -86,9 +86,13 @@ lemma remainder_five (hf : Valid f) {v : Point} (hv : v ∈ holes f i) (k : ℕ)
   · obtain ⟨e,he⟩ := card_eq_one.mp (show (loose f i).card = 1 from
       (show spare f i = 1 by omega))
     obtain ⟨p,hp⟩ := card_pos.mp (show 0 < (armSet f i).card by omega)
-    have he' := mem_filter.mp (show e ∈ loose f i by rw [he]; simp)
-    exact ⟨_,erase_subset p _,by rw [card_erase_of_mem hp]; omega,
-      Or.inr ⟨p,hp,rfl,e,he,own_mix (c := f) (i := i) (p := p) (e := e) (by decide) hf hp he'.1 he'.2⟩⟩
+    have he' : e ∈ outside f ∧ f e = i := by
+      have mem : e ∈ loose f i := he.symm ▸ mem_singleton_self e
+      unfold loose at mem
+      exact mem_filter.mp mem
+    refine ⟨(armSet f i).erase p,erase_subset p _,?_,Or.inr ⟨p,hp,rfl,e,he,?_⟩⟩
+    · rw [card_erase_of_mem hp]; omega
+    · exact own_mix (c := f) (i := i) (p := p) (e := e) (by decide) hf hp he'.1 he'.2
 
 def Geometry31 (f : Paint) (m : Mark) (i : Fin 13) :=
   (ordinary f m i ∧ ∃ S, ThreeBlocks f i S) ∨
