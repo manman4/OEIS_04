@@ -53,14 +53,14 @@ lemma triple_ne {a b c : Pt15} (sz : ({a,b,c} : Finset Pt15).card = 3) :
   · rintro rfl; simp only [insert_idem] at sz; exact (le a c).not_gt (by omega)
   · rintro rfl; rw [insert_eq_of_mem (by simp : a ∈ ({b,a} : Finset Pt15))] at sz
     exact (le b a).not_gt (by omega)
-  · rintro rfl; simp only [insert_idem] at sz; exact (le a b).not_gt (by omega)
+  · rintro rfl; rw [insert_eq_of_mem (mem_singleton_self b)] at sz; exact (le a b).not_gt (by omega)
 
 theorem table_exists {T M} (h : Completed T M) : ∃ t, ThirdTable (adjoinRoot T M) t := by
   have ex (a b : Pt15) : ∃ w, a ≠ b → ({a,b,w} : Finset Pt15) ∈ adjoinRoot T M := by
     by_cases ab : a = b
     · exact ⟨a,fun bad => (bad ab).elim⟩
     obtain ⟨A,m,x,y⟩ := pair_covered h ab
-    have y' := mem_erase.mpr ⟨ab.symm,y⟩
+    have y' := mem_erase.mpr ⟨Ne.symm ab,y⟩
     obtain ⟨w,hw⟩ := card_eq_one.mp (show ((A.erase a).erase b).card = 1 by
       rw [card_erase_of_mem y',card_erase_of_mem x,third_size h A m])
     exact ⟨w,fun _ => by rw [← hw,insert_erase y',insert_erase x]; exact m⟩
