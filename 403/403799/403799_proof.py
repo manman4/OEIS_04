@@ -27,9 +27,14 @@ TOTAL_LINE = re.compile(r"packings=(\d+) checked=(\d+) nonempty=(\d+) covers=(\d
 def compile_solver(directory, build, name):
     source = directory / f"{PREFIX}{name}.cpp"
     exe = build / name
+    # On macOS, pair the compiler and C++ headers from the selected
+    # Apple SDK. A clang++ earlier on PATH may belong to Conda.
+    compiler = ["clang++"]
+    if sys.platform == "darwin":
+        compiler = ["/usr/bin/xcrun", "--sdk", "macosx", "clang++"]
     subprocess.run(
         [
-            "clang++", "-O3", "-std=c++17", "-Wall", "-Wextra", "-Wpedantic",
+            *compiler, "-O3", "-std=c++17", "-Wall", "-Wextra", "-Wpedantic",
             "-Wconversion", "-Wshadow", "-Werror", str(source), "-o", str(exe),
         ],
         check=True,
