@@ -29,6 +29,10 @@ theorem mask_tests (s t : Face) :
     (Count.conflict s t ↔ s ≠ t ∧ ¬ Disjoint (edges s) (edges t)) := by
   simp only [joinable,Count.conflict,compatible_iff_edge_disjoint,and_self]
 
+theorem extraPool_by_edges (A : Bundle) (s : Face) :
+    s ∈ extraPool A ↔ s.card = 3 ∧ ∀ t ∈ A.biUnion id, Disjoint (edges s) (edges t) := by
+  simp [extraPool,mem_powersetCard,compatible_iff_edge_disjoint]
+
 /-- At a fixed point, erasing the point leaves mutually disjoint pairs. -/
 theorem incident_capacity (S : Blocks 15) (sz : ∀ s ∈ S, s.card = 3)
     (co : Set.Pairwise (↑S : Set Face) Compatible) (v : Point) :
@@ -186,7 +190,7 @@ theorem batch_capacity (h : Packing F X) {s : Face} (hs : s.card = 5) :
     intro q wq
     rw [mem_singleton]
     by_contra ne
-    have eq := (five_union h hs wp wq ne.symm).1
+    have eq := (five_union h hs wp wq (Ne.symm ne)).1
     have inc : s \ p ⊆ q := by
       intro x hx
       obtain ⟨xs,xp⟩ := mem_sdiff.mp hx
@@ -217,5 +221,17 @@ theorem paid_sorted_break {K : Finset Stamp} {d u x : ℕ} (paid : Paid K d u x)
   | step _ _ guard _ =>
     have := (guard i hk).1
     omega
+
+/-- Both scans filter the same sorted row list by column, then skip the
+already examined prefix. Ties in the other sort fields do not matter. -/
+theorem paid_column_break {K : Finset Stamp} {d u x : ℕ} (paid : Paid K d u x)
+    (rows pre : List Stamp) (col : Token) (r : Stamp) (rs : List Stamp)
+    (sorted : rows.Pairwise (fun i j => i.2.1 ≤ j.2.1))
+    (column : rows.filter (fun k => decide (col ∈ k.1)) = pre ++ (r :: rs))
+    (cut : d - (K.card - 1) < r.2.1) :
+    ∀ i ∈ r :: rs, i ∉ K := by
+  have sub := sorted.filter (fun k => decide (col ∈ k.1))
+  rw [column,List.pairwise_append] at sub
+  exact paid_sorted_break paid r rs sub.2.1 cut
 
 end A403799

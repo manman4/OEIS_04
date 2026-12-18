@@ -1,3 +1,5 @@
+import A403799Lean.Tabu
+import A403799Lean.PackingGuards
 import A403799Lean.AxisKeys
 import A403799Lean.PaschCount
 import A403799Lean.ClassKeys
@@ -510,3 +512,25 @@ import A403799Lean.PackingCounts
 #print axioms A403799.projection15
 #print axioms A403799.distinct_rows
 #print axioms A403799.restores_self
+#print axioms A403799.compatible_iff_edge_disjoint
+#print axioms A403799.mask_tests
+#print axioms A403799.extraPool_by_edges
+#print axioms A403799.incident_capacity
+#print axioms A403799.block_size_three
+#print axioms A403799.packing_linear
+#print axioms A403799.packing_capacity
+#print axioms A403799.five_union
+#print axioms A403799.within_five_le_two
+#print axioms A403799.batch_capacity
+#print axioms A403799.paid_sorted_break
+#print axioms A403799.paid_column_break
+#print axioms A403799.split_occurrences
+#print axioms A403799.update_occurrences
+#print axioms A403799.update_distinct
+#print axioms A403799.untouched
+#print axioms A403799.update_energy
+#print axioms A403799.energy_zero_iff
+#print axioms A403799.zero_after_move
+#print axioms A403799.Count.connected_degree_pos
+#print axioms A403799.Count.connected_pair_complete
+#print axioms A403799.Count.regular_of_min_ne_one

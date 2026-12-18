@@ -8,3 +8,5 @@ import A403799Lean.PaschCount
 import A403799Lean.ClassKeys
 import A403799Lean.GraphRun
 import A403799Lean.AxisKeys
+import A403799Lean.PackingGuards
+import A403799Lean.Tabu
