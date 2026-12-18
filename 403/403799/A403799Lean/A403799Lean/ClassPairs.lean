@@ -10,6 +10,7 @@ abbrev Cell := PairSet 15 × PairSet 15
 def zeros (f : Paint) (i j : Fin 13) :=
   ((armSet f i) ×ˢ (armSet f j)).filter fun z => Disjoint (support z.1) (support z.2)
 
+set_option maxHeartbeats 500000 in
 lemma zero_degree (hf : Valid f) (hj : j ∈ full f) (ne : i ≠ j)
     {p} (hp : p ∈ armSet f i) :
     ((armSet f j).filter fun q => Disjoint (support p) (support q)).card = 2 := by
@@ -18,15 +19,14 @@ lemma zero_degree (hf : Valid f) (hj : j ∈ full f) (ne : i ≠ j)
   have sz := (triple_in (arm_mem f hp).1).2
   have part : A.biUnion F = support p := by
     ext v
+    simp only [mem_biUnion,F,mem_inter]
     constructor
-    · intro h
-      obtain ⟨_,_,e⟩ := mem_biUnion.mp h
-      exact (mem_inter.mp e).1
+    · rintro ⟨_,_,h,_⟩; exact h
     · intro h
       obtain ⟨q,hq,hv⟩ := mem_biUnion.mp
         (show v ∈ A.biUnion support by rw [show A = armSet f j from rfl,
           (parallel_cover f hf hj).2]; simp)
-      exact mem_biUnion.mpr ⟨q,hq,mem_inter.mpr ⟨h,hv⟩⟩
+      exact ⟨q,hq,h,hv⟩
   have dis : Set.PairwiseDisjoint (↑A : Set (PairSet 15)) F :=
     fun _ h _ g e => (arm_partition f (by decide) hf h g e).mono inter_subset_right inter_subset_right
   have cnt : ∀ q ∈ A, (if Disjoint (support p) (support q) then 1 else 0) + (F q).card = 1 := by
@@ -77,7 +77,8 @@ lemma fiber_matching {X Y : Type} [DecidableEq X] [DecidableEq Y]
       by rw [card_erase_of_mem hit,two x hx])
     have eq : ∀ z, z ∈ S ∧ (g z = g x ∧ z ≠ x) ↔ z = y := by
       intro z
-      rw [← mem_singleton,← hy,mem_erase,mem_filter]
+      have eq' : z = y ↔ z ∈ ({y} : Finset X) := mem_singleton.symm
+      rw [eq',← hy,mem_erase,mem_filter]
       tauto
     exact ⟨y,(eq y).mpr rfl,fun z => (eq z).mp⟩
   obtain ⟨a,ma,e⟩ := mate_of_unique S (fun x y => g y = g x ∧ y ≠ x)

@@ -20,15 +20,11 @@ lemma saturated {f : Paint} (hf : Valid f) (ht : (full f).card = 7) :
   have out : outside f = ∅ := card_eq_zero.mp (by omega)
   have rem : extras f = ∅ := card_eq_zero.mp (by omega)
   intro e he
-  have hit : e ∈ covered f := by
-    by_contra no
-    have x : e ∈ outside f := mem_sdiff.mpr ⟨he,no⟩
-    rw [out] at x; contradiction
+  unfold outside at out
+  unfold extras at rem
+  have hit := (sdiff_eq_empty_iff_subset.mp out) he
   obtain ⟨p,hp,ep⟩ := mem_biUnion.mp hit
-  have fixp : p ∈ fixed f := by
-    by_contra no
-    have x : p ∈ extras f := mem_sdiff.mpr ⟨hp,no⟩
-    rw [rem] at x; contradiction
+  have fixp := (sdiff_eq_empty_iff_subset.mp rem) hp
   obtain ⟨i,hi,a⟩ := mem_biUnion.mp fixp
   exact ⟨i,hi,p,a,ep⟩
 
@@ -50,7 +46,7 @@ theorem seventh {f : Paint} (hf : Valid f) (ht : (full f).card = 7) (i) (hi : i 
       by_cases same : w = v
       · rwa [same]
       let e : Finset (Fin 15) := {v,w}
-      have z : e.card = 2 := by simp [e,same.symm]
+      have z : e.card = 2 := by simp [e,Ne.symm same]
       have es : e ⊆ s := by
         intro x hx; simp [e] at hx; rcases hx with rfl|rfl <;> assumption
       obtain ⟨j,hj,q,hq,eq⟩ := saturated hf ht e (mem_powersetCard.mpr ⟨subset_univ _,z⟩)
