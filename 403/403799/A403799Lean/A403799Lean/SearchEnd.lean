@@ -47,6 +47,7 @@ lemma clean_full (hf : Valid f) (hm : Marked f m) {i} (hi : i ∈ full f) :
   rw [bottom_count hf]
   have le := single_le_sum (s := univ) (f := fun w => baseCount f w i)
     (fun _ _ => Nat.zero_le _) (mem_univ v)
+  change baseCount f v i ≤ ∑ w, baseCount f w i at le
   omega
 
 theorem ready_projection (hf : Valid f) (h : Candidate15 f m) :

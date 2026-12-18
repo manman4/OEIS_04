@@ -1,5 +1,5 @@
 import A403799Lean.RootedSearch
-import A403799Lean.Verification
+import A403799Lean.SearchEnd
 
 /-! A403799 on the interval 4..15, conditional on the explicit finite checks. -/
 namespace A403799
