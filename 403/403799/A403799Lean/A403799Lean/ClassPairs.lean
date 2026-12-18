@@ -33,14 +33,17 @@ lemma zero_degree (hf : Valid f) (hj : j ∈ full f) (ne : i ≠ j)
     have ub := triangles_linear (by decide) hf (triple_in (arm_mem f hp).1)
       (triple_in (arm_mem f hq).1) (fun e => ne (arm_unique f (e ▸ hp) hq))
     unfold F
-    rw [disjoint_iff_inter_eq_empty,← card_eq_zero]
-    split <;> omega
+    split_ifs with hd
+    · rw [disjoint_iff_inter_eq_empty.mp hd]; rfl
+    · have nz := mt disjoint_iff_inter_eq_empty.mpr hd
+      have pos := card_pos.mpr (nonempty_iff_ne_empty.mpr nz)
+      omega
   have eq := sum_congr (s₁ := A) rfl cnt
   rw [sum_add_distrib,← card_biUnion dis,part,sz,← sum_filter] at eq
   have cardA : A.card = 5 := (parallel_cover f hf hj).1
   simp only [sum_const,nsmul_eq_mul,Nat.cast_id,mul_one,cardA] at eq
-  change (A.filter _).card = 2
-  omega
+  change (A.filter (fun q => Disjoint (support p) (support q))).card = 2
+  exact Nat.add_right_cancel (show (A.filter (fun q => Disjoint (support p) (support q))).card + 3 = 2 + 3 from eq)
 
 lemma zero_row (hf : Valid f) (hj : j ∈ full f) (ne : i ≠ j)
     {p} (hp : p ∈ armSet f i) :
