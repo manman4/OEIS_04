@@ -5,9 +5,8 @@ import A403799Lean.ClassPairs
 import A403799Lean.Seventh
 import A403799Lean.UpperBounds
 
-/-! The finite search contract. A table on edges serves as a lossless
-encoding of a fully reconstructed choice of arm, base and outside colours.
-No condition refers to the sequence value. -/
+/-! Necessary conditions before projection to the uncoloured search
+in SearchPacking and SearchEnd. -/
 namespace A403799
 open Finset
 
@@ -138,29 +137,5 @@ def Restores (f g : Paint) : Prop :=
 
 lemma restores_self (f : Paint) : Restores f f :=
   ⟨fun _ _ => rfl,fun _ _ _ => rfl,fun _ _ hp => (arm_mem f hp).2⟩
-
-/-- Coverage and rejection are separate obligations. For a branch
-eliminated early the original edge table is itself a possible lift. -/
-def Negative15 := ∃ R : Finset (Finset (Blocks 15)),
-  (∀ f m, Candidate15 f m → ∃ G ∈ R, SameKey (classes f) G) ∧
-  ∀ t b : ℕ, (3 ≤ t ∧ t ≤ 7) → (30 ≤ b ∧ b ≤ 35) →
-    ∀ (f : Paint) (m : Mark), classes f ∈ R →
-    (full f).card = t → (allCherries f).card = b →
-    Candidate15 f m → ∃ g, Restores f g ∧ passes g = false
-
-theorem lower15 (checked : Negative15) : ¬ Feasible 15 13 := by
-  rintro ⟨f,hf⟩
-  obtain ⟨R,cover,test⟩ := checked
-  obtain ⟨m,h⟩ := projection15 hf
-  obtain ⟨G,hG,p,q,x,y,A,left,right⟩ := cover f m h
-  let c := push (p.trans q.symm) f
-  have hc : Valid c := push_valid _ f hf
-  have eq : classes c = G := (push_classes _ f).trans (family_collision left right rfl)
-  have mem : classes c ∈ R := eq.symm ▸ hG
-  obtain ⟨l,d⟩ := projection15 hc
-  obtain ⟨g,⟨edge,bottom,arms⟩,bad⟩ := test _ _ d.rangeT d.rangeB c l mem rfl rfl d
-  have ok := reconstruction (g := g) (by decide) hc edge bottom arms
-  rw [(passes_iff g).mpr ok] at bad
-  contradiction
 
 end A403799
