@@ -23,7 +23,8 @@ def relabelFamily {n} (p : Equiv.Perm (Fin n)) (F : Finset (Blocks n)) :=
 
 lemma relabel_trans {n} (p q : Equiv.Perm (Fin n)) (P : Blocks n) :
     relabel (p.trans q) P = relabel q (relabel p P) := by
-  simp [relabel,image_image,Function.comp_def,transport_trans]
+  rw [relabel,relabel,relabel,image_image]
+  exact image_congr (fun s _ => transport_trans p q s)
 
 lemma relabel_undo {n} (p : Equiv.Perm (Fin n)) (P : Blocks n) :
     relabel p.symm (relabel p P) = P := by
@@ -46,7 +47,8 @@ theorem family_collision {F G : Finset (Blocks 15)} {p q : Equiv.Perm (Fin 15)}
   have t : relabelFamily q.symm (relabelFamily q G) = G := by
     simp [relabelFamily,image_image,Function.comp_def,relabel_undo]
   rw [t] at h
-  simpa [relabelFamily,image_image,Function.comp_def,relabel_trans] using h
+  rw [← h,relabelFamily,relabelFamily,relabelFamily,image_image]
+  exact image_congr (fun s _ => relabel_trans p q.symm s)
 
 /-- Transporting an old extension gives a legal extension of the new
 representative; this also handles choosing just three anchor classes. -/
@@ -54,7 +56,7 @@ theorem extend_relabel {F H G : Finset (Blocks 15)} {p : Equiv.Perm (Fin 15)}
     (sub : F ⊆ H) (eq : relabelFamily p F = G) :
     G ⊆ relabelFamily p H ∧ (relabelFamily p H).card = H.card := by
   rw [← eq]
-  refine ⟨image_mono sub,card_image_of_injective _ ?_⟩
+  refine ⟨image_mono _ sub,card_image_of_injective _ ?_⟩
   exact Function.LeftInverse.injective (fun P => relabel_undo p P)
 
 def rowKey (f : Paint) (m : Mark) (i : Fin 13) :=
