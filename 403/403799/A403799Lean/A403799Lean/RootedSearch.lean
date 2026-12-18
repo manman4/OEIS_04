@@ -48,6 +48,18 @@ lemma center_inner {n k} {c : Coloring n k} {i : Fin k} {v : Fin n}
   exact (five_points (c := c) (s := freePoints c i) (p := p) (q := q)
     hn hc h a b ne).2.2.trans eq.symm
 
+lemma last_edge {n k} {c : Coloring n k} (hn : 4 ≤ n) (hc : Valid c) (i : Fin k)
+    (h : n - 3*numCenters c i = 2) (w : spare c i = 1) :
+    freePoints c i ∈ outside c := by
+  have hex : ∃ e ∈ outside c, c e = i := by
+    obtain ⟨e,he⟩ := card_pos.mp (show 0 < spare c i by omega)
+    exact ⟨e,(mem_filter.mp he).1,(mem_filter.mp he).2⟩
+  obtain ⟨e,a,b⟩ := hex
+  have he := outside_free (c := c) (e := e) (i := i) a b
+  have eq := eq_of_subset_of_card_le he ((free_size hn hc i).trans
+    (h.trans (alone_outside a).1.symm)).le
+  rw [← eq]; exact a
+
 set_option maxHeartbeats 420000 in
 lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     {j} (hj : numCenters f j = 4) (wj : spare f j = 1) :
@@ -82,16 +94,7 @@ lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     leftover (allCherries f \ U) ∈ outside f
   rw [← eq,arms_size,hj]
   refine ⟨rfl,fun _ a _ b ne => arm_partition f (by decide) hf a b ne,?_⟩
-  obtain ⟨e,he⟩ := card_pos.mp (show 0 < ((outside f).filter fun e => f e = j).card by
-    change 0 < spare f j; omega)
-  obtain ⟨a,b⟩ := mem_filter.mp he
-  have id : e = freePoints f j := by
-    apply eq_of_subset_of_card_le
-    · exact outside_free (c := f) (e := e) (i := j) a b
-    · rw [free_size (c := f) (by decide) hf,hj,(alone_outside (c := f) (e := e) a).1]
-  change freePoints f j ∈ outside f
-  rw [← id]
-  exact a
+  exact last_edge (c := f) (by decide) hf j (by rw [hj]) wj
 
 set_option maxHeartbeats 520000 in
 theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f) := by
@@ -139,7 +142,6 @@ theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f
   · intro i _ j _ ne
     exact disjoint_left.mpr fun _ a b => ne (arm_unique f a b)
   · intro i hi j hj ne
-    dsimp only
     rw [eq i hi,eq j hj]
     exact center_disjoint f (mem_univ _) (mem_univ _) (fun e => ne (vinj hi hj e))
   · intro D sub p hp hno hs
