@@ -5,7 +5,9 @@ If a seventh class exists, its five triangles are the entire list. -/
 namespace A403799
 open Finset
 
-def residual (f : Paint) (i : Fin 13) :=
+open scoped Classical
+set_option maxHeartbeats 650000
+noncomputable def residual (f : Paint) (i : Fin 13) :=
   ((univ : Finset (Fin 15)).powersetCard 3).filter fun s =>
     ∀ j ∈ (full f).erase i, ∀ p ∈ armSet f j, Compatible s (support p)
 
@@ -20,11 +22,13 @@ lemma saturated {f : Paint} (hf : Valid f) (ht : (full f).card = 7) :
   intro e he
   have hit : e ∈ covered f := by
     by_contra no
-    exact notMem_empty e (out ▸ (show e ∈ outside f from mem_sdiff.mpr ⟨he,no⟩))
+    have x : e ∈ outside f := mem_sdiff.mpr ⟨he,no⟩
+    rw [out] at x; contradiction
   obtain ⟨p,hp,ep⟩ := mem_biUnion.mp hit
   have fixp : p ∈ fixed f := by
     by_contra no
-    exact notMem_empty p (rem ▸ (show p ∈ extras f from mem_sdiff.mpr ⟨hp,no⟩))
+    have x : p ∈ extras f := mem_sdiff.mpr ⟨hp,no⟩
+    rw [rem] at x; contradiction
   obtain ⟨i,hi,a⟩ := mem_biUnion.mp fixp
   exact ⟨i,hi,p,a,ep⟩
 
