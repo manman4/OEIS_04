@@ -24,11 +24,12 @@
 // and compiler support for __uint128_t and bit builtins. No data files are needed.
 //   clang++ -O3 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror \
 //           -pthread 403799_01.cpp -o 403799_01
-//   ./403799_01 [--threads N] [--upper-only] [--t6] [--t5] [--t4] [--t3]
-//                   [--min-b B] [--max-b B] [--max-reps N] [--timeout SEC]
-//                [--count-only | --verify-counts]
+//   ./403799_01 --upper-only [--timeout SEC]
+//   ./403799_01 [--threads N] [--t6] [--t5] [--t4] [--t3]
+//               [--min-b B] [--max-b B] [--max-reps N] [--timeout SEC]
+//               [--count-only | --verify-counts]
 // With no case flags, run all cases (also verify the upper bound in proof mode).
-// --t6 enables both t = 6 and t = 7. --upper-only accepts --timeout.
+// --t6 enables both t = 6 and t = 7.
 // N for --threads is 1..256. For --max-reps, 0 means all representatives.
 // B is in 30..35. --timeout is cooperative, in seconds (0 means unlimited).
 
@@ -45,6 +46,7 @@
 #include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <random>
@@ -61,7 +63,6 @@ namespace {
 constexpr size_t N = 15;
 constexpr uint16_t FULL15 = (1u << N) - 1u;
 constexpr size_t NUM5 = 3003; // C(15, 5)
-constexpr size_t WORDS5 = (NUM5 + 63) / 64; // 47
 
 using Tri = std::array<uint8_t, 3>;
 using PClass = std::array<Tri, 5>;
@@ -92,16 +93,25 @@ inline uint16_t tri_vmask(const Tri& t) {
     return static_cast<uint16_t>((1u << t[0]) | (1u << t[1]) | (1u << t[2]));
 }
 
-bool verify_k15_coloring(const std::array<std::array<uint8_t, N>, N>& col) {
+enum class ColoringCheck { malformed, too_few_colors, valid };
+
+template <size_t K>
+ColoringCheck verify_k15_coloring(const std::array<std::array<uint8_t, N>, N>& col) {
+    static_assert(K > 0 && K <= std::numeric_limits<unsigned>::digits);
+    // Check all edges before shifting by a color or rejecting a K_4.
+    for (size_t a = 0; a < N; ++a)
+        for (size_t b = a + 1; b < N; ++b)
+            if (col[a][b] >= K || col[a][b] != col[b][a]) return ColoringCheck::malformed;
+
     for (size_t a = 0; a < N; ++a)
         for (size_t b = a + 1; b < N; ++b)
             for (size_t c = b + 1; c < N; ++c)
                 for (size_t d = c + 1; d < N; ++d) {
-                    uint32_t m = (1u << col[a][b]) | (1u << col[a][c]) | (1u << col[a][d]) |
+                    unsigned m = (1u << col[a][b]) | (1u << col[a][c]) | (1u << col[a][d]) |
                                  (1u << col[b][c]) | (1u << col[b][d]) | (1u << col[c][d]);
-                    if (__builtin_popcount(m) < 5) return false;
+                    if (__builtin_popcount(m) < 5) return ColoringCheck::too_few_colors;
                 }
-    return true;
+    return ColoringCheck::valid;
 }
 
 // ============================================================================
@@ -398,11 +408,6 @@ struct SolverWorkspace {
     std::array<std::vector<Component>, N> comps_by_lo;
     std::vector<CompactRow> rows;
     std::array<std::vector<uint32_t>, 80> col_rows;
-    // Fast B=30 buffers (zero malloc)
-    std::array<uint64_t, WORDS5> active5{};
-    std::array<uint16_t, 16> out_vm{};
-    std::array<uint16_t, 20> ex_vm{};
-    std::array<uint16_t, 35> all_vm{};
 
     SolverWorkspace() {
         for (auto& v : comps_by_lo) v.reserve(256);
@@ -509,7 +514,11 @@ bool reconstruct_and_verify(const std::vector<PClass>& pcs,
                 }
             }
             for (size_t i = 0; i < B; ++i) {
-                uint8_t v = center_of[i];
+                const uint8_t v = center_of[i];
+                if (v >= N || std::find(tris[i].begin(), tris[i].end(), v) == tris[i].end()) {
+                    std::cerr << "ERROR: exact cover produced an invalid triangle center.\n";
+                    std::abort();
+                }
                 uint8_t x = 255, y = 255;
                 for (uint8_t u : tris[i]) {
                     if (u != v) { if (x == 255) x = u; else y = u; }
@@ -518,7 +527,12 @@ bool reconstruct_and_verify(const std::vector<PClass>& pcs,
                 col[v][y] = col[y][v] = ch_col[i];
                 col[x][y] = col[y][x] = ba_col[i];
             }
-            if (verify_k15_coloring(col)) ok_found = true;
+            const auto result = verify_k15_coloring<13>(col);
+            if (result == ColoringCheck::malformed) {
+                std::cerr << "ERROR: exact cover produced an incomplete or invalid coloring.\n";
+                std::abort();
+            }
+            ok_found = result == ColoringCheck::valid;
             return;
         }
         for (size_t k = 0; k < matches[ci].size(); ++k) {
@@ -1758,17 +1772,13 @@ bool prove_upper_bound_k14(const std::atomic<bool>& stop_flag) {
 
         if (energy == 0) {
             std::array<std::array<uint8_t, N>, N> mat{};
-            uint32_t used_mask = 0;
             for (size_t i = 0; i < N; ++i) {
                 mat[i][i] = 255;
                 for (size_t j = i + 1; j < N; ++j) {
-                    uint8_t c = col[edge_id[i][j]];
-                    if (c >= K) return false;
-                    mat[i][j] = mat[j][i] = c;
-                    used_mask |= (1u << c);
+                    mat[i][j] = mat[j][i] = col[edge_id[i][j]];
                 }
             }
-            if (!verify_k15_coloring(mat) || __builtin_popcount(used_mask) > static_cast<int>(K)) {
+            if (verify_k15_coloring<K>(mat) != ColoringCheck::valid) {
                 std::cerr << "ERROR: direct 14-coloring verification failed!\n";
                 return false;
             }
@@ -1938,7 +1948,8 @@ constexpr unsigned MAX_THREADS = 256;
 constexpr std::array<size_t, 8> EXPECTED_REPS = {0, 0, 0, 251, 13933, 9719, 49, 7};
 
 void print_usage(std::ostream& out, const char* program) {
-    out << "Usage: " << program << " [--threads N] [--upper-only] [--t6] [--t5] [--t4] [--t3]\n"
+    out << "Usage: " << program << " --upper-only [--timeout SEC]\n"
+        << "       " << program << " [--threads N] [--t6] [--t5] [--t4] [--t3]\n"
         << "       [--min-b B] [--max-b B] [--max-reps N] [--timeout SEC]\n"
         << "       [--count-only | --verify-counts]\n"
         << "Threads: 1..256. B: 30..35. --max-reps 0 and --timeout 0 mean unlimited.\n"
@@ -2029,10 +2040,21 @@ int main(int argc, char** argv) {
         print_usage(std::cerr, argv[0]);
         return 1;
     };
+    std::string_view search_option;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
-        if (arg == "--upper-only") upper_only = true;
-        else if (arg == "--t6") run_t6 = true;
+        if (arg == "--upper-only") {
+            upper_only = true;
+            continue;
+        }
+        if (arg == "--timeout") {
+            if (i + 1 == argc || !read_timeout(argv[++i], timeout_sec))
+                return invalid_argument(arg);
+            continue;
+        }
+
+        search_option = arg;
+        if (arg == "--t6") run_t6 = true;
         else if (arg == "--t5") run_t5 = true;
         else if (arg == "--t4") run_t4 = true;
         else if (arg == "--t3") run_t3 = true;
@@ -2050,12 +2072,14 @@ int main(int argc, char** argv) {
         } else if (arg == "--max-b") {
             if (i + 1 == argc || !read_integer(argv[++i], size_t{30}, size_t{35}, max_b))
                 return invalid_argument(arg);
-        } else if (arg == "--timeout") {
-            if (i + 1 == argc || !read_timeout(argv[++i], timeout_sec))
-                return invalid_argument(arg);
         } else {
             return invalid_argument(arg);
         }
+    }
+    if (upper_only && !search_option.empty()) {
+        std::cerr << "ERROR: --upper-only cannot be combined with " << search_option << "\n";
+        print_usage(std::cerr, argv[0]);
+        return 1;
     }
     if (min_b > max_b) return invalid_argument("--min-b exceeds --max-b");
     if (count_only && verify_counts) return invalid_argument("--count-only with --verify-counts");
