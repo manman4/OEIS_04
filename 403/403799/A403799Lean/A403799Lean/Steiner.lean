@@ -22,9 +22,8 @@ lemma incident_triangle {p : PairSet n} (h : Cherry c p) (v : Fin n) :
       · intro he
         obtain ⟨x,hx,rfl⟩ := mem_image.mp he
         obtain ⟨hne,hx⟩ := mem_erase.mp hx
-        exact mem_filter.mpr ⟨mem_powersetCard.mpr ⟨by simp [hv,hx],by simp [hne.symm]⟩,by simp⟩
+        exact mem_filter.mpr ⟨mem_powersetCard.mpr ⟨by intro a ha; simp at ha; rcases ha with rfl | rfl <;> assumption,by simp [hne.symm]⟩,by simp⟩
     rw [eq,card_image_iff.mpr,card_erase_of_mem hv,h.2]
-    · rfl
     · intro x hx y _ e
       change x ∈ (support p).erase v at hx
       change ({v,x} : Finset (Fin n)) = {v,y} at e
@@ -47,7 +46,7 @@ lemma outside_parity (hn : 4 ≤ n) (hc : Valid c) (v : Fin n) :
     ext e; simp [star_mem,edges,and_comm]
   let f := fun e : Finset (Fin n) => if v ∈ e then 1 else 0
   have aux : ∀ s : PairSet n, ∑ e ∈ s, f e = (s.filter (v ∈ ·)).card := by
-    intro s; simp [f,← sum_filter]
+    intro s; simp [f]
   have a := sum_sdiff sub (f := f)
   rw [aux,aux (edges univ),eq,star_card,covered,sum_biUnion (triangle_disjoint c hn hc)] at a
   have per : ∀ p ∈ allCherries c, ∑ e ∈ triEdges p, f e = if v ∈ support p then 2 else 0 := by
@@ -97,7 +96,7 @@ theorem rooted_of_twelve {f : Coloring 14 12} (hf : Valid f) :
     by_contra ne
     have lt := sum_lt_sum (s := univ) (f := fun _ => 1)
       (g := fun v => ((outside f).filter (v ∈ ·)).card) (fun w _ => pos w)
-      ⟨v,mem_univ _,lt_of_le_of_ne (pos v) ne.symm⟩
+      ⟨v,mem_univ _,lt_of_le_of_ne (pos v) (Ne.symm ne)⟩
     rw [deg] at lt
     norm_num at lt
     omega

@@ -6,11 +6,10 @@ open Finset
 variable {n k : ℕ}
 
 def passes (c : Coloring n k) : Bool :=
-  ((univ : Finset (Fin n)).powersetCard 4).all fun s =>
-    decide (5 ≤ ((edges s).image c).card)
+  decide (∀ s ∈ (univ : Finset (Fin n)).powersetCard 4, 5 ≤ ((edges s).image c).card)
 
 theorem passes_iff (c : Coloring n k) : passes c = true ↔ Valid c := by
-  simp [passes,Valid,Finset.all_eq_true,mem_powersetCard]
+  simp [passes,Valid,mem_powersetCard]
 
 theorem upper (c : Coloring n k) (ok : passes c = true) : a n ≤ k :=
   le_iff.mpr ⟨c,(passes_iff c).mp ok⟩
