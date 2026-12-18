@@ -60,7 +60,7 @@ def LinkTypes (P : Finset (PairSet 14)) (M : PairSet 14) :=
 set_option maxHeartbeats 650000 in
 theorem link_types {P M} (h : Rooted P M) : LinkTypes P M := by
   obtain ⟨a,ha,edge⟩ := root_mates h
-  have apart : ∀ p ∈ P, ∀ e ∈ M, e ⊈ support p := by
+  have apart : ∀ p ∈ P, ∀ e ∈ M, ¬ e ⊆ support p := by
     intro p hp e he sub
     rw [h.2.2.1] at he
     exact (mem_sdiff.mp he).2 (mem_biUnion.mpr ⟨p,hp,

@@ -231,6 +231,10 @@ lemma dp_profile (hn : 4 ≤ n) (hc : Valid c) (i : Fin k) :
       intro p hp q hq ne
       apply disjoint_left.mpr
       intro e he he'
+      change p ∈ adjacent c i at hp
+      change q ∈ adjacent c i at hq
+      change e ∈ p at he
+      change e ∈ q at he'
       have a := mem_filter.mp hp
       have b := mem_filter.mp hq
       have bound := triangles_linear hn hc (p := p) (q := q)
