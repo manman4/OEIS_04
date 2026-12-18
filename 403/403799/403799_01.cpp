@@ -1,45 +1,50 @@
-// Self-contained C++17 proof of OEIS A403799 (Erdos Problem #136):
-//   a(n) = f(n, 4, 5) = minimum number of colors to edge-color K_n so that
-//   every K_4 subgraph contains at least 5 distinct colors.
+// OEIS A403799, the Erdős–Gyárfás function f(n, 4, 5) (Erdős Problem 136).
+// The goal is to minimize the number of edge colors of K_n subject to each
+// K_4 seeing at least five distinct colors.
 //
-// Proves all 12 exact terms a(4..15) = 5, 5, 5, 7, 7, 8, 9, 10, 11, 12, 13, 14
-// with zero external dependencies:
-//   - n = 4..13: explicit colorings verified across all C(n,4) K_4s +
-//                4-set double-counting DP (n=6..8) + cherry-to-isolated-K_2
-//                injection lemma (n=9..12) + equality refutation (n=13).
-//   - n = 14:    self-contained enumeration of all 80 non-isomorphic STS(15)
-//                with Orbit-Stabilizer verification against OEIS A030128
-//                (60,281,712,691,200), exhaustive check of all 1,200 rooted
-//                STS(15)s (0 survivors), and GK_14 verification (1,001 K_4s).
-//   - n = 15:    explicit 14-coloring verified across all 1,365 K_4s +
-//                exhaustive exclusion of 13-colorings across all t = 7..3
-//                parallel-class configurations and 30 <= B <= 35 packings
-//                (258,652,896 packings, 20,976 exact covers, 0 valid colorings;
-//                with optional independent independence-polynomial cross-check
-//                via --verify-counts).
+// By default, verify a(4)..a(15) and print all twelve terms on the last line.
+//   - n = 4..13: verify explicit colorings and prove lower bounds by
+//     double counting (n = 6..8), the cherry lemma (n = 9..12), and the
+//     equality case of that lemma (n = 13). For n = 4,5, five colors are
+//     required by the definition.
+//   - n = 14: enumerate STS(15), check the 15 root choices of each of the
+//     80 representatives, and verify the 13-color construction. Compare
+//     the orbit–stabilizer sum to the known labeled count (A030128(15)).
+//   - n = 15: generate and verify a 14-coloring, then exclude 13 colors over
+//     all t = 3..7 and B = 30..35. The t = 3 filters for B = 30 and B = 31
+//     pass surviving packings to the general exact-cover solver. Candidate
+//     colorings reconstructed from its covers are checked against the K_4
+//     condition, stopping at the first violation.
 //
-// Build & run (directory-independent, no external dependencies):
+// Build from this file's directory with a compiler supporting C++17,
+// threads, __uint128_t, and bit builtins. No data files are needed.
 //   clang++ -O3 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror \
-//           -pthread prove_a403799.cpp -o prove_a403799
-//   ./prove_a403799 [--threads N] [--n4-13] [--n14] [--n15] [--n15-upper]
-//                   [--t6] [--t5] [--t4] [--t3] [--min-b B] [--max-b B]
-//                   [--max-reps N] [--timeout SEC] [--count-only] [--verify-counts]
+//           -pthread 403799_01.cpp -o 403799_01
+//   ./403799_01 --threads 8
+//   ./403799_01 --help
+// --timeout applies cooperatively to the n = 15 stage. Zero means unlimited.
+// --verify-counts compares two packing counts for t = 3..6 in a separate run.
 
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cerrno>
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <random>
 #include <set>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
 #include <utility>
@@ -89,10 +94,13 @@ Mat build_gk12() {
 }
 
 bool verify_coloring(size_t n, int k, const Mat& col, int& used_out, int& k4_out) {
-    if (col.size() < n) return false;
-    uint32_t used_mask = 0;
-    for (size_t i = 0; i < n; ++i) {
+    if (n < 4 || n > 13 || k < 1 || k > std::numeric_limits<unsigned>::digits || col.size() < n)
+        return false;
+    for (size_t i = 0; i < n; ++i)
         if (col[i].size() < n) return false;
+
+    unsigned used_mask = 0;
+    for (size_t i = 0; i < n; ++i) {
         for (size_t j = i + 1; j < n; ++j) {
             int c = col[i][j];
             if (c != col[j][i] || c < 0 || c >= k) return false;
@@ -104,7 +112,7 @@ bool verify_coloring(size_t n, int k, const Mat& col, int& used_out, int& k4_out
         for (size_t b = a + 1; b < n; ++b)
             for (size_t c = b + 1; c < n; ++c)
                 for (size_t d = c + 1; d < n; ++d) {
-                    uint32_t m = (1u << static_cast<unsigned>(col[a][b])) |
+                    unsigned m = (1u << static_cast<unsigned>(col[a][b])) |
                                  (1u << static_cast<unsigned>(col[a][c])) |
                                  (1u << static_cast<unsigned>(col[a][d])) |
                                  (1u << static_cast<unsigned>(col[b][c])) |
@@ -717,7 +725,6 @@ namespace n15 {
 constexpr size_t N = 15;
 constexpr uint16_t FULL15 = (1u << N) - 1u;
 constexpr size_t NUM5 = 3003; // C(15, 5)
-constexpr size_t WORDS5 = (NUM5 + 63) / 64; // 47
 
 using Tri = std::array<uint8_t, 3>;
 using PClass = std::array<Tri, 5>;
@@ -748,16 +755,25 @@ inline uint16_t tri_vmask(const Tri& t) {
     return static_cast<uint16_t>((1u << t[0]) | (1u << t[1]) | (1u << t[2]));
 }
 
-bool verify_k15_coloring(const std::array<std::array<uint8_t, N>, N>& col) {
+enum class ColoringCheck { malformed, too_few_colors, valid };
+
+template <size_t K>
+ColoringCheck verify_k15_coloring(const std::array<std::array<uint8_t, N>, N>& col) {
+    static_assert(K > 0 && K <= std::numeric_limits<unsigned>::digits);
+    // Check all edges before shifting by a color or rejecting a K_4.
+    for (size_t a = 0; a < N; ++a)
+        for (size_t b = a + 1; b < N; ++b)
+            if (col[a][b] >= K || col[a][b] != col[b][a]) return ColoringCheck::malformed;
+
     for (size_t a = 0; a < N; ++a)
         for (size_t b = a + 1; b < N; ++b)
             for (size_t c = b + 1; c < N; ++c)
                 for (size_t d = c + 1; d < N; ++d) {
-                    uint32_t m = (1u << col[a][b]) | (1u << col[a][c]) | (1u << col[a][d]) |
+                    unsigned m = (1u << col[a][b]) | (1u << col[a][c]) | (1u << col[a][d]) |
                                  (1u << col[b][c]) | (1u << col[b][d]) | (1u << col[c][d]);
-                    if (__builtin_popcount(m) < 5) return false;
+                    if (__builtin_popcount(m) < 5) return ColoringCheck::too_few_colors;
                 }
-    return true;
+    return ColoringCheck::valid;
 }
 
 // ============================================================================
@@ -1018,7 +1034,7 @@ std::array<uint16_t, N> build_used_adj(const std::vector<PClass>& pcs) {
 }
 
 // ============================================================================
-// Stage 2B: Fast exact-cover solver (with B=30 64-packing bit-parallel solver)
+// Stage 2B: General component-partition exact-cover solver
 // ============================================================================
 
 struct Component {
@@ -1054,11 +1070,6 @@ struct SolverWorkspace {
     std::array<std::vector<Component>, N> comps_by_lo;
     std::vector<CompactRow> rows;
     std::array<std::vector<uint32_t>, 80> col_rows;
-    // Fast B=30 buffers (zero malloc)
-    std::array<uint64_t, WORDS5> active5{};
-    std::array<uint16_t, 16> out_vm{};
-    std::array<uint16_t, 20> ex_vm{};
-    std::array<uint16_t, 35> all_vm{};
 
     SolverWorkspace() {
         for (auto& v : comps_by_lo) v.reserve(256);
@@ -1165,7 +1176,11 @@ bool reconstruct_and_verify(const std::vector<PClass>& pcs,
                 }
             }
             for (size_t i = 0; i < B; ++i) {
-                uint8_t v = center_of[i];
+                const uint8_t v = center_of[i];
+                if (v >= N || std::find(tris[i].begin(), tris[i].end(), v) == tris[i].end()) {
+                    std::cerr << "ERROR: exact cover produced an invalid triangle center.\n";
+                    std::abort();
+                }
                 uint8_t x = 255, y = 255;
                 for (uint8_t u : tris[i]) {
                     if (u != v) { if (x == 255) x = u; else y = u; }
@@ -1174,7 +1189,12 @@ bool reconstruct_and_verify(const std::vector<PClass>& pcs,
                 col[v][y] = col[y][v] = ch_col[i];
                 col[x][y] = col[y][x] = ba_col[i];
             }
-            if (verify_k15_coloring(col)) ok_found = true;
+            const auto result = verify_k15_coloring<13>(col);
+            if (result == ColoringCheck::malformed) {
+                std::cerr << "ERROR: exact cover produced an incomplete or invalid coloring.\n";
+                std::abort();
+            }
+            ok_found = result == ColoringCheck::valid;
             return;
         }
         for (size_t k = 0; k < matches[ci].size(); ++k) {
@@ -1323,7 +1343,9 @@ bool solve_packing(const std::vector<PClass>& pcs,
             if (d < 1 || d > max_d) return;
             if (T == 7) {
                 // In t=7 (B=35, 6 remaining colors), each color has e <= 7 base edges,
-                // and e == 7 requires x == 5 (at most one color). Thus e >= 35 - (7+6*4) = 4.
+                // e == 7 leaves one vertex outside the matching, so p <= 1 and x >= 5.
+                // The total x is 5. The five other colors together have at most
+                // 7 + 4*6 base edges, so this color has at least 35 - 31 = 4.
                 const __uint128_t base_mask = (__uint128_t(1) << 35) - 1;
                 if (pop128(cm & base_mask) < 4) return;
             }
@@ -1446,7 +1468,7 @@ struct Batch30Solver {
     std::array<std::array<uint8_t, 3>, 15> inc_fixed{};
     std::array<std::pair<uint16_t, __uint128_t>, 45> fixed_bowties{};
 
-    // Batch buffers (zero heap allocation after first init)
+    // Reusable batch buffers
     size_t count = 0;
     std::array<std::array<Tri, 15>, BATCH_MAX> b_extra{};
     std::array<std::array<uint16_t, 15>, BATCH_MAX> b_extra_vm{};
@@ -1596,6 +1618,13 @@ struct Batch30Solver {
         // Per-packing exact cover on the discovered 3-partitions
         for (size_t k = 0; k < K; ++k) {
             if (stop_flag.load(std::memory_order_relaxed)) return false;
+            // A 5-set contains at most two packed triangles: three would
+            // leave one edge of K_5, but the leftover degrees must all be even.
+            // With two triangles, the pair outside either triangle is an edge
+            // of the other, so only their bowtie is possible. With one
+            // triangle, only its pair with the two remaining vertices is
+            // possible. Each 5-set thus gives at most one ordinary block,
+            // and the 10 colors must use distinct 5-set partitions.
             if (rows5[k].size() < 10) {
                 ++prefiltered_out;
                 continue;
@@ -1923,6 +1952,9 @@ struct Batch31Solver {
 
         for (size_t k = 0; k < K; ++k) {
             if (stop_flag.load(std::memory_order_relaxed)) return false;
+            // The totals of u and x are both 1. At most two colors have
+            // nonzero u or x, so at least eight use ordinary partitions.
+            // As in B = 30, each such partition specifies at most one row.
             if (rows5[k].size() < 8) {
                 ++prefiltered_out;
                 continue;
@@ -2276,7 +2308,7 @@ std::vector<Tri> get_residual_triangles(const std::array<uint16_t, N>& used_adj)
 // Stage 0: Upper bound a(15) <= 14 (tabu search + direct 1,365-K_4 verifier)
 // ============================================================================
 
-bool prove_upper_bound_k14() {
+bool prove_upper_bound_k14(const std::atomic<bool>& stop_flag) {
     auto t0 = std::chrono::steady_clock::now();
     constexpr size_t K = 14;
     constexpr size_t M_EDGES = N * (N - 1) / 2;                      // 105
@@ -2344,6 +2376,7 @@ bool prove_upper_bound_k14() {
         int best_energy = energy;
 
         for (int iter = 1; iter <= MAX_ITERS && energy > 0; ++iter) {
+            if (stop_flag.load(std::memory_order_relaxed)) return false;
             std::array<bool, M_EDGES> in_bad{};
             for (size_t q = 0; q < Q_K4; ++q) {
                 if (q_dist[q] < 5) {
@@ -2401,17 +2434,13 @@ bool prove_upper_bound_k14() {
 
         if (energy == 0) {
             std::array<std::array<uint8_t, N>, N> mat{};
-            uint32_t used_mask = 0;
             for (size_t i = 0; i < N; ++i) {
                 mat[i][i] = 255;
                 for (size_t j = i + 1; j < N; ++j) {
-                    uint8_t c = col[edge_id[i][j]];
-                    if (c >= K) return false;
-                    mat[i][j] = mat[j][i] = c;
-                    used_mask |= (1u << c);
+                    mat[i][j] = mat[j][i] = col[edge_id[i][j]];
                 }
             }
-            if (!verify_k15_coloring(mat) || __builtin_popcount(used_mask) > static_cast<int>(K)) {
+            if (verify_k15_coloring<K>(mat) != ColoringCheck::valid) {
                 std::cerr << "ERROR: direct 14-coloring verification failed!\n";
                 return false;
             }
@@ -2442,7 +2471,8 @@ struct U128Hash {
     }
 };
 
-std::vector<__uint128_t> count_packings_indep_poly(const std::vector<Tri>& rtris, size_t max_k) {
+std::vector<__uint128_t> count_packings_indep_poly(const std::vector<Tri>& rtris, size_t max_k,
+                                                 const std::atomic<bool>& stop_flag) {
     const size_t M = rtris.size();
     std::vector<__uint128_t> zero(max_k + 1, 0);
     zero[0] = 1;
@@ -2495,6 +2525,7 @@ std::vector<__uint128_t> count_packings_indep_poly(const std::vector<Tri>& rtris
     memo.reserve(4096);
 
     auto solve_graph = [&](auto&& self, __uint128_t mask) -> Poly {
+        if (stop_flag.load(std::memory_order_relaxed)) return {};
         if (mask == 0) return {1};
 
         // Decompose into connected components
@@ -2553,7 +2584,9 @@ std::vector<__uint128_t> count_packings_indep_poly(const std::vector<Tri>& rtris
                     } else {
                         __uint128_t vbit = (__uint128_t(1) << best_v);
                         Poly p_excl = self(self, comp ^ vbit);
+                        if (p_excl.empty()) return {};
                         Poly p_incl = self(self, comp & ~(vbit | adj[best_v]));
+                        if (p_incl.empty()) return {};
                         size_t rsz = std::min(max_k + 1, std::max(p_excl.size(), p_incl.size() + 1));
                         cp.assign(rsz, 0);
                         for (size_t i = 0; i < p_excl.size(); ++i) cp[i] += p_excl[i];
@@ -2569,76 +2602,114 @@ std::vector<__uint128_t> count_packings_indep_poly(const std::vector<Tri>& rtris
 
     __uint128_t all_m = (M == 128) ? ~__uint128_t(0) : ((__uint128_t(1) << M) - 1);
     Poly p = solve_graph(solve_graph, all_m);
-    p.resize(max_k + 1, 0);
+    if (!p.empty()) p.resize(max_k + 1, 0);
     return p;
 }
 
+constexpr unsigned MAX_THREADS = 256;
+constexpr std::array<size_t, 8> EXPECTED_REPS = {0, 0, 0, 251, 13933, 9719, 49, 7};
 
-int run(int argc, char** argv) {
-    std::cout << "=== [n = 15] Self-Contained Proof of a(15) = 14 ===\n";
-
+struct Options {
     bool upper_only = false;
-    bool run_upper = false;
     bool run_t6 = false, run_t5 = false, run_t4 = false, run_t3 = false;
-    bool count_only = false;
-    bool verify_counts = false;
-    unsigned num_threads = std::max(1u, std::thread::hardware_concurrency());
+    bool count_only = false, verify_counts = false;
+    unsigned num_threads = std::clamp(std::thread::hardware_concurrency(), 1u, MAX_THREADS);
     size_t max_reps = 0;
     size_t min_b = 30, max_b = 35;
     double timeout_sec = 0.0;
-    for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
-        if (arg == "--upper-only") upper_only = true;
-        else if (arg == "--t6") run_t6 = true;
-        else if (arg == "--t5") run_t5 = true;
-        else if (arg == "--t4") run_t4 = true;
-        else if (arg == "--t3") run_t3 = true;
-        else if (arg == "--count-only") count_only = true;
-        else if (arg == "--verify-counts") verify_counts = true;
-        else if (arg == "--threads" && i + 1 < argc) {
-            num_threads = static_cast<unsigned>(std::max(1, std::atoi(argv[++i])));
-        } else if (arg == "--max-reps" && i + 1 < argc) {
-            max_reps = static_cast<size_t>(std::max(0, std::atoi(argv[++i])));
-        } else if (arg == "--min-b" && i + 1 < argc) {
-            min_b = static_cast<size_t>(std::clamp(std::atoi(argv[++i]), 30, 35));
-        } else if (arg == "--max-b" && i + 1 < argc) {
-            max_b = static_cast<size_t>(std::clamp(std::atoi(argv[++i]), 30, 35));
-        } else if (arg == "--timeout" && i + 1 < argc) {
-            timeout_sec = std::atof(argv[++i]);
+};
+
+template <typename UInt>
+bool read_integer(const char* arg, UInt low, UInt high, UInt& value) {
+    const std::string_view str(arg);
+    UInt parsed = 0;
+    const auto result = std::from_chars(str.data(), str.data() + str.size(), parsed);
+    if (result.ec != std::errc{} || result.ptr != str.data() + str.size() ||
+        parsed < low || parsed > high) {
+        return false;
+    }
+    value = parsed;
+    return true;
+}
+
+bool read_timeout(const char* arg, double& value) {
+    if (*arg == '-' || (*arg != '.' && (*arg < '0' || *arg > '9'))) return false;
+    char* end = nullptr;
+    errno = 0;
+    const double parsed = std::strtod(arg, &end);
+    if (errno == ERANGE || end == arg || *end != '\0' || !std::isfinite(parsed)) return false;
+    value = parsed;
+    return true;
+}
+
+struct SearchTimer {
+    std::atomic<bool> stop_flag{false};
+    std::atomic<bool> timed_out{false};
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+
+    explicit SearchTimer(double seconds) : limit(seconds) {
+        if (limit > 0.0) {
+            worker = std::thread([this]() {
+                while (!stop_flag.load(std::memory_order_relaxed)) {
+                    if (expired()) {
+                        timed_out.store(true);
+                        stop_flag.store(true);
+                        break;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+                }
+            });
         }
     }
-    if (upper_only) {
-        return prove_upper_bound_k14() ? 0 : 1;
-    }
-    if (!run_t6 && !run_t5 && !run_t4 && !run_t3) {
-        run_upper = (!count_only && !verify_counts);
-        run_t6 = run_t5 = run_t4 = run_t3 = true;
+
+    ~SearchTimer() { finish(); }
+
+    bool finish() {
+        if (worker.joinable()) {
+            if (expired()) timed_out.store(true);
+            stop_flag.store(true);
+            worker.join();
+        }
+        return timed_out.load();
     }
 
-    auto t_start = std::chrono::steady_clock::now();
+private:
+    const double limit;
+    std::thread worker;
+
+    bool expired() const {
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() >= limit;
+    }
+};
+
+int run(const Options& options, bool& certified) {
+    std::cout << "=== [n = 15] Verification of a(15) = 14 ===\n";
+    certified = false;
+    const bool all_cases = !options.run_t6 && !options.run_t5 && !options.run_t4 && !options.run_t3;
+    const bool run_t6 = all_cases || options.run_t6;
+    const bool run_t5 = all_cases || options.run_t5;
+    const bool run_t4 = all_cases || options.run_t4;
+    const bool run_t3 = all_cases || options.run_t3;
+    const bool run_upper = all_cases && !options.count_only && !options.verify_counts;
+
+    SearchTimer timer(options.timeout_sec);
+    const auto t_start = timer.start;
+    auto& stop_flag = timer.stop_flag;
+    auto& timed_out = timer.timed_out;
+    const auto timeout_exit = []() {
+        std::cerr << "TIMEOUT: search stopped before verification completed.\n";
+        return 3;
+    };
     bool upper_proved = false;
-    if (run_upper) {
-        upper_proved = prove_upper_bound_k14();
-        if (!upper_proved) return 1;
+    if (run_upper || options.upper_only) {
+        upper_proved = prove_upper_bound_k14(stop_flag);
+        if (options.upper_only || !upper_proved) {
+            if (timer.finish()) return timeout_exit();
+            return upper_proved ? 0 : 1;
+        }
     }
 
     G_TAB5.init();
-    std::atomic<bool> stop_flag{false};
-    std::atomic<bool> timed_out{false};
-    std::thread timer_thread;
-    if (timeout_sec > 0.0) {
-        timer_thread = std::thread([&]() {
-            auto deadline = t_start + std::chrono::duration<double>(timeout_sec);
-            while (!stop_flag.load(std::memory_order_relaxed)) {
-                if (std::chrono::steady_clock::now() >= deadline) {
-                    timed_out.store(true);
-                    stop_flag.store(true);
-                    break;
-                }
-                std::this_thread::sleep_for(std::chrono::milliseconds(50));
-            }
-        });
-    }
 
     std::array<PClass, 2> base_p0{}, base_p1{};
     VidTable vid_of{};
@@ -2651,6 +2722,7 @@ int run(int argc, char** argv) {
         auto used_adj = build_used_adj({base_p0[pt], base_p1[pt]});
         auto p2s = find_edge_disjoint_pclasses(used_adj);
         for (const auto& p2 : p2s) {
+            if (stop_flag.load(std::memory_order_relaxed)) return timeout_exit();
             std::vector<PClass> v = {base_p0[pt], base_p1[pt], p2};
             if (seen3.insert(canonicalize_t(v, vid_of)).second) {
                 reps3.push_back(std::move(v));
@@ -2659,12 +2731,10 @@ int run(int argc, char** argv) {
     }
     auto t_s1 = std::chrono::steady_clock::now();
     std::cout << "[Stage 1] Classified " << reps3.size()
-              << " non-isomorphic triples of 5K_3 (expected 251) in "
+              << " non-isomorphic triples of 5K_3 (expected " << EXPECTED_REPS[3] << ") in "
               << std::chrono::duration<double>(t_s1 - t_start).count() << "s\n" << std::flush;
-    if (reps3.size() != 251) {
-        std::cerr << "ERROR: expected 251 base triples!\n";
-        stop_flag.store(true);
-        if (timer_thread.joinable()) timer_thread.join();
+    if (reps3.size() != EXPECTED_REPS[3]) {
+        std::cerr << "ERROR: unexpected number of base triples.\n";
         return 1;
     }
 
@@ -2688,6 +2758,7 @@ int run(int argc, char** argv) {
                     for (const auto& tr : pcs[i]) pm[i] |= tri_emask(tr);
 
                 for (size_t i = 0; i < pcs.size(); ++i) {
+                    if (stop_flag.load(std::memory_order_relaxed)) return;
                     if (run_t4) {
                         std::vector<PClass> v4 = base3;
                         v4.push_back(pcs[i]);
@@ -2725,8 +2796,9 @@ int run(int argc, char** argv) {
             }
         };
         std::vector<std::thread> eths;
-        for (unsigned th = 0; th < num_threads; ++th) eths.emplace_back(ext_worker);
+        for (unsigned th = 0; th < options.num_threads; ++th) eths.emplace_back(ext_worker);
         for (auto& th : eths) th.join();
+        if (stop_flag.load(std::memory_order_relaxed)) return timeout_exit();
 
         if (run_t6) {
             for (const auto& v6 : reps6) {
@@ -2741,20 +2813,31 @@ int run(int argc, char** argv) {
                 }
             }
         }
+        if (stop_flag.load(std::memory_order_relaxed)) return timeout_exit();
         auto t_e1 = std::chrono::steady_clock::now();
         std::cout << "[Extensions] Deduplicated classes: t=4:" << reps4.size()
                   << ", t=5:" << reps5.size()
                   << ", t=6:" << reps6.size()
                   << ", t=7(KTS15):" << reps7.size()
                   << " in " << std::chrono::duration<double>(t_e1 - t_e0).count() << "s\n" << std::flush;
+        if ((run_t4 && reps4.size() != EXPECTED_REPS[4]) ||
+            (run_t5 && reps5.size() != EXPECTED_REPS[5]) ||
+            (run_t6 && (reps6.size() != EXPECTED_REPS[6] || reps7.size() != EXPECTED_REPS[7]))) {
+            std::cerr << "ERROR: unexpected number of extension representatives.\n";
+            return 1;
+        }
     }
 
-    if (verify_counts) {
+    const auto case_limit = [max_reps = options.max_reps](size_t size) {
+        return max_reps == 0 ? size : std::min(size, max_reps);
+    };
+    if (options.verify_counts) {
         std::atomic<uint64_t> total_mismatches{0};
         auto verify_case = [&](const std::string& label,
                                const std::vector<std::vector<PClass>>& reps,
                                size_t min_extra, size_t max_extra) {
-            if (stop_flag.load(std::memory_order_relaxed)) return;
+            if (stop_flag.load(std::memory_order_relaxed)) return false;
+            const size_t target_reps = case_limit(reps.size());
             auto tc0 = std::chrono::steady_clock::now();
             std::atomic<size_t> next_idx{0};
             std::atomic<size_t> checked_reps{0};
@@ -2766,7 +2849,7 @@ int run(int argc, char** argv) {
             auto worker = [&]() {
                 while (!stop_flag.load(std::memory_order_relaxed)) {
                     size_t idx = next_idx.fetch_add(1);
-                    if (idx >= reps.size() || (max_reps > 0 && idx >= max_reps)) break;
+                    if (idx >= target_reps) break;
                     const auto& pcs = reps[idx];
                     const size_t T = pcs.size();
                     auto adj = build_used_adj(pcs);
@@ -2776,18 +2859,17 @@ int run(int argc, char** argv) {
                     enumerate_packings_tomita(rtris, min_extra, max_extra, stop_flag,
                         [&](const std::vector<Tri>& extra) {
                             size_t B = 5 * T + extra.size();
-                            if (B >= min_b && B <= max_b) tomita_b[B - 30]++;
+                            if (B >= options.min_b && B <= options.max_b) tomita_b[B - 30]++;
                         });
                     if (stop_flag.load(std::memory_order_relaxed)) break;
 
-                    auto poly = count_packings_indep_poly(rtris, max_extra);
-                    bool ok = true;
-                    for (size_t B = min_b; B <= max_b; ++B) {
+                    auto poly = count_packings_indep_poly(rtris, max_extra, stop_flag);
+                    if (poly.empty() || stop_flag.load(std::memory_order_relaxed)) break;
+                    for (size_t B = options.min_b; B <= options.max_b; ++B) {
                         if (B < 5 * T) continue;
                         size_t s = B - 5 * T;
                         __uint128_t expected = (s < poly.size()) ? poly[s] : 0;
                         if (static_cast<__uint128_t>(tomita_b[B - 30]) != expected) {
-                            ok = false;
                             case_mismatches.fetch_add(1);
                             total_mismatches.fetch_add(1);
                             std::lock_guard<std::mutex> lk(err_mtx);
@@ -2798,38 +2880,43 @@ int run(int argc, char** argv) {
                         by_b[B - 30].fetch_add(tomita_b[B - 30]);
                         total_pack.fetch_add(tomita_b[B - 30]);
                     }
-                    (void)ok;
                     checked_reps.fetch_add(1);
                 }
             };
 
             std::vector<std::thread> ths;
-            for (unsigned th = 0; th < num_threads; ++th) ths.emplace_back(worker);
+            for (unsigned th = 0; th < options.num_threads; ++th) ths.emplace_back(worker);
             for (auto& th : ths) th.join();
 
             auto tc1 = std::chrono::steady_clock::now();
             std::cout << "[" << label << " count-verify] checked_reps=" << checked_reps.load()
-                      << "/" << reps.size()
+                      << "/" << target_reps
+                      << " (total reps=" << reps.size() << ")"
                       << ", packings=" << total_pack.load() << " (B30..35:";
             for (size_t k = 0; k < 6; ++k) std::cout << " " << by_b[k].load();
             std::cout << "), mismatches=" << case_mismatches.load()
                       << (timed_out.load() ? " [TIMEOUT]" : "")
                       << " in " << std::chrono::duration<double>(tc1 - tc0).count() << "s\n"
                       << std::flush;
+            return checked_reps.load() == target_reps;
         };
 
-        if (run_t6) verify_case("t=6", reps6, 0, 5);
-        if (run_t5) verify_case("t=5", reps5, 5, 10);
-        if (run_t4) verify_case("t=4", reps4, 10, 15);
-        if (run_t3) verify_case("t=3", reps3, 15, 20);
+        bool complete = true;
+        if (run_t6) complete &= verify_case("t=6", reps6, 0, 5);
+        if (run_t5) complete &= verify_case("t=5", reps5, 5, 10);
+        if (run_t4) complete &= verify_case("t=4", reps4, 10, 15);
+        if (run_t3) complete &= verify_case("t=3", reps3, 15, 20);
 
-        stop_flag.store(true);
-        if (timer_thread.joinable()) timer_thread.join();
+        if (timer.finish()) return timeout_exit();
         auto t_end = std::chrono::steady_clock::now();
         std::cout << "Total count-verify elapsed: "
                   << std::chrono::duration<double>(t_end - t_start).count()
                   << "s, total_mismatches=" << total_mismatches.load() << "\n";
-        return (total_mismatches.load() == 0 && !timed_out.load()) ? 0 : 1;
+        if (!complete) {
+            std::cerr << "ERROR: count verification did not finish all requested representatives.\n";
+            return 1;
+        }
+        return total_mismatches.load() == 0 ? 0 : 1;
     }
 
     std::atomic<bool> found_any{false};
@@ -2837,7 +2924,8 @@ int run(int argc, char** argv) {
     auto run_case = [&](const std::string& label,
                         const std::vector<std::vector<PClass>>& reps,
                         size_t min_extra, size_t max_extra, bool is_kts15) {
-        if (stop_flag.load(std::memory_order_relaxed)) return;
+        if (stop_flag.load(std::memory_order_relaxed)) return false;
+        const size_t target_reps = case_limit(reps.size());
         auto tc0 = std::chrono::steady_clock::now();
         std::atomic<size_t> next_idx{0};
         std::atomic<size_t> done_reps{0};
@@ -2857,23 +2945,23 @@ int run(int argc, char** argv) {
             while (!found_any.load(std::memory_order_relaxed) &&
                    !stop_flag.load(std::memory_order_relaxed)) {
                 size_t idx = next_idx.fetch_add(1);
-                if (idx >= reps.size() || (max_reps > 0 && idx >= max_reps)) break;
+                if (idx >= target_reps) break;
                 const auto& pcs = reps[idx];
                 uint64_t loc_pack = 0, loc_ec = 0, loc_pf = 0;
                 std::array<uint64_t, 6> loc_b{};
                 if (is_kts15) {
-                    if (35 >= min_b && 35 <= max_b) {
+                    if (35 >= options.min_b && 35 <= options.max_b) {
                         ++loc_pack;
                         loc_b[5]++;
                         std::vector<Tri> empty_extra;
-                        if (!count_only && solve_packing(pcs, empty_extra, ws, loc_ec, loc_pf, stop_flag)) {
+                        if (!options.count_only && solve_packing(pcs, empty_extra, ws, loc_ec, loc_pf, stop_flag)) {
                             found_any.store(true);
                             stop_flag.store(true);
                         }
                     }
                 } else {
-                    const bool use_b30 = (!count_only && pcs.size() == 3 && min_b <= 30 && max_b >= 30);
-                    const bool use_b31 = (!count_only && pcs.size() == 3 && min_b <= 31 && max_b >= 31);
+                    const bool use_b30 = (!options.count_only && pcs.size() == 3 && options.min_b <= 30 && options.max_b >= 30);
+                    const bool use_b31 = (!options.count_only && pcs.size() == 3 && options.min_b <= 31 && options.max_b >= 31);
                     if (use_b30) b30.reset_system(pcs);
                     if (use_b31) b31.reset_system(pcs);
                     auto adj = build_used_adj(pcs);
@@ -2883,10 +2971,10 @@ int run(int argc, char** argv) {
                             if (found_any.load(std::memory_order_relaxed) ||
                                 stop_flag.load(std::memory_order_relaxed)) return;
                             size_t B = 5 * pcs.size() + extra.size();
-                            if (B < min_b || B > max_b) return;
+                            if (B < options.min_b || B > options.max_b) return;
                             ++loc_pack;
                             loc_b[B - 30]++;
-                            if (count_only) return;
+                            if (options.count_only) return;
                             if (use_b30 && B == 30) {
                                 b30.add_packing(extra);
                                 if (b30.count == Batch30Solver::BATCH_MAX) {
@@ -2927,11 +3015,13 @@ int run(int argc, char** argv) {
                 total_ec.fetch_add(loc_ec);
                 total_prefilt.fetch_add(loc_pf);
                 for (size_t k = 0; k < 6; ++k) by_b[k].fetch_add(loc_b[k]);
+                if (stop_flag.load(std::memory_order_relaxed)) break;
                 size_t dn = done_reps.fetch_add(1) + 1;
-                if (!count_only && reps.size() == 251 && (dn % 25 == 0 || dn == 251)) {
+                if (!options.count_only && pcs.size() == 3 && (dn % 25 == 0 || dn == target_reps)) {
                     std::lock_guard<std::mutex> lk(log_mtx);
                     double el = std::chrono::duration<double>(std::chrono::steady_clock::now() - tc0).count();
-                    std::cout << "  [" << label << " progress] " << dn << "/251 reps, packings="
+                    std::cout << "  [" << label << " progress] " << dn << "/" << target_reps
+                              << " reps, packings="
                               << total_packings.load() << ", ec=" << total_ec.load()
                               << " (" << el << "s)\n" << std::flush;
                 }
@@ -2939,11 +3029,12 @@ int run(int argc, char** argv) {
         };
 
         std::vector<std::thread> ths;
-        for (unsigned th = 0; th < num_threads; ++th) ths.emplace_back(worker);
+        for (unsigned th = 0; th < options.num_threads; ++th) ths.emplace_back(worker);
         for (auto& th : ths) th.join();
 
         auto tc1 = std::chrono::steady_clock::now();
-        std::cout << "[" << label << "] reps=" << reps.size()
+        std::cout << "[" << label << "] completed_reps=" << done_reps.load() << "/" << target_reps
+                  << " (total reps=" << reps.size() << ")"
                   << ", packings=" << total_packings.load()
                   << " (B30..35:";
         for (size_t k = 0; k < 6; ++k) std::cout << " " << by_b[k].load();
@@ -2952,99 +3043,142 @@ int run(int argc, char** argv) {
                   << ", valid_colorings=" << (found_any.load() ? 1 : 0)
                   << (timed_out.load() ? " [TIMEOUT]" : "")
                   << " in " << std::chrono::duration<double>(tc1 - tc0).count() << "s\n" << std::flush;
+        return done_reps.load() == target_reps;
     };
 
+    bool complete = true;
     if (run_t6) {
-        run_case("t=7", reps7, 0, 0, true);
-        if (!found_any.load()) run_case("t=6", reps6, 0, 5, false);
+        complete &= run_case("t=7", reps7, 0, 0, true);
+        if (!found_any.load()) complete &= run_case("t=6", reps6, 0, 5, false);
     }
-    if (run_t5 && !found_any.load()) run_case("t=5", reps5, 5, 10, false);
-    if (run_t4 && !found_any.load()) run_case("t=4", reps4, 10, 15, false);
-    if (run_t3 && !found_any.load()) run_case("t=3", reps3, 15, 20, false);
+    if (run_t5 && !found_any.load()) complete &= run_case("t=5", reps5, 5, 10, false);
+    if (run_t4 && !found_any.load()) complete &= run_case("t=4", reps4, 10, 15, false);
+    if (run_t3 && !found_any.load()) complete &= run_case("t=3", reps3, 15, 20, false);
 
-    stop_flag.store(true);
-    if (timer_thread.joinable()) timer_thread.join();
-
+    const bool expired = timer.finish();
     auto t_end = std::chrono::steady_clock::now();
     std::cout << "Total elapsed: " << std::chrono::duration<double>(t_end - t_start).count() << "s\n";
-    if (!found_any.load() && !timed_out.load() && !count_only &&
-        max_reps == 0 && min_b == 30 && max_b == 35 &&
+    if (found_any.load()) return 2;
+    if (expired) return timeout_exit();
+    if (!complete) {
+        std::cerr << "ERROR: search did not finish all requested representatives.\n";
+        return 1;
+    }
+    if (!options.count_only && options.max_reps == 0 && options.min_b == 30 && options.max_b == 35 &&
         run_t6 && run_t5 && run_t4 && run_t3) {
         if (upper_proved) {
+            certified = true;
             std::cout << "PROVED: a(15) = f(15, 4, 5) = 14 (explicit 14-coloring verified; no 13-coloring exists).\n";
         } else {
             std::cout << "PROVED: K_15 has NO 13-coloring with >= 5 colors per K_4 (a(15) >= 14).\n";
         }
         return 0;
     }
-    return found_any.load() ? 2 : (timed_out.load() ? 3 : 0);
-
+    return 0;
 }
 
 } // namespace n15
 
+namespace {
+
+void print_usage(std::ostream& out, const char* program) {
+    out << "Usage: " << program << " [--n4-13] [--n14] [--n15] [--threads N]\n"
+        << "       " << program << " [--n4-13] [--n14] --n15-upper [--timeout SEC]\n"
+        << "       " << program << " [--n4-13] [--n14] [--n15] [--threads N]\n"
+        << "       [--t6] [--t5] [--t4] [--t3] [--min-b B] [--max-b B]\n"
+        << "       [--max-reps N] [--timeout SEC] [--count-only | --verify-counts]\n"
+        << "By default verify all 12 terms. Case, filter and timeout options select n=15.\n"
+        << "--upper-only is an alias for --n15-upper. --t6 includes t=7.\n"
+        << "--verify-counts compares packing counts only (t=3..6).\n"
+        << "Threads: 1..256. B: 30..35. --max-reps 0 and --timeout 0 mean unlimited.\n";
+}
+
+} // namespace
+
 int main(int argc, char** argv) {
-    bool sel_n4_13 = false;
-    bool sel_n14 = false;
-    bool sel_n15 = false;
-    bool sel_n15_subset = false;
-    std::vector<char*> n15_args;
-    n15_args.push_back(argv[0]);
-    std::string upper_only_flag = "--upper-only";
+    if (argc == 2 && std::string_view(argv[1]) == "--help") {
+        print_usage(std::cout, argv[0]);
+        return 0;
+    }
+
+    n15::Options options;
+    bool run_n4_13 = false, run_n14 = false, run_n15 = false;
+    bool explicit_n15 = false;
+    bool threads_given = false;
+    std::string_view lower_option;
+    const auto invalid_argument = [&](std::string_view arg) {
+        std::cerr << "ERROR: invalid argument " << arg << "\n";
+        print_usage(std::cerr, argv[0]);
+        return 1;
+    };
 
     for (int i = 1; i < argc; ++i) {
-        std::string arg = argv[i];
+        const std::string_view arg = argv[i];
         if (arg == "--n4-13") {
-            sel_n4_13 = true;
+            run_n4_13 = true;
         } else if (arg == "--n14") {
-            sel_n14 = true;
+            run_n14 = true;
         } else if (arg == "--n15") {
-            sel_n15 = true;
+            explicit_n15 = run_n15 = true;
         } else if (arg == "--n15-upper" || arg == "--upper-only") {
-            sel_n15 = true;
-            sel_n15_subset = true;
-            n15_args.push_back(upper_only_flag.data());
+            options.upper_only = run_n15 = true;
+        } else if (arg == "--timeout") {
+            if (i + 1 == argc || !n15::read_timeout(argv[++i], options.timeout_sec))
+                return invalid_argument(arg);
+            run_n15 = true;
+        } else if (arg == "--threads") {
+            if (i + 1 == argc || !n15::read_integer(argv[++i], 1u, n15::MAX_THREADS, options.num_threads))
+                return invalid_argument(arg);
+            threads_given = true;
         } else {
-            if (arg == "--t6" || arg == "--t5" || arg == "--t4" || arg == "--t3" ||
-                arg == "--count-only" || arg == "--verify-counts" ||
-                arg == "--min-b" || arg == "--max-b" || arg == "--max-reps" ||
-                arg == "--timeout") {
-                sel_n15 = true;
-                sel_n15_subset = true;
-            }
-            n15_args.push_back(argv[i]);
-            if ((arg == "--threads" || arg == "--max-reps" || arg == "--min-b" ||
-                 arg == "--max-b" || arg == "--timeout") && i + 1 < argc) {
-                n15_args.push_back(argv[++i]);
+            run_n15 = true;
+            lower_option = arg;
+            if (arg == "--t6") options.run_t6 = true;
+            else if (arg == "--t5") options.run_t5 = true;
+            else if (arg == "--t4") options.run_t4 = true;
+            else if (arg == "--t3") options.run_t3 = true;
+            else if (arg == "--count-only") options.count_only = true;
+            else if (arg == "--verify-counts") options.verify_counts = true;
+            else if (arg == "--max-reps") {
+                if (i + 1 == argc || !n15::read_integer(argv[++i], size_t{0}, SIZE_MAX, options.max_reps))
+                    return invalid_argument(arg);
+            } else if (arg == "--min-b") {
+                if (i + 1 == argc || !n15::read_integer(argv[++i], size_t{30}, size_t{35}, options.min_b))
+                    return invalid_argument(arg);
+            } else if (arg == "--max-b") {
+                if (i + 1 == argc || !n15::read_integer(argv[++i], size_t{30}, size_t{35}, options.max_b))
+                    return invalid_argument(arg);
+            } else {
+                return invalid_argument(arg);
             }
         }
     }
 
-    const bool full_mode = (!sel_n4_13 && !sel_n14 && !sel_n15);
-    if (full_mode) {
-        sel_n4_13 = sel_n14 = sel_n15 = true;
-    }
+    if (options.upper_only && (explicit_n15 || threads_given || !lower_option.empty()))
+        return invalid_argument("--n15-upper with n=15 search options");
+    if (options.min_b > options.max_b) return invalid_argument("--min-b exceeds --max-b");
+    if (options.count_only && options.verify_counts)
+        return invalid_argument("--count-only with --verify-counts");
+    if (!run_n4_13 && !run_n14 && !run_n15) run_n4_13 = run_n14 = run_n15 = true;
+    if (threads_given && !run_n15) return invalid_argument("--threads requires n=15 search");
 
-    auto t_all0 = std::chrono::steady_clock::now();
-
-    if (sel_n4_13) {
-        if (!n4_to_13::prove_all()) return 1;
-    }
-    if (sel_n14) {
-        int rc14 = n14::run();
-        if (rc14 != 0) return rc14;
+    const auto start = std::chrono::steady_clock::now();
+    if (run_n4_13 && !n4_to_13::prove_all()) return 1;
+    if (run_n14) {
+        const int status = n14::run();
+        if (status != 0) return status;
         std::cout << "\n";
     }
-    if (sel_n15) {
-        int rc15 = n15::run(static_cast<int>(n15_args.size()), n15_args.data());
-        if (rc15 != 0) return rc15;
+    bool certified_n15 = false;
+    if (run_n15) {
+        const int status = n15::run(options, certified_n15);
+        if (status != 0) return status;
     }
 
-    auto t_all1 = std::chrono::steady_clock::now();
-    if (full_mode || (sel_n4_13 && sel_n14 && sel_n15 && !sel_n15_subset)) {
-        std::cout << "\nAll-in-one elapsed: "
-                  << std::chrono::duration<double>(t_all1 - t_all0).count() << "s\n";
-        std::cout << "PROVED: OEIS A403799 a(4..15) = f(n, 4, 5) = "
+    if (run_n4_13 && run_n14 && certified_n15) {
+        const auto elapsed = std::chrono::steady_clock::now() - start;
+        std::cout << "\nAll-in-one elapsed: " << std::chrono::duration<double>(elapsed).count() << "s\n"
+                  << "PROVED: OEIS A403799 a(4..15) = "
                   << "5, 5, 5, 7, 7, 8, 9, 10, 11, 12, 13, 14\n";
     }
     return 0;
