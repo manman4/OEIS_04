@@ -1,4 +1,5 @@
-import A403799Lean.Catalogue
+import A403799Lean.Records
+import A403799Lean.RowPrefix
 import A403799Lean.BatchGate
 import A403799Lean.Tomita
 import A403799Lean.Reorder
@@ -12,7 +13,8 @@ open scoped Classical
 
 def rowFor (F : Bundle) (X : Blocks 15) (a : RawRow) :=
   let T := allBlocks F X
-  Generated T X (unusedEdges T) (T.card - 30) (F.card - 2) a
+  Generated T X (unusedEdges T) (T.card - 30) (F.card - 2) a ∧
+    WithinRow a (T.card - 30) (F.card - 2)
 
 def Ready (F : Bundle) (X : Blocks 15) (K : Finset Stamp) :=
   K.card + F.card = 13 ∧
@@ -64,7 +66,10 @@ theorem ready_projection (hf : Valid f) (h : Candidate15 f m) :
     omega
   · unfold rowFor
     simp only [packed_all,unused_projection,pack_card hf,class_count hf]
-    exact tree
+    refine strengthen_peels tree ?_
+    intro k hk
+    obtain ⟨i,hi,rfl⟩ := mem_image.mp hk
+    exact ⟨_,⟨generated_rows hf h hi,prefix_projection hf h hi⟩,rfl⟩
 
 theorem lifted_projection (hf : Valid f) (h : Candidate15 f m) :
     Lifted (classes f) (packed (extras f)) (keysOf (rest f) (raw f m)) (full f) (raw f m) := by
@@ -72,7 +77,7 @@ theorem lifted_projection (hf : Valid f) (h : Candidate15 f m) :
   · intro i hi
     unfold rowFor
     simp only [packed_all,unused_projection,pack_card hf,class_count hf]
-    exact generated_rows hf h hi
+    exact ⟨generated_rows hf h hi,prefix_projection hf h hi⟩
   · apply card_image_iff.mp
     exact (compressed_branch hf h).1
   · rw [packed_all,pack_card hf]
@@ -128,8 +133,8 @@ theorem paid_projection (hf : Valid f) (h : Candidate15 f m) :
 
 /-- External tasks: cover uncoloured families and reject every
 generated lift on those representatives. -/
-def Negative15 := ∃ reps : Finset Bundle,
-  Catalogue reps ∧
+def Negative15 := ∃ (model : Bool → Grid) (reps : Finset Bundle),
+  SearchRecords model reps ∧
   ∀ F ∈ reps, ∀ X, Packing F X → Reached F X → ∀ K, Ready F X K →
     FastGate (allBlocks F X) X F.card K →
     Paid K 10 ((allBlocks F X).card - 30) ((allBlocks F X).card - 30) →
@@ -137,7 +142,8 @@ def Negative15 := ∃ reps : Finset Bundle,
 
 theorem lower15 (checked : Negative15) : ¬ Feasible 15 13 := by
   rintro ⟨f,hf⟩
-  obtain ⟨reps,cover,test⟩ := checked
+  obtain ⟨model,reps,records,test⟩ := checked
+  have cover := records_catalogue records
   have size := (parallel_projection hf).size
   obtain ⟨p,hp⟩ := catalogue_complete hf cover (classes f) (Subset.refl _) (by omega) size.2
   let c := push p f
