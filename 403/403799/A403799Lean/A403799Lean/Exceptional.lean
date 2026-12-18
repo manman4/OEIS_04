@@ -67,6 +67,7 @@ def Remainder5 (f : Paint) (i : Fin 13) (v : Point) (k : ℕ) :=
      (∃ p ∈ armSet f i, A = (armSet f i).erase p ∧
        ∃ e, loose f i = {e} ∧ Own f i (support p ∪ e)))
 
+set_option maxHeartbeats 420000 in
 lemma remainder_five (hf : Valid f) {v : Point} (hv : v ∈ holes f i) (k : ℕ)
     (a : numCenters f i = k + spare f i) (d : missing f i + spare f i = 2)
     (other : ∀ w ∈ holes f i, w ≠ v → baseCount f w i = 2) :
@@ -87,7 +88,7 @@ lemma remainder_five (hf : Valid f) {v : Point} (hv : v ∈ holes f i) (k : ℕ)
     obtain ⟨p,hp⟩ := card_pos.mp (show 0 < (armSet f i).card by omega)
     have he' := mem_filter.mp (show e ∈ loose f i by rw [he]; simp)
     exact ⟨_,erase_subset p _,by rw [card_erase_of_mem hp]; omega,
-      Or.inr ⟨p,hp,rfl,e,he,own_mix (by decide) hf hp he'.1 he'.2⟩⟩
+      Or.inr ⟨p,hp,rfl,e,he,own_mix (c := f) (i := i) (p := p) (e := e) (by decide) hf hp he'.1 he'.2⟩⟩
 
 def Geometry31 (f : Paint) (m : Mark) (i : Fin 13) :=
   (ordinary f m i ∧ ∃ S, ThreeBlocks f i S) ∨
@@ -97,7 +98,7 @@ def Geometry31 (f : Paint) (m : Mark) (i : Fin 13) :=
     (m v ≠ i ∧ baseCount f v i = 1 ∧ (blockAt f i v).card = 3 ∧
       (armSet f i).card = 4 ∧ spare f i = 0 ∧ missing f i = 1)
 
-set_option maxHeartbeats 750000 in
+set_option maxHeartbeats 1100000 in
 theorem geometry31 (hf : Valid f) (hm : Marked f m) (ht : (full f).card = 3)
     (hb : (allCherries f).card = 31) (i) (hi : i ∈ rest f) : Geometry31 f m i := by
   have marked : ∀ w, m w = i → w ∈ holes f i := fun w e =>
@@ -114,7 +115,7 @@ theorem geometry31 (hf : Valid f) (hm : Marked f m) (ht : (full f).card = 3)
     obtain ⟨v,hv⟩ : ∃ v, 0 < extraAt f m i v := by
       by_contra! no
       rw [sum_eq_zero (fun v _ => Nat.eq_zero_of_le_zero (no v))] at h
-      contradiction
+      exact Nat.zero_ne_one h
     rw [← add_sum_erase _ _ (mem_univ v)] at h
     have l := local_star hm i v
     refine ⟨v,positive_missing hf (by omega),by omega,?_⟩
@@ -155,7 +156,7 @@ theorem geometry31 (hf : Valid f) (hm : Marked f m) (ht : (full f).card = 3)
       by_contra no
       have a : z ∈ U := mem_sdiff.mpr ⟨hz,by simp [no]⟩
       rw [hv,mem_singleton] at a
-      contradiction
+      exact zn a
     rw [local_star hm i z,if_pos eq,zero]
   · obtain ⟨v,hv,ev,_⟩ := single x
     have ne : m v ≠ i := by
