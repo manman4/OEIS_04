@@ -166,7 +166,7 @@ theorem affine_bound (hn : 4 ≤ n) (hc : Valid c) (L R : ℕ)
     exact a.trans (Nat.add_le_add_right b _)
   have bound := sum_le_sum (s := univ) (fun i _ => minor _ _ (h i))
   rw [← mul_sum,fibre_total,sum_add_distrib,sum_const,card_univ,Fintype.card_fin,
-    smul_eq_mul] at bound
+    nsmul_eq_mul] at bound
   exact bound.trans (Nat.add_le_add_right (double_count c hn hc) _)
 
 theorem small_exclusions : ¬ Feasible 6 4 ∧ ¬ Feasible 7 6 ∧ ¬ Feasible 8 6 := by
@@ -178,7 +178,7 @@ theorem small_exclusions : ¬ Feasible 6 4 ∧ ¬ Feasible 7 6 ∧ ¬ Feasible 8
     unfold cost
     rw [Nat.choose_two_right]
     by_cases h : e ≤ 3
-    · interval_cases e <;> norm_num <;> omega
+    · interval_cases e <;> norm_num; omega
     · have : 12 ≤ e*(e-1) := Nat.mul_le_mul (by omega : 4 ≤ e) (by omega : 3 ≤ e-1)
       omega
   · rintro ⟨f,hf⟩
@@ -188,7 +188,7 @@ theorem small_exclusions : ¬ Feasible 6 4 ∧ ¬ Feasible 7 6 ∧ ¬ Feasible 8
     unfold cost
     rw [Nat.choose_two_right]
     by_cases h : e ≤ 4
-    · interval_cases e <;> norm_num <;> omega
+    · interval_cases e <;> norm_num; omega
     · have low : 5 ≤ e := by omega
       have h' : 8*e ≤ e*(e-1)+20 := by
         have eq : e = (e-5)+5 := by omega
