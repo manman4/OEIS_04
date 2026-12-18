@@ -14,17 +14,26 @@ The definition in [Definitions](A403799Lean/A403799Lean/Definitions.lean) permit
 | 14 | `rooted_of_twelve`, `count310`, `five_points`, `tail_reduction`, `rooted_projection` | Exhaust the rooted representatives in `check_rooted_n14_k12`. |
 | 15, all cases | `mark_exists`, `row_budget`, `totals`, `case_bounds`, `parallel_cover`, `extra_packing`, `exact_columns` | Generate full classes, compatible residual triangles and exact covers. |
 | 15, fast paths | `seven_bound`, `filter30`, `filter31`, `three_blocks`, `fast_threshold` | For three full classes, batch the cases with 30 and 31 triangles. Pass survivors to the general solver. |
-| Reconstruction | `generated_rows`, `compressed_branch`, `lifted_projection`, `decode_passes` | Expand each selected key and check the resulting edge colouring. |
+| Reconstruction | `generated_rows`, `compressed_branch`, `lifted_projection`, `permuted_passes` | Expand each selected key and check the resulting edge colouring. |
 
 ### Representatives and reconstruction
 
-For order 14, `completion` and `link_types` give the rooted system and the four possible cycle types. In `lower14`, the permutation also acts on the colouring. The proof uses `push_triangles` to rederive the necessary conditions on a representative.
+For order 14, `completion` and `link_types` give the rooted system and the four possible cycle types. For any fixed subset of the triples, `sts_branch` shows that every uncovered pair has a completing triple with all three pairs still available. This justifies choosing a pair with the fewest options in `enumerate_all_sts15`. In `lower14`, the permutation also acts on the colouring. The proof uses `push_triangles` to rederive the necessary conditions on a representative.
 
-For order 14, [Orbits](A403799Lean/A403799Lean/Orbits.lean) proves the orbit formula and the sum for disjoint orbits. The lemma `accepted_count` applies when acceptance depends only on the labelled blocks. The sum counts the represented orbits. Coverage and the C++ implementation of the label restrictions require separate checks.
+For order 14, [Orbits](A403799Lean/A403799Lean/Orbits.lean) proves the orbit formula and the sum for disjoint orbits. The lemma `accepted_count` applies when acceptance depends only on the labelled blocks. In [Pasch](A403799Lean/A403799Lean/Pasch.lean), `pasch_invariant` transports the score of each vertex. An increment records an unordered pair of starting blocks and their cross-pairing’s third point. The two successful pairings, when both exist, have distinct third points by `distinct_crossings`. For any attained key satisfying the first two score minima and the forced third-point rule, `sts_order_count` gives the full stabilizer count. The sum counts the represented orbits. Coverage and the C++ implementation of the label restrictions require separate checks.
 
-For order 15, [Catalogue](A403799Lean/A403799Lean/Catalogue.lean) starts with pairs of parallel classes. The parent of a triple is a pair, the parent for sizes 4 through 6 is a triple, and the parent for size 7 has size 6. The induction `catalogue_complete` transports extensions to a stored parent. The two fixed classes in `KeyMatch` must be distinct and absent from the remainder. Equality of the reconstructed families justifies merging representatives.
+For order 15, [Catalogue](A403799Lean/A403799Lean/Catalogue.lean) starts with pairs of parallel classes. The parent of a triple is a pair, the parent for sizes 4 through 6 is a triple, and the parent for size 7 has size 6. The hypotheses on the pair shapes and the forced seventh class come from `seed_projection` and `forced_projection`. The induction `catalogue_complete` transports extensions to a stored parent. The two fixed classes in `KeyMatch` must be distinct and absent from the remainder. Equality of the reconstructed families justifies merging representatives.
 
-Given a hypothetical valid colouring, `projection15` provides `Candidate15` internally. The proof constructs a packing, proves each required row meets the generation conditions and follows a compact cover for any allowed pivot. The original rows supply a lift. By `raw_write` every write from these rows agrees with the colouring, and `decode_restores` covers all three edge roles. Thus `decode_passes` contradicts the negative test. No input assumption supplies the original rows or a successful restoration.
+Given a hypothetical valid colouring, `projection15` provides `Candidate15` internally. The proof constructs a packing, proves each required row meets the generation conditions and follows a compact cover for any allowed pivot. The original rows supply a lift. By `raw_write` every write from these rows agrees with the colouring, and `decode_restores` covers all three edge roles. The check may choose one ordering of the rows in `reconstruct_and_verify`. The theorem `permuted_passes` proves success for every ordering of the original rows, contradicting that check. No input assumption supplies the original rows or a successful restoration.
+
+The following guards enter `lower15` through `Negative15`.
+
+| C++ search decision | Lean justification |
+| --- | --- |
+| `enumerate_packings_tomita` | `Tomita.round_sound` and `Tomita.prefix_bound` bound even a partial last round. `packing_visited` preserves the target through the include or exclude branch at each pivot. |
+| Three classes and 30 or 31 triangles | `active_subset` transfers the thresholds of 10 and 8 partitions to the uncoloured packing. `fast_projection` supplies a cover by the required regular or exceptional rows. |
+| Reject fewer than ten rows or incomplete column coverage | `mask_projection` proves the existence of ten distinct masks even after dropping all costs. Any collection containing them and confined to the board covers the board. |
+| Subtract the three row costs | `paid_projection` and `paid_sums` preserve the residual sums in any order, reserving one defect unit for each remaining row. |
 
 Theorems `dp_profile` and `dp_exclusion` cover the alternative DP lower bound. Theorems `Count.packing_iff` and `Count.by_size` relate the optional independence polynomial to packing counts. Neither check is required by the twelve-term theorem.
 
@@ -34,7 +43,7 @@ Theorems `dp_profile` and `dp_exclusion` cover the alternative DP lower bound. T
 
 1. **tables** requires a passing colouring at each target. For 15 vertices the constructed 14-colouring passes all 1,365 four-sets.
 2. **fourteen** requires coverage of the root-deleted systems up to vertex permutations and excludes `Survives14` on the representatives. The full run generated 80 STS(15) representatives and the labelled orbit sum 60,281,712,691,200. Testing 1,200 roots generated 20,115 individual candidates and no surviving family. The projection only uses necessary conditions.
-3. **fifteen** requires [Negative15](A403799Lean/A403799Lean/SearchEnd.lean). Check the pair seeds and the extensions of stored parents. For each representative, check that every `Packing`, `Ready` cover and `Lifted` row assignment fails the final colouring test. This includes all choices hidden by compression. Completeness of the concrete C++ loops, bit operations and early exits remains an external obligation.
+3. **fifteen** requires [Negative15](A403799Lean/A403799Lean/SearchEnd.lean). Check the pair seeds and the extensions of stored parents. For each `Packing` satisfying `Reached`, consider every `Ready` cover satisfying `FastGate` and `Paid`. Each `Lifted` row assignment must fail the final test in at least one ordering. This includes all choices hidden by compression. Completeness of the concrete C++ loops, bit operations and early exits remains an external obligation.
 
 | $`t`$ | Representatives | Packings | Prefiltered | Covers | Valid |
 |---:|---:|---:|---:|---:|---:|
