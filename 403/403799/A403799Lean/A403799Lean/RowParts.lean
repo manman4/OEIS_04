@@ -59,7 +59,7 @@ lemma region_total (hf : Valid f) (i : Fin 13) :
     fun _ he => (alone_outside (mem_filter.mp he).1).1
   simp only [parts,Finset.sum_disjSum,region,Sum.elim_inl,Sum.elim_inr,id_eq,
     block_size hf,sum_congr rfl a,sum_congr rfl w,sum_add_distrib,← mul_sum,x,
-    sum_const,nsmul_eq_mul,arms_size]
+    sum_const,nsmul_eq_mul,Nat.cast_id,arms_size]
   have eq := decomposition f (by decide) hf i
   change 3*numCenters f i + (holes f i).card + 2*(∑ v, baseCount f v i) +
     2*(loose f i).card = 15 at eq

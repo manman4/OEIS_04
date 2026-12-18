@@ -10,6 +10,14 @@ abbrev Cell := PairSet 15 × PairSet 15
 def zeros (f : Paint) (i j : Fin 13) :=
   ((armSet f i) ×ˢ (armSet f j)).filter fun z => Disjoint (support z.1) (support z.2)
 
+lemma cover_inter {X Y : Type} [DecidableEq X] [Fintype X] {A : Finset Y} {F : Y → Finset X}
+    (h : A.biUnion F = univ) (s : Finset X) : (A.biUnion fun q => s ∩ F q) = s := by
+  ext v
+  have hv : v ∈ A.biUnion F := h.symm ▸ mem_univ v
+  simp only [mem_biUnion,mem_inter] at hv ⊢
+  obtain ⟨q,hq,vq⟩ := hv
+  exact ⟨fun ⟨_,_,a,_⟩ => a,fun a => ⟨q,hq,a,vq⟩⟩
+
 set_option maxHeartbeats 500000 in
 lemma zero_degree (hf : Valid f) (hj : j ∈ full f) (ne : i ≠ j)
     {p} (hp : p ∈ armSet f i) :
@@ -17,16 +25,7 @@ lemma zero_degree (hf : Valid f) (hj : j ∈ full f) (ne : i ≠ j)
   let A := armSet f j
   let F := fun q => support p ∩ support q
   have sz := (triple_in (arm_mem f hp).1).2
-  have part : A.biUnion F = support p := by
-    ext v
-    simp only [mem_biUnion,F,mem_inter]
-    constructor
-    · rintro ⟨_,_,h,_⟩; exact h
-    · intro h
-      obtain ⟨q,hq,hv⟩ := mem_biUnion.mp
-        (show v ∈ A.biUnion support by rw [show A = armSet f j from rfl,
-          (parallel_cover f hf hj).2]; simp)
-      exact ⟨q,hq,h,hv⟩
+  have part : A.biUnion F = support p := cover_inter (parallel_cover f hf hj).2 _
   have dis : Set.PairwiseDisjoint (↑A : Set (PairSet 15)) F :=
     fun _ h _ g e => (arm_partition f (by decide) hf h g e).mono inter_subset_right inter_subset_right
   have cnt : ∀ q ∈ A, (if Disjoint (support p) (support q) then 1 else 0) + (F q).card = 1 := by
@@ -39,7 +38,7 @@ lemma zero_degree (hf : Valid f) (hj : j ∈ full f) (ne : i ≠ j)
   have eq := sum_congr (s₁ := A) rfl cnt
   rw [sum_add_distrib,← card_biUnion dis,part,sz,← sum_filter] at eq
   have cardA : A.card = 5 := (parallel_cover f hf hj).1
-  simp only [sum_const,smul_eq_mul,mul_one,cardA] at eq
+  simp only [sum_const,nsmul_eq_mul,Nat.cast_id,mul_one,cardA] at eq
   change (A.filter _).card = 2
   omega
 
