@@ -4,10 +4,59 @@ import A403799Lean.Verification
 /-! A403799 on the interval 4..15, conditional on the explicit finite checks. -/
 namespace A403799
 
+open Finset
+
+/-- Blocks through the new point are encoded by their two old
+points. The last two clauses cover root pairs and old pairs. -/
+def Completed (T : Blocks 14) (M : PairSet 14) :=
+  (∀ s ∈ T, s.card = 3) ∧ (∀ e ∈ M, e.card = 2) ∧
+  (∀ v : Fin 14, ∃! e, e ∈ M ∧ v ∈ e) ∧
+  ∀ e ∈ edges (univ : Finset (Fin 14)), ∃! s, s ∈ T ∪ M ∧ e ⊆ s
+
+theorem completion {P M} (h : Rooted P M) : Completed (packed P) M := by
+  have two : ∀ e ∈ M, e.card = 2 := by
+    intro e he
+    rw [h.2.2.1] at he
+    exact (mem_powersetCard.mp (mem_sdiff.mp he).1).2
+  refine ⟨?_,two,?_,?_⟩
+  · intro s hs
+    obtain ⟨p,hp,rfl⟩ := mem_image.mp hs
+    exact h.1 p hp
+  · intro v
+    obtain ⟨e,he⟩ := card_eq_one.mp (h.2.2.2 v)
+    refine ⟨e,mem_filter.mp (by rw [he]; simp),?_⟩
+    intro a ha
+    have hit : a ∈ M.filter (v ∈ ·) := mem_filter.mpr ha
+    rwa [he,mem_singleton] at hit
+  · intro e he
+    have sz := (mem_powersetCard.mp he).2
+    have sub : ∀ s ∈ M, e ⊆ s → s = e := by
+      intro s hs le
+      exact (eq_of_subset_of_card_le le (by rw [two s hs,sz])).symm
+    by_cases hit : e ∈ P.biUnion triEdges
+    · obtain ⟨p,hp,ep⟩ := mem_biUnion.mp hit
+      refine ⟨support p,⟨mem_union_left _ (mem_image_of_mem support hp),
+        (mem_powersetCard.mp ep).1⟩,?_⟩
+      rintro s ⟨hs,le⟩
+      rcases mem_union.mp hs with t|a
+      · obtain ⟨q,hq,rfl⟩ := mem_image.mp t
+        by_cases eq : p = q
+        · rw [eq]
+        exact (disjoint_left.mp (h.2.1 hp hq eq) ep (mem_powersetCard.mpr ⟨le,sz⟩)).elim
+      · rw [sub s a le,h.2.2.1] at a
+        exact ((mem_sdiff.mp a).2 hit).elim
+    · have em : e ∈ M := by rw [h.2.2.1]; exact mem_sdiff.mpr ⟨he,hit⟩
+      refine ⟨e,⟨mem_union_right _ em,Subset.rfl⟩,?_⟩
+      rintro s ⟨hs,le⟩
+      rcases mem_union.mp hs with t|a
+      · obtain ⟨p,hp,rfl⟩ := mem_image.mp t
+        exact (hit (mem_biUnion.mpr ⟨p,hp,mem_powersetCard.mpr ⟨le,sz⟩⟩)).elim
+      exact sub _ a le
+
 /-- Each representative is stored after deleting the chosen root.
 The matching is determined by the uncovered edges. -/
 def Negative14 := ∃ R : Finset (Blocks 14),
-  (∀ P M, Rooted P M → LinkTypes P M →
+  (∀ P M, Completed (packed P) M → LinkTypes P M →
     ∃ Q ∈ R, ∃ p q : Equiv.Perm (Fin 14), relabel p (packed P) = relabel q Q) ∧
   ∀ P M, Rooted P M → packed P ∈ R → ¬ Survives14 P M
 
@@ -15,7 +64,7 @@ theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
   rintro ⟨f,hf⟩
   obtain ⟨R,cover,test⟩ := checked
   have h := (rooted_of_twelve hf).2.2
-  obtain ⟨Q,hQ,p,q,eq⟩ := cover _ _ h (link_types h)
+  obtain ⟨Q,hQ,p,q,eq⟩ := cover _ _ (completion h) (link_types h)
   let c := push (p.trans q.symm) f
   have hc : Valid c := push_valid _ f hf
   have key : packed (allCherries c) = Q := by
