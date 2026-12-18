@@ -52,7 +52,7 @@ theorem incident_capacity (S : Blocks 15) (sz : ∀ s ∈ S, s.card = 3)
   have le := card_le_univ (H.biUnion f)
   rw [card_biUnion dis, sum_congr rfl eq, sum_const, Fintype.card_fin] at le
   change H.card ≤ 7
-  simp only [smul_eq_mul] at le
+  simp only [nsmul_eq_mul,Nat.cast_id] at le
   omega
 
 variable {F : Bundle} {X : Blocks 15}
@@ -113,10 +113,91 @@ theorem packing_capacity (h : Packing F X) (v : Point) :
     simp [Compatible,ex.1] at co
   have eq : (allBlocks F X).filter (v ∈ ·) = F.biUnion atV ∪ atV X := by
     ext s
-    simp [allBlocks,atV,or_and_right,exists_and_right,and_assoc]
+    simp [allBlocks,atV,or_and_right]
+    grind
   rw [eq,card_union_of_disjoint sep] at bound
   have low := card_le_card_biUnion dis non
   change (atV X).card ≤ 4
+  omega
+
+/-- Two internal triples use the whole five-set and specify a unique centre. -/
+lemma five_union (h : Packing F X) {s : Face} (hs : s.card = 5)
+    {p q} (hp : p ∈ withinFive (allBlocks F X) s)
+    (hq : q ∈ withinFive (allBlocks F X) s) (ne : p ≠ q) :
+    p ∪ q = s ∧ (p ∩ q).card = 1 := by
+  obtain ⟨a,sa⟩ := mem_filter.mp hp
+  obtain ⟨b,sb⟩ := mem_filter.mp hq
+  have co := packing_linear h a b ne
+  unfold Compatible at co
+  have eq := card_union_add_card_inter p q
+  rw [block_size_three h a,block_size_three h b] at eq
+  have sub := union_subset sa sb
+  have := card_le_card sub
+  exact ⟨eq_of_subset_of_card_le sub (by omega),by omega⟩
+
+lemma within_five_le_two (h : Packing F X) {s : Face} (hs : s.card = 5) :
+    (withinFive (allBlocks F X) s).card ≤ 2 := by
+  let W := withinFive (allBlocks F X) s
+  by_cases one : W.card ≤ 1
+  · exact one.trans (by decide)
+  rw [card_le_one] at one
+  push Not at one
+  obtain ⟨p,hp,q,hq,ne⟩ := one
+  have eq := (five_union h hs hp hq ne).1
+  have sub : W ⊆ {p,q} := by
+    intro r hr
+    by_contra nr
+    simp at nr
+    obtain ⟨a,b⟩ := mem_filter.mp hr
+    have l := packing_linear h a (mem_filter.mp hp).1 nr.1
+    have m := packing_linear h a (mem_filter.mp hq).1 nr.2
+    unfold Compatible at l m
+    have cover : r ⊆ (r ∩ p) ∪ (r ∩ q) := by
+      intro i hi
+      have := b hi
+      rw [← eq] at this
+      simp only [mem_union,mem_inter] at this ⊢
+      tauto
+    have bound := (card_le_card cover).trans (card_union_le _ _)
+    rw [block_size_three h a] at bound
+    omega
+  exact (card_le_card sub).trans (by simp [ne])
+
+/-- The three bowtie loops partition the unordered pairs by the number
+of fixed triples. A mixed entry uses an extra triple and its unique
+complement. Counting even fixed triples in this second loop is safe. -/
+theorem batch_capacity (h : Packing F X) {s : Face} (hs : s.card = 5) :
+    let W := withinFive (allBlocks F X) s
+    (W.powersetCard 2).card +
+      (W.filter (fun p => s \ p ∈ unusedEdges (allBlocks F X))).card ≤ 1 := by
+  intro W
+  let M := W.filter (fun p => s \ p ∈ unusedEdges (allBlocks F X))
+  have le : W.card ≤ 2 := within_five_le_two h hs
+  have sub : M ⊆ W := filter_subset _ _
+  have bd := card_le_card sub
+  change (W.powersetCard 2).card + M.card ≤ 1
+  rw [card_powersetCard]
+  rcases eq_empty_or_nonempty M with empty|⟨p,hp⟩
+  · rw [empty,card_empty]
+    have cases : W.card = 0 ∨ W.card = 1 ∨ W.card = 2 := by omega
+    rcases cases with e|e|e <;> rw [e] <;> decide
+  obtain ⟨wp,ep⟩ := mem_filter.mp hp
+  have one : W ⊆ {p} := by
+    intro q wq
+    rw [mem_singleton]
+    by_contra ne
+    have eq := (five_union h hs wp wq ne.symm).1
+    have inc : s \ p ⊆ q := by
+      intro x hx
+      obtain ⟨xs,xp⟩ := mem_sdiff.mp hx
+      rw [← eq] at xs
+      exact (mem_union.mp xs).resolve_left xp
+    have sz := (mem_powersetCard.mp (mem_sdiff.mp ep).1).2
+    exact (mem_sdiff.mp ep).2 (mem_biUnion.mpr
+      ⟨q,(mem_filter.mp wq).1,mem_powersetCard.mpr ⟨inc,sz⟩⟩)
+  have small := card_le_card one
+  rw [card_singleton] at small
+  rw [Nat.choose_eq_zero_of_lt (show W.card < 2 by omega)]
   omega
 
 /-- The rows in any column inherit the global nondecreasing defect order.
