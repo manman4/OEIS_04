@@ -84,5 +84,11 @@ lemma push_triangles (hn : 4 ≤ n) (hf : Valid f) :
   rw [eq _ (push_valid p f hf),eq f hf]
   simp_rw [push_packed]
   unfold relabel
-  rw [image_biUnion]
+  ext s
+  simp only [mem_biUnion,mem_image,mem_univ,true_and]
+  constructor
+  · rintro ⟨i,a,ha,rfl⟩
+    exact ⟨a,⟨i,ha⟩,rfl⟩
+  · rintro ⟨a,⟨i,ha⟩,rfl⟩
+    exact ⟨i,a,ha,rfl⟩
 end A403799
