@@ -7,10 +7,10 @@ open Finset
 abbrev Family := Finset (PairSet 14)
 def leftover (A : Family) := (univ : Finset (Fin 14)) \ A.biUnion support
 def inner (P A : Family) := P.filter fun p => support p ⊆ leftover A
-def MatchTail (P : Family) (M : PairSet 14) (S : Finset (Fin 12))
-    (A : Fin 12 → Family) : Prop :=
+def MatchTail {n k} (P : Finset (PairSet n)) (M : PairSet n) (S : Finset (Fin k))
+    (A : Fin k → Finset (PairSet n)) : Prop :=
   let R := P \ S.biUnion A
-  R.card = 4 ∧ Set.PairwiseDisjoint (↑R : Set (PairSet 14)) support ∧ leftover R ∈ M
+  R.card = 4 ∧ Set.PairwiseDisjoint (↑R : Set (PairSet n)) support ∧ univ \ R.biUnion support ∈ M
 
 def Survives14 (P : Family) (M : PairSet 14) : Prop :=
   ∃ (S : Finset (Fin 12)) (A : Fin 12 → Family) (v : Fin 12 → Fin 14),
@@ -64,14 +64,6 @@ lemma last_edge {n k} {c : Coloring n k} (hn : 4 ≤ n) (hc : Valid c) (i : Fin 
     (h.trans (alone_outside a).1.symm)).le
   rw [← eq]; exact a
 
-lemma matchTail_intro {P : Family} {M : PairSet 14} {S : Finset (Fin 12)}
-    {A : Fin 12 → Family} {R : Family}
-    (eq : R = P \ S.biUnion A) (h : R.card = 4)
-    (hd : Set.PairwiseDisjoint (↑R : Set (PairSet 14)) support)
-    (hm : univ \ R.biUnion support ∈ M) : MatchTail P M S A := by
-  subst R
-  exact ⟨h,hd,hm⟩
-
 lemma tail_size {n k} {c : Coloring n k} {S : Finset (Fin k)}
     (h8 : S.card = 8) (h : ∀ i ∈ S, numCenters c i = 3) :
     (S.biUnion (armSet c)).card = 24 := by
@@ -99,18 +91,24 @@ lemma tail_eq {n k} {c : Coloring n k} {S : Finset (Fin k)} {j}
     contradiction
   · rw [card_sdiff_of_subset sub,tail_size h8 h,t,arms_size,hj]
 
-set_option maxHeartbeats 460000 in
+lemma tail_reduction {n k} (c : Coloring n k) (hn : n = 14) (hc : Valid c)
+    (S : Finset (Fin k)) (h8 : S.card = 8) (h : ∀ i ∈ S, numCenters c i = 3)
+    (t : (allCherries c).card = 28) (j : Fin k)
+    (hj : numCenters c j = 4) (wj : spare c j = 1) :
+    MatchTail (allCherries c) (outside c) S (armSet c) := by
+  have lo : 4 ≤ n := by omega
+  have eq := tail_eq (c := c) h8 h hj t
+  have hh := last_edge (c := c) lo hc j (by omega) wj
+  unfold MatchTail
+  dsimp only
+  rw [← eq]
+  exact ⟨(arms_size c j).trans hj,fun _ a _ b ne => arm_partition c lo hc a b ne,hh⟩
+
 lemma tail14 (hf : Valid f) (h8 : (type310 f).card = 8)
     {j} (hj : numCenters f j = 4) (wj : spare f j = 1) :
-    MatchTail (allCherries f) (outside f) (type310 f) (armSet f) := by
-  have eq := tail_eq (c := f) h8 (fun i hi => (mem_filter.mp hi).2.1)
-    hj (rooted_of_twelve hf).1
-  have hnum : 14 - 3*numCenters f j = 2 := congrArg (fun x : ℕ => 14-3*x) hj
-  have hh := last_edge (n := 14) (k := 12) (c := f) (by decide) hf j hnum wj
-  refine matchTail_intro (R := armSet f j) eq ((arms_size f j).trans hj)
-    (fun _ a _ b ne => arm_partition f (by decide) hf a b ne) ?_
-  change LastEdge f j
-  exact hh
+    MatchTail (allCherries f) (outside f) (type310 f) (armSet f) :=
+  tail_reduction f rfl hf (type310 f) h8 (fun _ hi => (mem_filter.mp hi).2.1)
+    (rooted_of_twelve hf).1 j hj wj
 
 set_option maxHeartbeats 520000 in
 theorem rooted_projection (hf : Valid f) : Survives14 (allCherries f) (outside f) := by
