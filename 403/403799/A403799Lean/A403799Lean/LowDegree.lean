@@ -24,8 +24,10 @@ lemma parity (sym : Symmetric E) (irr : Irreflexive E) (S : Finset V) :
         simp [nbr,filter_insert,h,r]
     have a : nbr E (insert x S) x = nbr E S x := by simp [nbr,filter_insert,irr x]
     rw [sum_insert hx,a,sum_congr rfl e,sum_add_distrib,← sum_filter]
-    simp only [sum_const,nsmul_eq_mul,Nat.cast_id,mul_one,nbr] at *
-    omega
+    simp only [sum_const,nsmul_eq_mul,Nat.cast_id,mul_one]
+    change ((nbr E S x).card + ((∑ v ∈ S, (nbr E S v).card) + (nbr E S x).card)) % 2 = 0
+    rw [← add_assoc,add_comm (nbr E S x).card,add_assoc,← two_mul,mul_comm 2,Nat.add_mul_mod_self_right]
+    exact ih
 
 lemma cut_size (sym : Symmetric E) (irr : Irreflexive E)
     {S : Finset V} (con : Connected E S) {v} (hv : v ∈ S)
@@ -50,7 +52,7 @@ lemma cut_size (sym : Symmetric E) (irr : Irreflexive E)
         ext z
         simp only [nbr,mem_filter,mem_insert]
         exact ⟨fun ⟨hz,g⟩ => ⟨or_iff_not_imp_left.mpr (ends _ hu _ hz g),g⟩,
-          fun ⟨a,g⟩ => ⟨insert_subset hv sub' a,g⟩⟩
+          fun ⟨a,g⟩ => ⟨insert_subset hv sub' (mem_insert.mpr a),g⟩⟩
       rw [← reg h u (sub' hu),t]
       by_cases a : E v u
       · simp [nbr,filter_insert,a,sym a,nv]
@@ -60,7 +62,7 @@ lemma cut_size (sym : Symmetric E) (irr : Irreflexive E)
     rw [sum_add_distrib,← sum_filter] at sum
     simp only [sum_const,nsmul_eq_mul,Nat.cast_id,mul_one] at sum
     have par := parity E sym irr A
-    unfold nbr at *
+    change (∑ x ∈ A, (nbr E A x).card) + (nbr E A v).card = A.card * 2 at sum
     omega
   · omega
 
@@ -97,7 +99,7 @@ lemma drop_neighbor (sym : Symmetric E) {S : Finset V}
     (bd : ∀ x ∈ S, (nbr E S x).card ≤ 2)
     {v y} (hv : v ∈ S) (hy : y ∈ nbr E S v) : (nbr E (S.erase v) y).card ≤ 1 := by
   have eq : nbr E (S.erase v) y = (nbr E S y).erase v := by ext; simp [nbr]; tauto
-  rw [eq,card_erase_of_mem (mem_filter.mpr ⟨hv,sym (mem_filter.mp hy).2⟩)]
+  rw [eq,card_erase_of_mem (show v ∈ nbr E S y from mem_filter.mpr ⟨hv,sym (mem_filter.mp hy).2⟩)]
   have := bd y (mem_filter.mp hy).1
   omega
 end A403799.Count
