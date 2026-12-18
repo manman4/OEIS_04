@@ -67,6 +67,12 @@ def Remainder5 (f : Paint) (i : Fin 13) (v : Point) (k : ℕ) :=
      (∃ p ∈ armSet f i, A = (armSet f i).erase p ∧
        ∃ e, loose f i = {e} ∧ Own f i (support p ∪ e)))
 
+lemma mixed_of_single {n k : ℕ} {c : Coloring n k} {i : Fin k} {p e}
+    (hn : 4 ≤ n) (hc : Valid c) (hp : p ∈ armSet c i)
+    (he : ((outside c).filter fun x => c x = i) = {e}) : Own c i (support p ∪ e) := by
+  have a := mem_filter.mp (show e ∈ (outside c).filter (fun x => c x = i) by rw [he]; simp)
+  exact own_mix hn hc hp a.1 a.2
+
 set_option maxHeartbeats 420000 in
 lemma remainder_five (hf : Valid f) {v : Point} (hv : v ∈ holes f i) (k : ℕ)
     (a : numCenters f i = k + spare f i) (d : missing f i + spare f i = 2)
@@ -86,13 +92,11 @@ lemma remainder_five (hf : Valid f) {v : Point} (hv : v ∈ holes f i) (k : ℕ)
   · obtain ⟨e,he⟩ := card_eq_one.mp (show (loose f i).card = 1 from
       (show spare f i = 1 by omega))
     obtain ⟨p,hp⟩ := card_pos.mp (show 0 < (armSet f i).card by omega)
-    have he' : e ∈ outside f ∧ f e = i := by
-      have mem : e ∈ loose f i := he.symm ▸ mem_singleton_self e
-      unfold loose at mem
-      exact mem_filter.mp mem
+    have good := mixed_of_single (n := 15) (k := 13) (c := f) (i := i) (p := p)
+      (e := e) (by decide) hf hp he
     refine ⟨(armSet f i).erase p,erase_subset p _,?_,Or.inr ⟨p,hp,rfl,e,he,?_⟩⟩
     · rw [card_erase_of_mem hp]; omega
-    · exact own_mix (c := f) (i := i) (p := p) (e := e) (by decide) hf hp he'.1 he'.2
+    · exact good
 
 def Geometry31 (f : Paint) (m : Mark) (i : Fin 13) :=
   (ordinary f m i ∧ ∃ S, ThreeBlocks f i S) ∨
