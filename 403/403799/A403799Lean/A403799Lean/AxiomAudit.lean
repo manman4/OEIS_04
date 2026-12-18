@@ -1,3 +1,4 @@
+import A403799Lean.Pasch
 import A403799Lean.Main
 import A403799Lean.PackingCounts
 
@@ -9,9 +10,17 @@ import A403799Lean.PackingCounts
 #print axioms A403799.alternating_cycles
 #print axioms A403799.cycle_shapes
 
+-- BatchGate
+#print axioms A403799.strengthen_peels
+#print axioms A403799.mask_projection
+#print axioms A403799.fast_projection
+#print axioms A403799.paid_sums
+
 -- Catalogue
 #print axioms A403799.partial_of_subset
 #print axioms A403799.family_trans
+#print axioms A403799.seed_projection
+#print axioms A403799.forced_projection
 #print axioms A403799.catalogue_complete
 
 -- Cherries
@@ -117,6 +126,16 @@ import A403799Lean.PackingCounts
 #print axioms A403799.remainder_five
 #print axioms A403799.geometry31
 
+-- FastRows
+#print axioms A403799.within_packed
+#print axioms A403799.packed_inside_card
+#print axioms A403799.active_subset
+#print axioms A403799.own_projection
+#print axioms A403799.arm_card_raw
+#print axioms A403799.tail_projection
+#print axioms A403799.regular_projection
+#print axioms A403799.shape_projection
+
 -- Fifteen
 #print axioms A403799.base_sum
 #print axioms A403799.mark_exists
@@ -210,6 +229,7 @@ import A403799Lean.PackingCounts
 
 -- Main
 #print axioms A403799.completion
+#print axioms A403799.sts_branch
 #print axioms A403799.lower14
 #print axioms A403799.on_interval
 #print axioms A403799.twelve_terms
@@ -244,6 +264,15 @@ import A403799Lean.PackingCounts
 #print axioms A403799.extra_count
 #print axioms A403799.seven_bound
 
+-- Pasch
+#print axioms A403799.distinct_crossings
+#print axioms A403799.event_undo
+#print axioms A403799.increment_move
+#print axioms A403799.mem_increments
+#print axioms A403799.pasch_invariant
+#print axioms A403799.order_iff
+#print axioms A403799.sts_order_count
+
 -- Paths
 #print axioms A403799.Count.reduced
 #print axioms A403799.Count.rest_eq
@@ -266,6 +295,11 @@ import A403799Lean.PackingCounts
 #print axioms A403799.key_exact
 #print axioms A403799.project_masks
 
+-- Reorder
+#print axioms A403799.writes_permuted
+#print axioms A403799.permuted_hit
+#print axioms A403799.permuted_passes
+
 -- RootedSearch
 #print axioms A403799.outside_free
 #print axioms A403799.center_inner
@@ -286,6 +320,7 @@ import A403799Lean.PackingCounts
 #print axioms A403799.clean_full
 #print axioms A403799.ready_projection
 #print axioms A403799.lifted_projection
+#print axioms A403799.paid_projection
 #print axioms A403799.lower15
 
 -- SearchPacking
@@ -322,6 +357,13 @@ import A403799Lean.PackingCounts
 #print axioms A403799.valid_rename
 #print axioms A403799.representatives
 #print axioms A403799.keep_key
+
+-- Tomita
+#print axioms A403799.Tomita.round_sound
+#print axioms A403799.Tomita.prefix_colours
+#print axioms A403799.Tomita.prefix_bound
+#print axioms A403799.Tomita.visits
+#print axioms A403799.packing_visited
 
 -- TrianglePacking
 #print axioms A403799.support_inj
