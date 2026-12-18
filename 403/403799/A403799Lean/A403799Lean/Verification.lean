@@ -1,5 +1,8 @@
 import A403799Lean.OrdinaryBlocks
-import A403799Lean.Symmetry
+import A403799Lean.Relabel
+import A403799Lean.Exceptional
+import A403799Lean.ClassPairs
+import A403799Lean.Seventh
 import A403799Lean.UpperBounds
 
 /-! The finite search contract. A table on edges serves as a lossless
@@ -10,6 +13,24 @@ open Finset
 
 structure Candidate15 (f : Paint) (m : Mark) : Prop where
   marks_ok : Marked f m
+  types : PairTypes f
+  finalClass : (full f).card = 7 → ∀ i ∈ full f,
+    residual f i = packed (armSet f i) ∧ (residual f i).card = 5
+  partition : ∀ i, Exact (parts f i) (fun p v => v ∈ region f i p)
+  bounds : ∀ i ∈ rest f, ∀ v ∈ holes f i,
+    let j := baseCount f v i
+    let r := (allCherries f).card - 30
+    let D := (full f).card - 2
+    (m v = i → 2 ≤ j ∧ j ≤ 2+r ∧ j-1 ≤ 3*D) ∧
+    (m v ≠ i → 1 ≤ r ∧ j ≤ r ∧ j+2 ≤ 3*D)
+  ordinaryBlocks : (full f).card = 3 → (allCherries f).card = 30 →
+    ∀ i ∈ rest f, ∃ S, ThreeBlocks f i S
+  exceptions : (full f).card = 3 → (allCherries f).card = 31 →
+    ∀ i ∈ rest f, Geometry31 f m i
+  keys : Set.InjOn (rowKey f m) ↑(rest f)
+  masks : ∀ (K : Type) [DecidableEq K] (key : Fin 13 → K) (bits : K → Column f → Prop),
+    (∀ i ∈ rest f, ∀ x, bits (key i) x ↔ covers f m i x) →
+    ((rest f).image key).card = (rest f).card ∧ Exact ((rest f).image key) bits
   rangeB : 30 ≤ (allCherries f).card ∧ (allCherries f).card ≤ 35
   rangeT : 3 ≤ (full f).card ∧ (full f).card ≤ 7
   classes : ∀ i ∈ full f, (armSet f i).card = 5 ∧ (armSet f i).biUnion support = univ
@@ -46,13 +67,22 @@ lemma arms_projection {n k} (f : Coloring n k) (hn : 4 ≤ n) (hf : Valid f) :
     ∀ i, Set.PairwiseDisjoint (↑(armSet f i) : Set (PairSet n)) support :=
   fun _ _ a _ b ne => arm_partition f hn hf a b ne
 
-set_option maxHeartbeats 550000 in
+set_option maxHeartbeats 950000 in
 theorem projection15 {f : Paint} (hf : Valid f) : ∃ m, Candidate15 f m := by
   obtain ⟨m,hm⟩ := mark_exists hf
   have h := case_bounds f hf
   have x := extra_packing f hf
   exact ⟨m, {
-    marks_ok := hm, rangeB := ⟨h.1,h.2.1⟩, rangeT := h.2.2,
+    marks_ok := hm, types := pair_types hf, finalClass := seventh hf,
+    partition := row_partition hf,
+    bounds := fun _ hi _ hv => star_limits hf hm hi _ hv,
+    ordinaryBlocks := fun t b i hi => three_blocks hf hm t hi (filter30 hf hm b i),
+    exceptions := geometry31 hf hm,
+    keys := compact_injective (exact_columns f m hf hm) (column_nonempty f m hf hm)
+      (rowKey f m) (fun _ _ e x => ((key_exact e).1 x).mp),
+    masks := fun _ _ key bits => project_masks (exact_columns f m hf hm)
+      (column_nonempty f m hf hm) key bits,
+    rangeB := ⟨h.1,h.2.1⟩, rangeT := h.2.2,
     classes := fun _ hi => parallel_cover f hf hi, disjoint := triangle_disjoint f (by decide) hf,
     compatible := x.2.2, count := x.1, arms := arms_projection f (by decide) hf,
     isolated := isolated_projection f, bases := bases_projection f (by decide) hf,

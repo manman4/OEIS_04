@@ -4,11 +4,12 @@ import A403799Lean.Verification
 /-! A403799 on the interval 4..15, conditional on the explicit finite checks. -/
 namespace A403799
 
-def Negative14 := ∀ P M, Rooted P M → ¬ Survives14 P M
+def Negative14 := ∀ P M, Rooted P M → LinkTypes P M → ¬ Survives14 P M
 
 theorem lower14 (checked : Negative14) : ¬ Feasible 14 12 := by
   rintro ⟨f,hf⟩
-  exact checked _ _ (rooted_of_twelve hf).2.2 (rooted_projection hf)
+  have h := (rooted_of_twelve hf).2.2
+  exact checked _ _ h (link_types h) (rooted_projection hf)
 
 structure FiniteChecks : Prop where
   tables : ∀ n, 4 ≤ n → n ≤ 15 → ∃ c : Coloring n (target n), passes c = true
