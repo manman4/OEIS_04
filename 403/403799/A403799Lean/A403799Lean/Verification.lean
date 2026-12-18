@@ -1,4 +1,4 @@
-import A403799Lean.Filter31
+import A403799Lean.OrdinaryBlocks
 import A403799Lean.Symmetry
 import A403799Lean.UpperBounds
 
@@ -25,6 +25,9 @@ structure Candidate15 (f : Paint) (m : Mark) : Prop where
     (∑ i, excess f m i) + 30 = (allCherries f).card ∧ (∑ i, defect f m i) = 10
   limits : ∀ i ∈ rest f, 1 ≤ defect f m i ∧ defect f m i ≤ (full f).card - 2
   seven : (full f).card = 7 → ∀ i ∈ rest f, 4 ≤ ∑ v, baseCount f v i
+  thresholds : (full f).card = 3 →
+    ((allCherries f).card = 30 → 10 ≤ (active f).card) ∧
+    ((allCherries f).card = 31 → 8 ≤ (active f).card)
   thirty : (full f).card = 3 → (allCherries f).card = 30 → ∀ i, ordinary f m i
   thirtyOne : (full f).card = 3 → (allCherries f).card = 31 →
     (∀ i ∈ rest f, row31 (numCenters f i) (marks m i) (spare f i)
@@ -56,6 +59,7 @@ theorem projection15 {f : Paint} (hf : Valid f) : ∃ m, Candidate15 f m := by
     resources := exact_columns f m hf hm, nonempty_rows := column_nonempty f m hf hm,
     budget := totals f m hf hm, limits := max_defect f m hf hm,
     seven := fun t _ hi => seven_bound f hf t hi,
+    thresholds := fast_threshold hf hm,
     thirty := fun _ b => filter30 hf hm b, thirtyOne := filter31 hf hm }⟩
 
 /-- One row per residual colour. Compact rows need to retain every
