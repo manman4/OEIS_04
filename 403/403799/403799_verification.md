@@ -14,13 +14,17 @@ The definition in [Definitions](A403799Lean/A403799Lean/Definitions.lean) permit
 | 14 | `rooted_of_twelve`, `count310`, `five_points`, `tail_reduction`, `rooted_projection` | Exhaust the rooted representatives in `check_rooted_n14_k12`. |
 | 15, all cases | `mark_exists`, `row_budget`, `totals`, `case_bounds`, `parallel_cover`, `extra_packing`, `exact_columns` | Generate full classes, compatible residual triangles and exact covers. |
 | 15, fast paths | `seven_bound`, `filter30`, `filter31`, `three_blocks`, `fast_threshold` | For three full classes, batch the cases with 30 and 31 triangles. Pass survivors to the general solver. |
-| Reconstruction | `compact_injective`, `pivot`, `reconstruction`, `projection15` | Expand compact keys, restore roles and test every candidate colouring. |
+| Reconstruction | `generated_rows`, `compressed_branch`, `lifted_projection`, `decode_passes` | Expand each selected key and check the resulting edge colouring. |
 
 ### Representatives and reconstruction
 
 For order 14, `completion` and `link_types` give the rooted system and the four possible cycle types. In `lower14`, the permutation also acts on the colouring. The proof uses `push_triangles` to rederive the necessary conditions on a representative.
 
-For order 15, `class_count`, `anchors`, `pair_types` and `seventh` constrain the full classes. `SameKey` requires agreement after decoding both fixed classes and every remaining class. Theorems `family_collision` and `push_classes` allow `lower15` to apply `projection15` again on the representative. The fields of `Candidate15` include compatibility with fixed triples and the conclusions of `row_partition`, `star_limits`, `geometry31` and `project_masks`. A lift satisfying `Restores` recovers outside edges, bases and arms. By `reconstruction` a valid colouring must then pass. For a candidate rejected early, its original table is a possible lift (`restores_self`), and rejection still needs justification.
+For order 14, [Orbits](A403799Lean/A403799Lean/Orbits.lean) proves the orbit formula and the sum for disjoint orbits. The lemma `accepted_count` applies when acceptance depends only on the labelled blocks. The sum counts the represented orbits. Coverage and the C++ implementation of the label restrictions require separate checks.
+
+For order 15, [Catalogue](A403799Lean/A403799Lean/Catalogue.lean) starts with pairs of parallel classes. The parent of a triple is a pair, the parent for sizes 4 through 6 is a triple, and the parent for size 7 has size 6. The induction `catalogue_complete` transports extensions to a stored parent. The two fixed classes in `KeyMatch` must be distinct and absent from the remainder. Equality of the reconstructed families justifies merging representatives.
+
+Given a hypothetical valid colouring, `projection15` provides `Candidate15` internally. The proof constructs a packing, proves each required row meets the generation conditions and follows a compact cover for any allowed pivot. The original rows supply a lift. By `raw_write` every write from these rows agrees with the colouring, and `decode_restores` covers all three edge roles. Thus `decode_passes` contradicts the negative test. No input assumption supplies the original rows or a successful restoration.
 
 Theorems `dp_profile` and `dp_exclusion` cover the alternative DP lower bound. Theorems `Count.packing_iff` and `Count.by_size` relate the optional independence polynomial to packing counts. Neither check is required by the twelve-term theorem.
 
@@ -30,7 +34,7 @@ Theorems `dp_profile` and `dp_exclusion` cover the alternative DP lower bound. T
 
 1. **tables** requires a passing colouring at each target. For 15 vertices the constructed 14-colouring passes all 1,365 four-sets.
 2. **fourteen** requires coverage of the root-deleted systems up to vertex permutations and excludes `Survives14` on the representatives. The full run generated 80 STS(15) representatives and the labelled orbit sum 60,281,712,691,200. Testing 1,200 roots generated 20,115 individual candidates and no surviving family. The projection only uses necessary conditions.
-3. **fifteen** requires coverage of full-class families via `SameKey` and excludes a passing reconstruction of any [Candidate15](A403799Lean/A403799Lean/Verification.lean) for each $`3\le t\le7`$ and $`30\le B\le35`$. The contract represents a reconstructed row assignment by its edge table and marks. The actual program iterates representatives, packings, component masks and their lifts. Completeness of the concrete enumerators, including canonicalization and mask operations, is part of the external verification.
+3. **fifteen** requires [Negative15](A403799Lean/A403799Lean/SearchEnd.lean). Check the pair seeds and the extensions of stored parents. For each representative, check that every `Packing`, `Ready` cover and `Lifted` row assignment fails the final colouring test. This includes all choices hidden by compression. Completeness of the concrete C++ loops, bit operations and early exits remains an external obligation.
 
 | $`t`$ | Representatives | Packings | Prefiltered | Covers | Valid |
 |---:|---:|---:|---:|---:|---:|
@@ -41,6 +45,10 @@ Theorems `dp_profile` and `dp_exclusion` cover the alternative DP lower bound. T
 | 3 | 251 | 254,915,108 | 5,003,609 | 14,149 | 0 |
 
 These are counters from a completed eight-thread run. Packings are indexed by search case and representative. Covers count compact covers before expansion. Counts are regression checks. No implication from equal counters alone to completeness is used. A count-only run, an interrupted run, a single case or an upper-bound search cannot supply all three inputs.
+
+### Independent normalization check
+
+From `403/403799` run `python3 -B 403799_normalization.py`. The [script](403799_normalization.py) compares all 6,040 possible second matchings with the images of the four templates under permutations and flips of the six fixed pairs. It checks 2,040 empty-cell matrices against the two models under row and column permutations (1,440 and 600 respectively). Each occupied cell identifies one vertex. The script tests the mathematical templates independently of C++ and does not check the rest of the search.
 
 ## Reproduction
 

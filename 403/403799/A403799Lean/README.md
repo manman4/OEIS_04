@@ -20,7 +20,7 @@ lake env lean A403799Lean/AxiomAudit.lean
 - `Definitions` から `UpperBounds` までで定義、各色の構造、二重計数、頂点・色ごとの恒等式、4〜13頂点の下界を証明する。`small_lower` は外部の検査を仮定しない。
 - `Steiner`、`Fourteen`、`FivePoints`、`RootedSearch` で、14頂点の12色彩色から根付き三つ組系の探索候補を構成する。`rooted_projection` は最後の4三角形と残り2点の条件、途中の未割当検査も含む。
 - `Fifteen`、`ParallelClasses`、`TrianglePacking`、`Components`、`ExactCover` で、15頂点の13色彩色を三角形配置と完全被覆に帰着する。`Filter30`、`Filter31`、`OrdinaryBlocks` で高速フィルターの型と必要分割数を扱う。`Symmetry` は同型代表の利用条件を扱う。
-- `Verification` の `projection15` は正しい彩色から `Candidate15` を導く。`Main` の `on_interval` と `twelve_terms` は `FiniteChecks` を引数に取る。
+- `Verification` の `Candidate15` は彩色から得る中間結果。`SearchEnd` の `Negative15` は彩色を入力に取らず、代表の生成と、配置・被覆・復元結果の検査を求める。`Main` の `on_interval` と `twelve_terms` は `FiniteChecks` を引数に取る。
 
 ```lean
 theorem twelve_terms (h : FiniteChecks) :
@@ -34,9 +34,13 @@ theorem twelve_terms (h : FiniteChecks) :
 |---|---|
 | 小さい頂点数 | `SmallValues` の `dp_profile` と `dp_exclusion` は実際の色が動的計画法の遷移条件を満たすことと、表から下界が従うことを示す。`small_lower` は表を使わずに同じ下界を得る。 |
 | 14 頂点 | `completion` が根を加えた三つ組系の各点対の一意性を示す。`Alternating` と `Links` が交互閉路の4型を導く。`push_triangles` で代表に移し、`lower14` が必要条件を再構成する。 |
-| 15 頂点の平行類 | `ClassPairs` で空きマスの2型、`Seventh` で7番目の平行類の強制を示す。`class_count`、`anchors`、`extend_relabel` が3組からの拡張を支える。`family_collision` と `push_classes` を `lower15` で使う。 |
-| 15 頂点の行 | `RowParts` の `row_partition` と `Exceptional` の `star_limits`、`geometry31` で頂点分割と例外行を扱う。`key_exact` と `project_masks` が圧縮時の条件を示す。`Restores` の3種類の辺の情報から `reconstruction` が妥当性を復元する。 |
+| 軌道の検算 | `Orbits` の `orbit_formula` と `labelled_mass` が代表ごとのラベル付けの個数と和を与える。`accepted_count` はラベル付け後のブロックだけで採否が決まる場合を扱う。 |
+| 15 頂点の平行類 | `ClassPairs` と `Seventh` で空きマスの2型と第7平行類の強制を示す。`Catalogue` の `catalogue_complete` は2組の代表と拡張の検査から必要な代表の網羅性を導く。 |
+| 15 頂点の行 | `RowParts` と `Exceptional` で頂点分割と例外行を扱う。`GeneratedRows` の `generated_rows` が各行の生成条件を示す。`Peeling`、`Compact` で圧縮後も完全被覆を選べることを示す。 |
+| 15 頂点の復元 | `SearchPacking`、`SearchEnd` が彩色から配置・被覆・復元用の行を構成する。`Lift` の `decode_passes` で復元結果が検査に通ることを示し、`lower15` で有限検査の結果と矛盾させる。 |
 | 配置数の別検算 | `Independence`、`LowDegree`、`Paths`、`PackingCounts` で削除再帰、成分ごとの積、道・閉路、配置数と各係数の対応を示す。`--verify-counts` は最終定理の仮定に含めない。 |
+
+[正規形の別検算](../403799_normalization.py) はこのディレクトリで `python3 -B ../403799_normalization.py` として実行できる。C++ の実行や公理監査とは独立している。
 
 ## 完了基準と仮定
 
