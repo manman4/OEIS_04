@@ -92,6 +92,7 @@ theorem seven_bound (f : Paint) (hf : Valid f) (ht : (full f).card = 7)
     rw [rest,card_sdiff_of_subset (subset_univ _),ht,card_univ,Fintype.card_fin]
   rw [← add_sum_erase _ _ hi] at rs
   change 4 ≤ F i
+  norm_num [sz] at tot
   omega
 
 end A403799
