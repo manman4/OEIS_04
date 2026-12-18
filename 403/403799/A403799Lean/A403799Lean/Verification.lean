@@ -11,9 +11,31 @@ No condition refers to the sequence value. -/
 namespace A403799
 open Finset
 
+/-- Passing from coloured classes to sets of triples loses no class.
+Any three of them can be used as anchors for extension. -/
+theorem class_count {f : Paint} (hf : Valid f) :
+    (classes f).card = (full f).card := by
+  apply card_image_iff.mpr
+  intro i hi j _ eq
+  obtain ⟨a,ha⟩ := card_pos.mp (show 0 < (armSet f i).card by
+    rw [(parallel_cover f hf hi).1]; decide)
+  have hx : support a ∈ packed (armSet f j) :=
+    eq ▸ (show support a ∈ packed (armSet f i) from mem_image_of_mem support ha)
+  obtain ⟨b,hb,same⟩ := mem_image.mp hx
+  have ba := support_inj f (by decide) hf (arm_mem f hb).1 (arm_mem f ha).1 same
+  exact arm_unique f ha (ba ▸ hb)
+
+lemma anchors {f : Paint} (hf : Valid f) :
+    ∃ S ⊆ classes f, S.card = 3 :=
+  exists_subset_cardinality_eq (by rw [class_count hf]; exact (case_bounds f hf).2.2.1)
+
 structure Candidate15 (f : Paint) (m : Mark) : Prop where
   marks_ok : Marked f m
   types : PairTypes f
+  classSize : (A403799.classes f).card = (full f).card
+  seed : ∃ S ⊆ A403799.classes f, S.card = 3
+  eligible : ∀ s ∈ packed (extras f), s.card = 3 ∧
+    ∀ t ∈ packed (fixed f), Compatible s t
   finalClass : (full f).card = 7 → ∀ i ∈ full f,
     residual f i = packed (armSet f i) ∧ (residual f i).card = 5
   partition : ∀ i, Exact (parts f i) (fun p v => v ∈ region f i p)
@@ -73,7 +95,8 @@ theorem projection15 {f : Paint} (hf : Valid f) : ∃ m, Candidate15 f m := by
   have h := case_bounds f hf
   have x := extra_packing f hf
   exact ⟨m, {
-    marks_ok := hm, types := pair_types hf, finalClass := seventh hf,
+    marks_ok := hm, types := pair_types hf, classSize := class_count hf,
+    seed := anchors hf, eligible := x.2.1, finalClass := seventh hf,
     partition := row_partition hf,
     bounds := fun _ hi _ hv => star_limits hf hm hi _ hv,
     ordinaryBlocks := fun t b i hi => three_blocks hf hm t hi (filter30 hf hm b i),
