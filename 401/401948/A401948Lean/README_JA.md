@@ -49,7 +49,7 @@ K(n)=\lfloor\sqrt{4n+3}\rfloor-2.
 - [OrdinaryLine.lean](A401948Lean/OrdinaryLine.lean) は分類に使う Sylvester–Gallai の定理の証明。
 - [Classification.lean](A401948Lean/Classification.lean) は実現できる集合の全分類と、サイズ数別の計数式の証明。
 - [CountingDP.lean](A401948Lean/CountingDP.lean) は DP の各セルが数える候補の証明。
-- [Verification.lean](A401948Lean/Verification.lean) は DP と $`F(n)`$ の一致および 参照版の長さ打ち切り条件の証明。
+- [Verification.lean](A401948Lean/Verification.lean) は DP と $`F(n)`$ の一致および参照版の長さ打ち切り条件の証明。
 - [PartitionDP.lean](A401948Lean/PartitionDP.lean) は分割表の昇順更新と打ち切りの証明。
 - [PartitionCount.lean](A401948Lean/PartitionCount.lean) は漸化式とゼロで埋めた整数分割の個数の一致の証明。
 - [ProfileSplit.lean](A401948Lean/ProfileSplit.lean) と [ProfileEncoding.lean](A401948Lean/ProfileEncoding.lean) は整数分割と直線サイズ列との全単射の証明。
@@ -58,11 +58,27 @@ K(n)=\lfloor\sqrt{4n+3}\rfloor-2.
 
 ## 検証
 
-Lean 4.27.0 と Mathlib 4.27.0 は `lean-toolchain` と `lake-manifest.json` で固定している。`lakefile.toml` のあるディレクトリで次を実行する。依存関係のキャッシュがあれば再利用できる。
+Lean 4.27.0 と Mathlib 4.27.0 は `lean-toolchain` と `lake-manifest.json` で固定している。`lakefile.toml` のあるディレクトリで次を実行する。
+
+Mathlib のキャッシュがあれば、次のコマンドだけで証明をビルドし、`AxiomAudit.lean` に挙げた13定理の依存公理を確認できる。
 
 ```sh
-lake build
-lake env lean A401948Lean/AxiomAudit.lean
+lake build +A401948Lean.AxiomAudit
+```
+
+初回は必要な Mathlib モジュールとその依存先のキャッシュを取得してから、同じ公理監査を実行する。
+
+```sh
+lake exe cache get \
+  Mathlib.Algebra.BigOperators.Fin \
+  Mathlib.Algebra.BigOperators.Intervals \
+  Mathlib.Algebra.Order.BigOperators.Group.Finset \
+  Mathlib.Data.Finset.Sort \
+  Mathlib.Data.Real.Basic \
+  Mathlib.Data.Set.Card \
+  Mathlib.Tactic.Linarith \
+  Mathlib.Tactic.Ring &&
+lake build +A401948Lean.AxiomAudit
 ```
 
 公理監査で報告されるのは Lean の標準公理 `propext`、`Classical.choice`、`Quot.sound` である。

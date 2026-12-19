@@ -28,11 +28,27 @@ The classification also covers collinear configurations and the cases with at mo
 
 ## Verification
 
-Lean 4.27.0 and Mathlib 4.27.0 are pinned in `lean-toolchain` and `lake-manifest.json`. Run these commands from the directory containing `lakefile.toml`. Lake can reuse an existing dependency cache.
+Lean 4.27.0 and Mathlib 4.27.0 are pinned in `lean-toolchain` and `lake-manifest.json`. Run these commands from the directory containing `lakefile.toml`.
+
+With the Mathlib cache in place, one command builds the proofs and reports the axioms used by the 13 theorems in `AxiomAudit.lean`.
 
 ```sh
-lake build
-lake env lean A401948Lean/AxiomAudit.lean
+lake build +A401948Lean.AxiomAudit
+```
+
+On the first run, fetch the cache for the required Mathlib modules and their dependencies, then run the same audit.
+
+```sh
+lake exe cache get \
+  Mathlib.Algebra.BigOperators.Fin \
+  Mathlib.Algebra.BigOperators.Intervals \
+  Mathlib.Algebra.Order.BigOperators.Group.Finset \
+  Mathlib.Data.Finset.Sort \
+  Mathlib.Data.Real.Basic \
+  Mathlib.Data.Set.Card \
+  Mathlib.Tactic.Linarith \
+  Mathlib.Tactic.Ring &&
+lake build +A401948Lean.AxiomAudit
 ```
 
 The audit reports the standard axioms `propext`, `Classical.choice`, and `Quot.sound`.

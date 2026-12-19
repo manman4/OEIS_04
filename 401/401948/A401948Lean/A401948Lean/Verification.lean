@@ -95,7 +95,7 @@ theorem certifiedCount_eq_F (n : ℕ) (hn : 1 ≤ n) :
   rw [dpAtLength_eq_count n r (by omega),countByLength_eq_lists n r hr]
 
 
-/-- The Python length cutoff evaluates the point cost of the smallest sizes. -/
+/-- Point cost of the smallest possible sizes `3, …, r + 2` for the reference DP’s length cutoff. -/
 def minimalCost (r : ℕ) : ℕ :=
   required (fun i : Fin r => i.val + 3)
 
