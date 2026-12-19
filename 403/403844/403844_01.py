@@ -56,7 +56,7 @@ def build_two_part_turan(n):
 
 
 def build_rook_blowup(weights, internal_color):
-    """Blowup of the 3x3 rook's graph K_3 □ K_3 (which is C_5-free, so its
+    """Blowup of the 3x3 rook's graph K_3 □ K_3 (which is induced-C_5-free, so its
     monochromatic triangles hit every 5-subset)."""
     adj9 = rook_adj_9()
     n = sum(weights)
@@ -89,7 +89,8 @@ def build_pg23():
                         break
                 if v not in pts:
                     pts.append(v)
-    assert len(pts) == 13
+    if len(pts) != 13:
+        raise AssertionError(f"Expected 13 points in PG(2, 3), got {len(pts)}")
     tris = []
     for i, j, k in combinations(range(13), 3):
         a, b, c = pts[i], pts[j], pts[k]
@@ -106,9 +107,11 @@ def build_pg23():
 def verify_turan_system(n, tris):
     """Directly verify that every 5-subset of range(n) contains at least one triple in tris."""
     tset = set(tris)
-    assert len(tset) == len(tris), "Duplicate triples"
+    if len(tset) != len(tris):
+        raise AssertionError("Duplicate triples")
     for t in tris:
-        assert len(t) == 3 and 0 <= t[0] < t[1] < t[2] < n
+        if not (len(t) == 3 and 0 <= t[0] < t[1] < t[2] < n):
+            raise AssertionError(f"Invalid triple {t} for n={n}")
     checked = 0
     for S in combinations(range(n), 5):
         a, b, c, d, e = S
@@ -126,7 +129,8 @@ def verify_turan_system(n, tris):
         ):
             raise AssertionError(f"Uncovered 5-subset {S} for n={n}")
         checked += 1
-    assert checked == math.comb(n, 5)
+    if checked != math.comb(n, 5):
+        raise AssertionError(f"Checked {checked} 5-subsets, expected {math.comb(n, 5)}")
     return len(tris), math.comb(n, 3) - len(tris), checked
 
 
@@ -169,7 +173,8 @@ def prove_T7_ge_5():
                 checked += 1
                 if (m2 | masks[k]) == ALL21:
                     raise AssertionError("Found a 4-triple Turan system for n=7!")
-    assert checked == math.comb(34, 3)
+    if checked != math.comb(34, 3):
+        raise AssertionError(f"Checked {checked} cases for n=7, expected {math.comb(34, 3)}")
     return checked
 
 
@@ -449,7 +454,8 @@ def prove_T10_T11_T12_T13(t0):
         uncov4, d9 = get_uncov4_and_deg(9, h9)
         if find_link_covers(9, uncov4, 6, [6 - d9[u] for u in range(9)], find_all=False):
             found_10 += 1
-    assert found_10 == 0, "Found a (10,5,3)-system of size 19!"
+    if found_10 != 0:
+        raise AssertionError("Found a (10,5,3)-system of size 19!")
     print(f"  n=10: 0 extensions to size 19 => PROVED T(10,5,3) = 20, ex = 100 [{time.time()-t0:.2f}s]", flush=True)
 
     # Classify ALL non-iso (10,5,3) size 20 (Delta in {8, 7, 6})
@@ -476,7 +482,8 @@ def prove_T10_T11_T12_T13(t0):
         uncov4, d10 = get_uncov4_and_deg(10, h10)
         if find_link_covers(10, uncov4, 8, [8 - d10[u] for u in range(10)], find_all=False):
             found_11 += 1
-    assert found_11 == 0, "Found an (11,5,3)-system of size 28!"
+    if found_11 != 0:
+        raise AssertionError("Found an (11,5,3)-system of size 28!")
     print(f"  n=11: 0 extensions to size 28 => PROVED T(11,5,3) = 29, ex = 136 [{time.time()-t0:.2f}s]", flush=True)
 
     # Classify ALL non-iso (10,5,3) size 21 with max deg <= 8 (Delta in {8, 7})
@@ -511,12 +518,14 @@ def prove_T10_T11_T12_T13(t0):
         uncov4, d11 = get_uncov4_and_deg(11, h11)
         if find_link_covers(11, uncov4, 10, [10 - d11[u] for u in range(11)], find_all=False):
             found_12 += 1
-    assert found_12 == 0, "Found a (12,5,3)-system of size 39!"
+    if found_12 != 0:
+        raise AssertionError("Found a (12,5,3)-system of size 39!")
     print(f"  n=12: 0 extensions to size 39 => PROVED T(12,5,3) = 40, ex = 180 [{time.time()-t0:.2f}s]", flush=True)
 
     # --- Prove T(13, 5, 3) = 52 by KNS ---
     lb13 = kns_lower_bound(13, 40)
-    assert lb13 == 52
+    if lb13 != 52:
+        raise AssertionError(f"Expected KNS lower bound 52 for n=13, got {lb13}")
     print(f"  n=13: KNS ceil(13/10 * 40) = {lb13} == PG(2,3) => PROVED T(13,5,3) = 52, ex = 234 [{time.time()-t0:.2f}s]", flush=True)
 
     return {10: 20, 11: 29, 12: 40, 13: 52}
@@ -562,18 +571,21 @@ def main():
     print("  n= 1..5: trivial => T = 0, 0, 0, 0, 1; ex = 0, 0, 1, 4, 9")
 
     lb6 = kns_lower_bound(6, T_exact[5])
-    assert lb6 == T_upper[6]
+    if lb6 != T_upper[6]:
+        raise AssertionError(f"Mismatch for n=6: lb={lb6}, ub={T_upper[6]}")
     T_exact[6] = lb6
     print(f"  n= 6: KNS ceil(6/3 * 1) = {lb6} == upper bound => PROVED T(6,5,3) = {lb6}, ex = {ex_lower[6]}")
 
     checked7 = prove_T7_ge_5()
-    assert 5 == T_upper[7]
+    if T_upper[7] != 5:
+        raise AssertionError(f"Mismatch for n=7: ub={T_upper[7]}")
     T_exact[7] = 5
     print(f"  n= 7: exhaustive bitmask ({checked7} cases) => PROVED T(7,5,3) = 5, ex = {ex_lower[7]}")
 
     for n in (8, 9):
         lb = kns_lower_bound(n, T_exact[n - 1])
-        assert lb == T_upper[n]
+        if lb != T_upper[n]:
+            raise AssertionError(f"Mismatch for n={n}: lb={lb}, ub={T_upper[n]}")
         T_exact[n] = lb
         print(
             f"  n={n:2d}: KNS ceil({n}/{n-3} * {T_exact[n-1]}) = {lb} == upper bound "
@@ -582,7 +594,8 @@ def main():
 
     proved_10_13 = prove_T10_T11_T12_T13(t0)
     for n, val in proved_10_13.items():
-        assert val == T_upper[n]
+        if val != T_upper[n]:
+            raise AssertionError(f"Mismatch for n={n}: proved={val}, ub={T_upper[n]}")
         T_exact[n] = val
 
     print("\n=== 3. Literature Lower Bounds & KNS Deduction (n = 14..17) ===")
@@ -593,7 +606,8 @@ def main():
     for n in (14, 15, 16):
         prev = T_exact[n - 1] if n == 14 else lit_T[n - 1]
         kns = kns_lower_bound(n, prev)
-        assert lit_T[n] == T_upper[n]
+        if lit_T[n] != T_upper[n]:
+            raise AssertionError(f"Mismatch for n={n}: lit={lit_T[n]}, ub={T_upper[n]}")
         T_exact[n] = lit_T[n]
         print(
             f"  n={n:2d}: KNS >= {kns:3d}; Markström archive T = {lit_T[n]:3d} == verified construction "
@@ -601,7 +615,8 @@ def main():
         )
 
     lb17 = kns_lower_bound(17, T_exact[16])
-    assert lb17 == T_upper[17] == 136
+    if not (lb17 == T_upper[17] == 136):
+        raise AssertionError(f"Mismatch for n=17: lb={lb17}, ub={T_upper[17]}")
     T_exact[17] = lb17
     print(
         f"  n=17: KNS ceil(17/14 * 112) = {lb17} == verified construction "
