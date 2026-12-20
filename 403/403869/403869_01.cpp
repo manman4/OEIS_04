@@ -42,14 +42,14 @@
 //    - K_9 . K_9 + K_t(a, b) (t in {1, 2}, a in B_1 \ {c}, b in B_2 \ {c}):
 //      verified directly by has_G4() in run_self_tests().
 //
-// 2. Complete generation of base layer n = 9 (all graphs on 9 vertices):
-//    Since |V(G_4)| = 10, EVERY graph on 9 vertices is G_4-free. Starting from
-//    K_9 (36 edges) and iteratively deleting edges down to m = 19, we generate
-//    all non-isomorphic graphs on 9 vertices with m edges and delta >= keep9[m].
-//    Because keep9[m] is monotonically non-increasing as m increases (and edge
-//    addition never decreases minimum degree), every graph on 9 vertices with
-//    m edges and delta >= keep9[m] has an ancestor at layer m + 1 with
-//    delta >= keep9[m + 1]. Thus the base layer g9[m] is 100% complete.
+// 2. Generation of the required nine-vertex graphs:
+//    Every graph on nine vertices is G_4-free because G_4 has ten vertices.
+//    For 19 <= m <= 36, g9[m] contains one representative of each class
+//    up to isomorphism with m edges and minimum degree at least keep9(m).
+//    For m < 36, adding a missing edge cannot decrease the minimum degree,
+//    and keep9(m + 1) <= keep9(m). Thus deleting edges from K_9 one at
+//    a time reaches every required class without crossing the cutoffs.
+//    prove_upper_bound() checks that the cutoffs cover the search requirements.
 //
 // 3. Soundness of Inductive Vertex Extension (n = 10..19):
 //    Suppose ex(1, G_4), ..., ex(N - 1, G_4) are already proved. Any G_4-free
@@ -415,14 +415,16 @@ static int count_edges(int n, const uint32_t* adj) {
     return sum / 2;
 }
 
-// Parallel inductive extension of every G_4-free graph H in src (on n_prev vertices)
-// by adding a new vertex of exact degree d, keeping all G_4-free graphs G on
-// n_prev + 1 vertices with delta(G) == d (and optional hereditary constraints:
-// Delta(G) <= max_deg and sum_{u} max(0, deg(u) - 8) <= max_excess8).
+// Minimum degree retained in g9[m] for 19 <= m <= 36.
 static inline int keep9(int m) {
     return (m >= 23) ? 0 : (m >= 20 ? 2 : 3);
 }
 
+// Extend each G_4-free parent in src by a vertex of degree d, requiring
+// minimum degree d in the child. Apply the optional bounds on maximum
+// degree and on sum_u max(0, deg(u) - 8). Count G_4-free extensions before
+// deduplication and store canonical representatives if dst is supplied.
+// With stop_on_first, only the zero/nonzero distinction matters.
 static uint64_t extend_layer_mt(
     int n_prev,
     const unordered_set<Code192, Code192Hash>& src,
@@ -760,12 +762,11 @@ int main() {
     cout << "[Self-tests & explicit lower-bound constructions n=10..19 PASSED] ["
          << elapsed() << "s]" << endl;
 
-    // Base layer n = 9: generate all non-isomorphic graphs on 9 vertices from
-    // K_9 (m = 36) down to m = 19, keeping delta >= keep9(m):
+    // Generate the required nine-vertex classes by deleting edges from K_9:
     //   m = 36..23: ALL graphs (delta >= 0)
     //   m = 22..20: delta >= 2
     //   m = 19    : delta >= 3
-    // Monotonicity (0 <= 2 <= 3) guarantees 100% completeness for all n = 10..19.
+    // The minimum-degree cutoff never decreases as edges are deleted.
     vector<pair<int, int>> e9;
     for (int i = 0; i < 9; ++i)
         for (int j = i + 1; j < 9; ++j) e9.push_back({i, j});
