@@ -53,9 +53,11 @@ static void join(Graph *g, int u, int v)
     ++g->edges;
 }
 
-/* Can the six pairs be assigned distinct internal vertices? Pick a
- * remaining pair with the fewest options and try each option. Swaps
- * only permute the unassigned suffix, even on a failed recursive call. */
+/* Assign distinct internal vertices to pairs i through 5. Start at
+ * i = 0 for all six pairs, or i = 1 in conflict(), where the new
+ * vertex already subdivides one pair and is outside the parent.
+ * Try each option for a pair with the fewest choices. Recursive swaps
+ * only permute the remaining pairs, so backtracking needs no undo. */
 static bool assign(Mask options[6], int i, Mask used)
 {
     if (i == 6) return true;
@@ -101,15 +103,16 @@ static bool contains_g4(const Graph *g, int n)
     return false;
 }
 
-/* Below ten vertices the complete graph works. For larger orders try
- * small clique constructions. Test proposed improvements against the
- * forbidden graph, so no structural conjecture enters the search. */
+/* G_4 has ten vertices, so K_n is optimal for n < 10. For larger n,
+ * use a construction as a lower bound only after checking it is
+ * G_4-free. The search must still establish optimality. */
 static int lower_bound(int n)
 {
     if (n < 10) return n * (n - 1) / 2;
     if (n > 17) {
-        /* Join small cliques at a single vertex. Try each block size
-         * and allow a shorter last block. Check the actual graph. */
+        /* Consecutive cliques in the chain share one vertex and no
+         * edges. For n-1 = q*step + r with 0 <= r < step, the edge
+         * count is q*C(step+1,2) + C(r+1,2). */
         int bound = 0;
         for (int step = 1; step <= 8; ++step) {
             Graph g = {0};
@@ -119,8 +122,11 @@ static int lower_bound(int n)
                         join(&g, i, j);
             if (g.edges > bound && !contains_g4(&g, n)) bound = g.edges;
         }
-        /* Two K9s meeting at vertex 8, plus a clique on the
-         * remaining vertices, each joined to vertices 0 and 16. */
+        /* Two K_9s meet at vertex 8. The r = n-17 remaining vertices
+         * form a clique and each joins 0 and 16, giving 72+2*r+C(r,2)
+         * edges. At n = 24 this candidate fails the G_4 test. Take
+         * branches 0,16,17,18, use 8 for the pair {0,16}, and use
+         * 19 through 23 in any order for the other five pairs. */
         Graph h = {0};
         for (int i = 0; i < n; ++i)
             for (int j = i + 1; j < n; ++j)
@@ -129,6 +135,8 @@ static int lower_bound(int n)
         if (h.edges > bound && !contains_g4(&h, n)) bound = h.edges;
         return bound;
     }
+    /* Two cliques of orders a and b = n-a+overlap share a vertex
+     * or an edge, giving C(a,2) + C(b,2) - C(overlap,2) edges. */
     int best = 0;
     for (int overlap = 1; overlap <= 2; ++overlap) {
         for (int a = overlap; a <= 9; ++a) {
@@ -231,10 +239,11 @@ static void extend(const Graph *g, int n, int need, Layer *next)
     }
 }
 
-/* In a G_4-free parent, a new copy must use the added vertex v.
- * If v subdivides ij, the two other branch vertices k,l and the
- * remaining five distinct internal vertices are all in the parent.
- * In that case no neighborhood of v can include both i and j. */
+/* A copy of G_4 in a child of a G_4-free parent must use the new
+ * vertex v. If the parent supplies branches i,j,k,l and distinct
+ * internal vertices for the five pairs other than {i,j}, joining v
+ * to both i and j completes a copy. A G_4-free extension must then
+ * omit at least one of those two edges. */
 static bool conflict(const Graph *g, Mask branches, int i, int j)
 {
     Mask rest = branches & ~(bit(i) | bit(j));
@@ -283,9 +292,11 @@ typedef struct {
     Mask tested[MAX_N], bad[MAX_N], twins[MAX_N];
 } Step;
 
-/* Choose a minimum-degree vertex minimizing the sum of its neighbors'
- * degrees as the deleted vertex. At least one such choice exists.
- * Keep all ties. Each sum is at most 23^2. */
+/* Among minimum-degree vertices, delete one minimizing the sum of
+ * its neighbors' degrees (at most 23^2). Every nonempty graph has
+ * such a vertex. Repeating this deletion down to BASE and reversing
+ * the order gives a construction that passes the weight test, which
+ * rejects only strictly larger sums and therefore allows ties. */
 static int weight(const Graph *g, Mask neighbors)
 {
     int sum = 0;
@@ -356,10 +367,13 @@ static void choose(Search *search, Step *step, Mask set, Mask rest)
 
 static void descend(Search *search, const Graph *g, int n)
 {
-    /* n is the child order. If r more vertices are added, their
-     * successive degrees are at most d,d+1,...,d+r-1, where d is
-     * the first added degree. Require enough edges to reach at least
-     * one requested optimum. Products here are at most 24^2. */
+    /* From order n-1 to m, add r = m-n+1 vertices. Each is a
+     * minimum-degree vertex when added, so after the first degree d
+     * the next degrees are at most d+1,...,d+r-1. Reaching goal
+     * requires g->edges + r*d + C(r,2) >= goal. Take the minimum
+     * required d over m, since reaching any one target is enough to
+     * keep the branch. The child must also meet need[n] regardless
+     * of the target. Products here are at most 24^2. */
     if (n <= BASE || n > MAX_N) abort();
     int minimum = MAX_N;
     for (int m = n; m <= search->last; ++m) {
