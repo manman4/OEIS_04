@@ -32,10 +32,13 @@
 //    Conceptually:
 //    - K_a . K_b (a, b <= 9): G_4 is 2-connected, so any copy must lie in one
 //      block; every block has <= 9 < 10 vertices.
-//    - K_2 + (K_{a_1} u ... u K_{a_r}) with a_i <= 6: any 4 branch vertices
-//      inside U u C_i (|U u C_i| <= 8) need >= 5 internal subdivision vertices
-//      (4 + 5 = 9 > 8), and splitting branch vertices across two components
-//      requires more cross-subdivision vertices in U \ Y than |U| = 2 allows.
+//    - K_2 + (K_{a_1} u ... u K_{a_r}) with a_i <= 6: let U = V(K_2) (|U| = 2)
+//      and Y be the 4 branch vertices. If Y lies in a single U u C_i
+//      (|U u C_i| <= 8), at least 5 of the 6 subdivision vertices must lie
+//      inside U u C_i (4 + 5 = 9 > 8). If Y meets >= 2 components C_i, every
+//      cross-component pair in Y \ U needs a distinct subdivision vertex in
+//      U \ Y; for |U n Y| = 0, 1, 2, the minimum number of cross-component
+//      pairs is 3, 2, 1 respectively, exceeding |U \ Y| = 2, 1, 0.
 //    - K_9 . K_9 + K_t(a, b) (t in {1, 2}, a in B_1 \ {c}, b in B_2 \ {c}):
 //      verified directly by has_G4() in run_self_tests().
 //
@@ -227,13 +230,14 @@ static Code192 canon_graph(int n, const uint32_t* adj) {
 }
 
 static bool match_cand(int k, const uint32_t* cand) {
+    check_or_die(k >= 1 && k <= 6, "match_cand requires 1 <= k <= 6");
     uint32_t uni = 0;
     for (int i = 0; i < k; ++i) {
         if (!cand[i]) return false;
         uni |= cand[i];
     }
     if (__builtin_popcount(uni) < k) return false;
-    int ord[6], cnt[6];
+    int ord[6] = {0}, cnt[6] = {0};
     for (int i = 0; i < k; ++i) {
         ord[i] = i;
         cnt[i] = __builtin_popcount(cand[i]);
@@ -415,7 +419,11 @@ static int count_edges(int n, const uint32_t* adj) {
 // by adding a new vertex of exact degree d, keeping all G_4-free graphs G on
 // n_prev + 1 vertices with delta(G) == d (and optional hereditary constraints:
 // Delta(G) <= max_deg and sum_{u} max(0, deg(u) - 8) <= max_excess8).
-static int extend_layer_mt(
+static inline int keep9(int m) {
+    return (m >= 23) ? 0 : (m >= 20 ? 2 : 3);
+}
+
+static uint64_t extend_layer_mt(
     int n_prev,
     const unordered_set<Code192, Code192Hash>& src,
     int d,
@@ -426,18 +434,18 @@ static int extend_layer_mt(
 ) {
     if (src.empty()) return 0;
     vector<Code192> vec(src.begin(), src.end());
-    int hw = static_cast<int>(thread::hardware_concurrency());
-    int n_threads = max(1, min(hw > 0 ? hw : 1, static_cast<int>(vec.size())));
+    size_t hw = static_cast<size_t>(thread::hardware_concurrency());
+    size_t n_threads = max<size_t>(1, min(hw > 0 ? hw : size_t{1}, vec.size()));
     if (vec.size() < 32) n_threads = 1;
 
     int n_new = n_prev + 1;
     vector<unordered_set<Code192, Code192Hash>> locals(n_threads);
-    vector<int> counts(n_threads, 0);
+    vector<uint64_t> counts(n_threads, 0);
     atomic<bool> global_halt(false);
 
-    auto worker = [&](int tid) {
+    auto worker = [&](size_t tid) {
         size_t sz = vec.size();
-        for (size_t idx_g = static_cast<size_t>(tid); idx_g < sz; idx_g += static_cast<size_t>(n_threads)) {
+        for (size_t idx_g = tid; idx_g < sz; idx_g += n_threads) {
             if (stop_on_first && global_halt.load(memory_order_relaxed)) return;
             uint32_t adj[20] = {0};
             decode_graph(n_prev, vec[idx_g], adj);
@@ -493,7 +501,10 @@ static int extend_layer_mt(
                         adj[u] |= (1u << n_prev);
                     }
                     if (!has_G4_with_v(n_new, adj)) {
-                        counts[tid]++;
+                        uint64_t next_cnt = 0;
+                        check_or_die(!__builtin_add_overflow(counts[tid], uint64_t{1}, &next_cnt),
+                                     "counts[tid] overflow");
+                        counts[tid] = next_cnt;
                         if (dst) locals[tid].insert(canon_graph(n_new, adj));
                         if (stop_on_first) global_halt.store(true, memory_order_relaxed);
                     }
@@ -523,13 +534,13 @@ static int extend_layer_mt(
         worker(0);
     } else {
         vector<thread> ths;
-        for (int t = 0; t < n_threads; ++t) ths.emplace_back(worker, t);
+        for (size_t t = 0; t < n_threads; ++t) ths.emplace_back(worker, t);
         for (auto& th : ths) th.join();
     }
 
-    int total = 0;
-    for (int t = 0; t < n_threads; ++t) {
-        total += counts[t];
+    uint64_t total = 0;
+    for (size_t t = 0; t < n_threads; ++t) {
+        check_or_die(!__builtin_add_overflow(total, counts[t], &total), "total count overflow");
         if (dst) dst->insert(locals[t].begin(), locals[t].end());
     }
     return total;
@@ -685,47 +696,55 @@ static void prove_upper_bound(
         }
     }
 
-    // Verify g9 covers all required m at n = 9.
+    // Verify g9 covers all required m and minimum-degree thresholds at n = 9.
     for (int m = 0; m <= 36; ++m) {
         if (req[9][m] < 99) {
-            check_or_die(m >= 19 && !g9[m].empty(), "g9 missing required layer");
+            check_or_die(m >= 19 && req[9][m] >= keep9(m) && !g9[static_cast<size_t>(m)].empty(),
+                         "g9 missing required layer or min-degree coverage");
         }
     }
 
-    vector<vector<unordered_set<Code192, Code192Hash>>> G(N);
+    vector<vector<unordered_set<Code192, Code192Hash>>> G(static_cast<size_t>(N));
     for (int n = 10; n < N; ++n) {
-        G[n].resize(ex_val[n] + 1);
+        size_t nu = static_cast<size_t>(n);
+        G[nu].resize(static_cast<size_t>(ex_val[n] + 1));
         for (int m = 0; m <= ex_val[n]; ++m) {
             if (req[n][m] >= 99) continue;
+            size_t mu = static_cast<size_t>(m);
             int dmin = req[n][m];
             int dmax = (2 * m) / n;
             for (int d = dmin; d <= dmax; ++d) {
                 int pm = m - d;
                 if (pm < 0 || pm > ex_val[n - 1]) continue;
-                const auto& src = (n == 10) ? g9[pm] : G[n - 1][pm];
+                size_t pmu = static_cast<size_t>(pm);
+                const auto& src = (n == 10) ? g9[pmu] : G[nu - 1][pmu];
                 if (!src.empty()) {
-                    extend_layer_mt(n - 1, src, d, &G[n][m], max_deg, max_excess8, false);
+                    extend_layer_mt(n - 1, src, d, &G[nu][mu], max_deg, max_excess8, false);
                 }
             }
         }
         // Release layer n - 1 once layer n is built (for n >= 11) to keep memory compact.
         if (n >= 11) {
-            vector<unordered_set<Code192, Code192Hash>>().swap(G[n - 1]);
+            vector<unordered_set<Code192, Code192Hash>>().swap(G[nu - 1]);
         }
     }
 
     if (expected_prev_extremal_count >= 0 && N - 1 >= 10) {
-        int prev_ex = ex_val[N - 1];
-        check_or_die(static_cast<int>(G[N - 1][prev_ex].size()) == expected_prev_extremal_count,
+        size_t prev_n = static_cast<size_t>(N - 1);
+        size_t prev_ex = static_cast<size_t>(ex_val[N - 1]);
+        check_or_die(static_cast<int>(G[prev_n][prev_ex].size()) == expected_prev_extremal_count,
                      "unexpected extremal graph count at n=" + to_string(N - 1));
     }
 
-    int total_found = 0;
+    uint64_t total_found = 0;
     for (int d0 = d_lo; d0 <= d_hi; ++d0) {
         int pm = M - d0;
         if (pm < 0 || pm > ex_val[N - 1]) continue;
-        const auto& src = (N == 10) ? g9[pm] : G[N - 1][pm];
-        total_found += extend_layer_mt(N - 1, src, d0, nullptr, max_deg, max_excess8, true);
+        size_t pmu = static_cast<size_t>(pm);
+        const auto& src = (N == 10) ? g9[pmu] : G[static_cast<size_t>(N - 1)][pmu];
+        uint64_t found = extend_layer_mt(N - 1, src, d0, nullptr, max_deg, max_excess8, true);
+        check_or_die(!__builtin_add_overflow(total_found, found, &total_found),
+                     "total_found overflow");
     }
     check_or_die(total_found == 0,
                  "found unexpected G_4-free graph at n=" + to_string(N) + ", m=" + to_string(M));
@@ -742,8 +761,8 @@ int main() {
          << elapsed() << "s]" << endl;
 
     // Base layer n = 9: generate all non-isomorphic graphs on 9 vertices from
-    // K_9 (m = 36) down to m = 19, keeping:
-    //   m = 36..23: ALL graphs (d >= 0)
+    // K_9 (m = 36) down to m = 19, keeping delta >= keep9(m):
+    //   m = 36..23: ALL graphs (delta >= 0)
     //   m = 22..20: delta >= 2
     //   m = 19    : delta >= 3
     // Monotonicity (0 <= 2 <= 3) guarantees 100% completeness for all n = 10..19.
@@ -757,20 +776,22 @@ int main() {
     g9[36].insert(k9);
 
     for (int m = 35; m >= 19; --m) {
-        int md = (m >= 23) ? 0 : (m >= 20 ? 2 : 3);
-        for (const auto& code : g9[m + 1]) {
+        int md = keep9(m);
+        size_t mu = static_cast<size_t>(m);
+        for (const auto& code : g9[mu + 1]) {
             uint32_t adj[20] = {0};
             decode_graph(9, code, adj);
             if (md > 0 && min_deg(9, adj) < md) continue;
             for (int i = 0; i < 36; ++i) {
                 if (!get_bit(code, i)) continue;
-                int u = e9[i].first, v = e9[i].second;
+                size_t iu = static_cast<size_t>(i);
+                int u = e9[iu].first, v = e9[iu].second;
                 if (md > 0 && (__builtin_popcount(adj[u]) <= md || __builtin_popcount(adj[v]) <= md)) {
                     continue;
                 }
                 adj[u] ^= 1u << v;
                 adj[v] ^= 1u << u;
-                g9[m].insert(canon_graph(9, adj));
+                g9[mu].insert(canon_graph(9, adj));
                 adj[u] ^= 1u << v;
                 adj[v] ^= 1u << u;
             }
