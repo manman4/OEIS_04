@@ -69,7 +69,7 @@ theorem space_bound : alpha (range 27) lines ≤ 9 := by
   have hsum :
       ∑ p ∈ S.powersetCard 2, ((range 13).filter (together p)).card =
       ∑ i ∈ range 13, ((S.powersetCard 2).filter (fun p => together p i)).card := by
-    simp only [← sum_boole]
+    simp only [card_eq_sum_ones, sum_filter]
     rw [sum_comm]
   have hbound : ∑ i ∈ range 13,
       ((S.powersetCard 2).filter (fun p => together p i)).card ≤ 13 * 13 := by
