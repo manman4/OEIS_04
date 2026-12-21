@@ -68,7 +68,7 @@ theorem twelve_max (hv : V.card = 12) (ha : alpha V H ≤ 7) (hc : H.card = 9) :
   refine ⟨cap,?_⟩
   by_contra! hn
   have le := sum_le_sum (s:=V) (f:=degree H) (g:=fun _ => 2)
-    (fun x hx => by have := cap x hx; have := hn x hx; omega)
+    (fun x hx => by change degree H x ≤ 2; have := cap x hx; have := hn x hx; omega)
   rw [h.degree_sum,sum_const_nat (m:=2) (fun _ _ => rfl),hv,hc] at le
   omega
 
@@ -83,7 +83,10 @@ theorem twelve_adjacent (hv : V.card = 12) (ha : alpha V H ≤ 7) (hc : H.card =
   have cap := (h.twelve_max hv ha hc).1 _ (mem_erase.mp hy).2
   have eq := h.degree_erase (mem_erase.mp hy).1
   have := had _ hy
-  split at eq <;> omega
+  by_cases h3 : degree H y = 3
+  · rw [if_pos (this h3)] at eq
+    omega
+  · omega
 
 end System
 
