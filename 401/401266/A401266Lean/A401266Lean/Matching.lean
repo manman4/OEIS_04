@@ -65,11 +65,11 @@ theorem join (hg : G ⊆ V.powersetCard 2) (hp : p ∈ G)
   have dis : ∀ e ∈ M, Disjoint e p := fun e h => (mem_filter.mp (hs h)).2
   refine ⟨insert p M,insert_subset hp (hs.trans (filter_subset _ _)),?_,?_⟩
   · intro e ha f hb hn
-    rcases mem_insert.mp ha with rfl|ha <;> rcases mem_insert.mp hb with rfl|hb
+    rcases mem_insert.mp ha with rfl|he1 <;> rcases mem_insert.mp hb with rfl|he2
     · exact (hn rfl).elim
-    · exact (dis f hb).symm
-    · exact dis e ha
-    · exact hd ha hb hn
+    · exact (dis f he2).symm
+    · exact dis e he1
+    · exact hd he1 he2 hn
   · rw [biUnion_insert,id,he,union_comm,sdiff_union_of_subset (mem_powersetCard.mp (hg hp)).1]
 
 theorem two (hg : G ⊆ V.powersetCard 2) (hv : V.card = 2) (hc : 1 ≤ G.card) :
