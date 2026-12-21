@@ -8,39 +8,56 @@ structure Symmetry (g : ℕ → ℕ) : Prop where
   maps : ∀ x ∈ V, g x ∈ V
   perm : rename g blocks = blocks
 
-private theorem inj_of_local {g : ℕ → ℕ} (hout : ∀ x, x ∉ V → g x = x)
-    (hin : ∀ x ∈ V, g x ∈ V) (hi : ∀ x ∈ V, ∀ y ∈ V, g x = g y → x = y) :
-    Function.Injective g := by
-  intro x y h
-  by_cases hx : x ∈ V
-  · by_cases hy : y ∈ V
-    · exact hi x hx y hy h
-    · exact (hy ((h.trans (hout y hy)) ▸ hin x hx)).elim
-  · by_cases hy : y ∈ V
-    · exact (hx ((h.symm.trans (hout x hx)) ▸ hin y hy)).elim
-    · exact (hout x hx).symm.trans (h.trans (hout y hy))
-
 theorem rotation : Symmetry rot := by
-  refine ⟨inj_of_local ?_ ?_ ?_,?_,?_⟩
-  · intro x hx
-    simp [rot,show ¬ x < 19 by simpa [V] using hx]
-  all_goals decide +kernel
+  have hr : ∀ x ∈ V, rot (rot (rot x)) = x := by decide +kernel
+  have hr' : ∀ x, rot (rot (rot x)) = x := by
+    intro x
+    by_cases hx : x < 19
+    · exact hr _ (mem_range.mpr hx)
+    · simp [rot,hx]
+  refine ⟨?_,by decide +kernel,by decide +kernel⟩
+  intro a b h
+  exact (hr' a).symm.trans ((congrArg (fun y => rot (rot y)) h).trans (hr' b))
 
-set_option maxHeartbeats 8000000 in
-theorem translations : ∀ r ∈ range 20, rename (shift r) blocks = blocks := by
-  decide +kernel
+theorem shift_comp (r s x : ℕ) :
+    shift r (shift s x) = shift ((s+r)%19) x := by
+  by_cases h : x < 19
+  · have hh : (x+s)%19 < 19 := Nat.mod_lt _ (by decide)
+    simp only [shift,if_pos h,if_pos hh,Nat.mod_add_mod,Nat.add_mod_mod,Nat.add_assoc]
+  · simp [shift,h]
+
+theorem shift_inj (r : ℕ) : Function.Injective (shift r) := by
+  have inv : ∀ x, shift (19-r%19) (shift r x) = x := by
+    intro x
+    have hz : (r+(19-r%19))%19 = 0 := by omega
+    rw [shift_comp,hz]
+    by_cases hx : x < 19
+    · simp [shift,hx,Nat.mod_eq_of_lt hx]
+    · simp [shift,hx]
+  intro a b h
+  exact (inv a).symm.trans ((congrArg (shift (19-r%19)) h).trans (inv b))
+
+theorem translations (r : ℕ) : rename (shift r) blocks = blocks := by
+  have hi : Function.Injective (fun t : Points => t.image (shift r)) := by
+    intro a b h
+    exact Finset.Subset.antisymm ((image_subset_image_iff (shift_inj r)).mp (le_of_eq h))
+      ((image_subset_image_iff (shift_inj r)).mp (le_of_eq h.symm))
+  apply eq_of_subset_of_card_le _ (card_image_of_injective blocks hi).ge
+  intro t ht
+  obtain ⟨u,hu,rfl⟩ := mem_image.mp ht
+  obtain ⟨s,_,hu⟩ := mem_biUnion.mp hu
+  obtain ⟨w,hw,rfl⟩ := mem_image.mp hu
+  refine mem_biUnion.mpr ⟨(s+r)%19,mem_range.mpr (Nat.mod_lt _ (by decide)),?_⟩
+  rw [image_image,show shift r ∘ shift s = shift ((s+r)%19) by funext x; exact shift_comp r s x]
+  exact mem_image.mpr ⟨_,hw,rfl⟩
 
 theorem translate {x : ℕ} (hx : x ∈ V) :
     Symmetry (shift (19-x)) ∧ shift (19-x) x = 0 := by
   have h := mem_range.mp hx
-  have hr : 19-x ∈ range 20 := mem_range.mpr (by omega)
-  refine ⟨⟨inj_of_local ?_ ?_ ?_,?_,translations _ hr⟩,?_⟩
+  refine ⟨⟨shift_inj _,?_,translations _⟩,?_⟩
   · intro y hy
-    simp [shift,show ¬ y < 19 by simpa [V] using hy]
-  · exact (show ∀ r ∈ range 20, ∀ y ∈ V, shift r y ∈ V by decide +kernel) _ hr
-  · exact (show ∀ r ∈ range 20, ∀ y ∈ V, ∀ z ∈ V,
-      shift r y = shift r z → y = z by decide +kernel) _ hr
-  · exact (show ∀ r ∈ range 20, ∀ y ∈ V, shift r y ∈ V by decide +kernel) _ hr
+    rw [shift,if_pos (mem_range.mp hy)]
+    exact mem_range.mpr (Nat.mod_lt _ (by decide))
   · simp [shift,h,show x + (19-x) = 19 by omega]
 
 def Eight (S : Points) := S ⊆ V ∧ Free blocks S ∧ S.card = 8
