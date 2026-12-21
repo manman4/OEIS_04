@@ -41,7 +41,7 @@ theorem System.leave_path (h : System V H) (hv : V.card = 11) :
   obtain ⟨x,y,hn,rfl⟩ := card_eq_two.mp h2
   have hx := hs (mem_insert_self _ _)
   have hy := hs (by simp : y ∈ ({x,y} : Points))
-  have ha := Graph.mem_adj.mpr (G := unused H V) ⟨⟨hn.symm,hy⟩,hp⟩
+  have ha : y ∈ Graph.adj (unused H V) V x := Graph.mem_adj.mpr ⟨⟨hn.symm,hy⟩,hp⟩
   have hh := hd x hx
   rw [← h.leave_adj hx] at hh
   have hpos := card_pos.mpr (show (Graph.adj (unused H V) V x).Nonempty from ⟨y,ha⟩)
