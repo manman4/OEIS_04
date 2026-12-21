@@ -79,7 +79,8 @@ theorem plane_complete {i : ℕ} (hi : i ∈ range 13) (c : ℕ) :
   have hb := (coordinate_laws x hx y hy hxy).1
   have he := (parallel x hx y hy hxy).2 i hi (hxc.trans hyc.symm)
   refine ⟨third x y,mem_filter.mpr ⟨mem_range.mpr hb, he.trans hxc⟩,?_⟩
-  rw [insert_comm, insert_comm (third x y) y]
+  rw [show insert (third x y) ({x,y} : Points) = {x,y,third x y} by
+    ext z; simp only [mem_insert, mem_singleton]; grind]
   exact line_mem hx hy hxy
 
 theorem nine_upper : f 9 ≤ 4 := by
