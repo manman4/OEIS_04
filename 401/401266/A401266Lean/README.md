@@ -68,6 +68,11 @@ lake build +A401266Lean.AxiomAudit
 - `IncidentLabels`、`RowConditions`、`CycleTests`、`LeaveEdges` は、未使用対のラベルと各行の覆い残しの対応、単点・2点の必要条件と対称性を示す。
 - `SquareCount`、`SquareSplit`、`SplitRows` は、4閉路の全体を含まない15点で三つ組が16個以下なら内側16個、外側8個に限られることと、各行の不足の合計を示す。
 - `DropPoint`、`SevenOutside` は、7辺の行を持つ外点7点と、その中の指定対3組の選び方を示す。
+- `CompletionDegree`、`DegreeFilter`、`SeedPair` は、内側の次数と外側の対の完成数の関係、次数2の点の制約、最初の指定対を選べる根拠を示す。
+- `SelectedCover`、`SelectedTests` は、7点のうち1〜4点を使う被覆条件と、外側の三つ組が強制される条件を扱う。
+- `PairOrder`、`PairPool`、`PairSteps` は、行番号による対の順序、最後の単独点を含む残数、指定対を追加するときの双方向の被覆条件を扱う。
+- `CycleInput` と `SplitInput` は、15点の検査3・4の排除結果をそれぞれ `TestThree`、`TestFour` として定式化する。これらは外部の有限検査に委ねる仮定である。
+- `FifteenFloor` の `System.min15` は検査1〜4の結果を仮定し、独立数8以下の23点系の任意の15点に三つ組が17個以上あることを示す。`System.min14` はこの下限から、任意の14点に三つ組が11個以上あることを導く。
 - `TwentyThree` の `System.upper23` は23点の三つ組数が83以下であることを示す。`System.range23` の下限79には、どの17点にも三つ組が28個以上あるという仮定がある。
 
 1〜22点と26・27点の値はLeanで証明済み。23〜25点の値を確定するための、23点での有限検査への帰着には未証明の部分がある。公理検査は定理の仮定を取り除かず、外部プログラムの実行や検証も行わない。
