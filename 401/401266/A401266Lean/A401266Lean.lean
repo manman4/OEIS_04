@@ -30,3 +30,4 @@ import A401266Lean.CoreLabels
 import A401266Lean.TwinEnumeration
 import A401266Lean.TenOptions
 import A401266Lean.RouteDetection
+import A401266Lean.RouteEdgeCount
