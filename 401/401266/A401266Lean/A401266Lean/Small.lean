@@ -84,14 +84,14 @@ theorem four_le_f_five : 4 ≤ f 5 := by
   rwa [card_erase_of_mem hx, hv] at this
 
 theorem f_four : f 4 = 3 := by
-  have := f_step 3
-  have := f_step 4
+  have : f 4 ≤ f 3 + 1 := f_step 3
+  have : f 5 ≤ f 4 + 1 := f_step 4
   have := f_three
   have := four_le_f_five
   omega
 
 theorem f_five : f 5 = 4 := by
-  have := f_step 4
+  have : f 5 ≤ f 4 + 1 := f_step 4
   have := f_four
   have := four_le_f_five
   omega
