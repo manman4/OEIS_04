@@ -28,7 +28,7 @@ theorem pendant_bound (h : Laws w)
     (he01 : w (edge 0 1) = 1) (le01 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 1 0) + w (arr 1 2) + w (arr 1 3)) ≤ 2)
     (he02 : w (edge 0 2) = 1) (le02 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 2 0) + w (arr 2 1) + w (arr 2 3)) ≤ 2)
     (he12 : w (edge 1 2) = 1) (le12 : (w (arr 1 0) + w (arr 1 2) + w (arr 1 3)) + (w (arr 2 0) + w (arr 2 1) + w (arr 2 3)) ≤ 2)
-    (he03 : w (edge 0 3) = 1) (le03 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 3 0) + w (arr 3 1) + w (arr 3 2)) ≤ 2) :
+    (he03 : w (edge 0 3) = 1) :
     vertices w + 4 + arrows w ≤ 8 := by
   unfold vertices arrows
   have := h.bv0_v1_e01
@@ -54,8 +54,8 @@ theorem diamond_bound (h : Laws w)
     (he01 : w (edge 0 1) = 1) (le01 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 1 0) + w (arr 1 2) + w (arr 1 3)) ≤ 2)
     (he02 : w (edge 0 2) = 1) (le02 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 2 0) + w (arr 2 1) + w (arr 2 3)) ≤ 2)
     (he12 : w (edge 1 2) = 1) (le12 : (w (arr 1 0) + w (arr 1 2) + w (arr 1 3)) + (w (arr 2 0) + w (arr 2 1) + w (arr 2 3)) ≤ 2)
-    (he03 : w (edge 0 3) = 1) (le03 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 3 0) + w (arr 3 1) + w (arr 3 2)) ≤ 2)
-    (he13 : w (edge 1 3) = 1) (le13 : (w (arr 1 0) + w (arr 1 2) + w (arr 1 3)) + (w (arr 3 0) + w (arr 3 1) + w (arr 3 2)) ≤ 2) :
+    (he03 : w (edge 0 3) = 1)
+    (he13 : w (edge 1 3) = 1) :
     vertices w + 5 + arrows w ≤ 8 := by
   unfold vertices arrows
   have := h.bv0_v1_e01
@@ -85,9 +85,9 @@ theorem completeGraph_bound (h : Laws w)
     (he01 : w (edge 0 1) = 1) (le01 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 1 0) + w (arr 1 2) + w (arr 1 3)) ≤ 2)
     (he02 : w (edge 0 2) = 1) (le02 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 2 0) + w (arr 2 1) + w (arr 2 3)) ≤ 2)
     (he12 : w (edge 1 2) = 1) (le12 : (w (arr 1 0) + w (arr 1 2) + w (arr 1 3)) + (w (arr 2 0) + w (arr 2 1) + w (arr 2 3)) ≤ 2)
-    (he03 : w (edge 0 3) = 1) (le03 : (w (arr 0 1) + w (arr 0 2) + w (arr 0 3)) + (w (arr 3 0) + w (arr 3 1) + w (arr 3 2)) ≤ 2)
-    (he13 : w (edge 1 3) = 1) (le13 : (w (arr 1 0) + w (arr 1 2) + w (arr 1 3)) + (w (arr 3 0) + w (arr 3 1) + w (arr 3 2)) ≤ 2)
-    (he23 : w (edge 2 3) = 1) (le23 : (w (arr 2 0) + w (arr 2 1) + w (arr 2 3)) + (w (arr 3 0) + w (arr 3 1) + w (arr 3 2)) ≤ 2) :
+    (he03 : w (edge 0 3) = 1)
+    (he13 : w (edge 1 3) = 1)
+    (he23 : w (edge 2 3) = 1) :
     vertices w + 6 + arrows w ≤ 8 := by
   unfold vertices arrows
   have := h.bv0_v1_e01
