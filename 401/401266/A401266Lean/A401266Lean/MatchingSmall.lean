@@ -16,7 +16,12 @@ theorem four (hg : G ⊆ V.powersetCard 2) (hv : V.card = 4) (he : 4 ≤ G.card)
     have hp' := (mem_powersetCard.mp (hg hp)).1
     have hq' := (mem_powersetCard.mp (hg hq)).1
     have eq' := congrArg comp eq
-    simpa [comp,sdiff_sdiff_eq_inter,inter_eq_right.mpr hp',inter_eq_right.mpr hq'] using eq'
+    have inv {U : Finset α} (hs : U ⊆ V) : comp (comp U) = U := by
+      ext a
+      simp only [comp,mem_sdiff]
+      exact ⟨fun ha => by by_contra hn; exact ha.2 ⟨ha.1,hn⟩,
+        fun ha => ⟨hs ha,fun hn => hn.2 ha⟩⟩
+    rwa [inv hp',inv hq'] at eq'
   have hs : G ∪ G.image comp ⊆ V.powersetCard 2 := by
     apply union_subset hg
     intro q hq
