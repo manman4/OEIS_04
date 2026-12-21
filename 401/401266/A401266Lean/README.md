@@ -4,19 +4,37 @@
 
 ## 検証
 
-Lean と Mathlib のバージョンは 4.27.0。初回はこのディレクトリで次を実行する。
+Lean と Mathlib のバージョンは 4.27.0。以下のコマンドはこの README があるディレクトリで実行する。
+
+### 初回の準備（共通）
+
+必要な Mathlib のキャッシュを取得する。取得済みの場合はこの手順を省き、目的に応じて下のどちらかを実行する。
 
 ```sh
 lake exe cache get \
   Mathlib.Algebra.Order.BigOperators.Group.Finset \
   Mathlib.Data.Finset.Max \
   Mathlib.Data.Finset.Powerset \
-  Mathlib.Data.Nat.Find &&
+  Mathlib.Data.Nat.Find
+```
+
+### 通常確認用
+
+最初の27項をまとめて導く定理 `FinalSplit.FiniteInputs.terms` を含むモジュールと、その依存先をビルドする。
+
+```sh
+lake build +A401266Lean.FiniteTerms
+```
+
+### 完全監査用
+
+別証明や補助定理を含む全モジュールをビルドし、`AxiomAudit.lean` で各公開定理が依存する公理を表示する。通常確認用のコマンドを先に実行する必要はない。
+
+```sh
 lake build +A401266Lean.AxiomAudit
 ```
 
-キャッシュ取得済みなら最後の `lake build +A401266Lean.AxiomAudit` だけでよい。
-`AxiomAudit.lean` はルートモジュールを読み込み、公開定理の依存する公理を表示する。数列の計算には親ディレクトリの Python スクリプトを使用する。
+どちらの方法でも、23〜25点の結論は外部の有限検査と代表分類の結果を仮定する。Lean のビルドではこれらの計算を実行しない。数列の計算には親ディレクトリの [401266_01.py](../401266_01.py) を使用する。
 
 ## 証明の範囲
 
