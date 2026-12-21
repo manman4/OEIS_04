@@ -54,8 +54,7 @@ private theorem contribution {t S : Points} (ht : t ⊆ V) (hc : t.card = 3) :
     constructor
     · intro hs; rwa [inter_eq_left.mpr hs]
     · intro hs
-      exact (eq_of_subset_of_card_le inter_subset_left
-        (show t.card ≤ (t ∩ S).card by omega)).symm.subset.trans inter_subset_right
+      exact inter_eq_left.mp (eq_of_subset_of_card_le inter_subset_left (by omega))
   simp only [h0,h3]
   have hb : (t ∩ S).card ≤ 3 := (card_le_card inter_subset_left).trans hc.le
   have hh : (t ∩ S).card = 0 ∨ (t ∩ S).card = 1 ∨ (t ∩ S).card = 2 ∨ (t ∩ S).card = 3 := by omega
