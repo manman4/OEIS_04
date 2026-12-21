@@ -17,7 +17,7 @@ def edges (a b : ℕ) (p : Pick) : Family :=
 def choices (X : Points) (E : Family) (d w : ℕ) : Finset Pick :=
   (E.powersetCard d ×ˢ X ×ˢ X).filter fun p =>
     let n := ∑ q ∈ p.1, mask q
-    ((range w).filter fun i => n.testBit i).card = 2*d ∧
+    (bits w n).card = 2*d ∧
       n.testBit p.2.1 = false ∧ n.testBit p.2.2 = false ∧ p.2.1 ≠ p.2.2
 
 variable {X Y V : Points} {H : Family} {p q : Pick} {t : Grid}
@@ -31,11 +31,11 @@ theorem mem_choices (bound : X ⊆ range w) :
   constructor
   · rintro ⟨⟨⟨sub,sz⟩,l,r⟩,cnt,u,v,ne⟩
     have pair := fun z (hz : z ∈ p.1) => mem_powersetCard.mp (mem_filter.mp (sub hz)).1
-    have m := (pair_sum_iff bound (fun z hz => (pair z hz).1)
+    have m := (full_pair_sum_iff bound (fun z hz => (pair z hz).1)
       (fun z hz => (pair z hz).2)).mp (sz.symm ▸ cnt)
     exact ⟨sub,sz,l,r,m,(available m _).mp u,(available m _).mp v,ne⟩
   · rintro ⟨sub,sz,l,r,m,u,v,ne⟩
-    exact ⟨⟨⟨sub,sz⟩,l,r⟩,by rw [← sz]; exact (pair_sum_iff bound m.sub m.size).mpr m,
+    exact ⟨⟨⟨sub,sz⟩,l,r⟩,by rw [← sz]; exact (full_pair_sum_iff bound m.sub m.size).mpr m,
       (available m _).mpr u,(available m _).mpr v,ne⟩
 
 theorem route_selected (s : Sides V H a b c d X Y) (h : System V H)

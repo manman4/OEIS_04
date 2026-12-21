@@ -84,6 +84,22 @@ theorem pair_sum_iff (bound : X ⊆ range w) (sub : ∀ p ∈ M, p ⊆ X)
   · intro g
     rw [matching_mask g,decode (g.union_sub.trans bound),g.union_card,Nat.mul_comm]
 
+/-- The width is a lower bound only. Include every possible carry bit,
+as in the population count of an arbitrary-precision nonnegative integer. -/
+def bits (w n : ℕ) := (range (max w n)).filter fun i => n.testBit i
+
+theorem mem_bits {i n : ℕ} : i ∈ bits w n ↔ n.testBit i = true := by
+  rw [bits,mem_filter,mem_range]
+  refine ⟨And.right,fun h => ⟨?_,h⟩⟩
+  by_contra! bad
+  have lt : n < 2^i := lt_of_le_of_lt ((le_max_right w n).trans bad) (Nat.lt_two_pow_self)
+  exact Bool.false_ne_true ((Nat.testBit_lt_two_pow lt).symm.trans h)
+
+theorem full_pair_sum_iff (bound : X ⊆ range w) (sub : ∀ p ∈ M, p ⊆ X)
+    (two : ∀ p ∈ M, p.card = 2) :
+    (bits w (∑ p ∈ M, mask p)).card = 2 * M.card ↔ PairsOn X M :=
+  pair_sum_iff (bound.trans (range_mono (le_max_left _ _))) sub two
+
 theorem available (g : PairsOn X M) (i : ℕ) :
     (∑ p ∈ M, mask p).testBit i = false ↔ i ∉ M.biUnion id := by
   simp [matching_mask g,read]
