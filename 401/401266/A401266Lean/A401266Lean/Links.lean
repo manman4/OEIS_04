@@ -102,7 +102,8 @@ theorem System.complete_pair_bound (h : System V H) {W : Points}
     obtain ⟨x,hx,he⟩ := hc p (mem_powersetCard.mpr ⟨hps.trans hs,hp2⟩)
     have hn : x ∉ S := fun hx' => hf _ he (insert_subset hx' hps)
     exact mem_biUnion.mpr ⟨x,mem_sdiff.mpr ⟨hx,hn⟩,mem_row.mpr ⟨hps,hp2,he⟩⟩
-  rw [← card_powersetCard, ← card_sdiff_of_subset hs, ← smul_eq_mul, ← sum_const]
+  rw [← card_powersetCard, ← card_sdiff_of_subset hs, ← sum_const_nat (s := W \ S)
+    (f := fun _ => S.card / 2) (m := S.card / 2) (fun _ _ => rfl)]
   apply (card_le_card hsub).trans
   apply card_biUnion_le.trans
   exact sum_le_sum fun x hx => Nat.le_div_iff_mul_le (by decide : 0 < 2) |>.mpr
