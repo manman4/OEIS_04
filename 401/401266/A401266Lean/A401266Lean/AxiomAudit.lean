@@ -799,6 +799,7 @@ import A401266Lean
 #print axioms A401266Lean.orient_rows
 #print axioms A401266Lean.TwinGroups.ordered_rows
 #print axioms A401266Lean.Oriented.anchor_target
+#print axioms A401266Lean.anchor_target_local
 #print axioms A401266Lean.Oriented.anchor_hit
 #print axioms A401266Lean.free_minimum
 #print axioms A401266Lean.TwinGroups.mask_size
@@ -1072,6 +1073,7 @@ import A401266Lean
 #print axioms A401266Lean.CheckTriangles.empty_iff
 #print axioms A401266Lean.CheckTriangles.compatible
 #print axioms A401266Lean.CheckTriangles.misses_row
+#print axioms A401266Lean.CheckTriangles.misses_row_local
 #print axioms A401266Lean.CheckTriangles.pair_test
 #print axioms A401266Lean.CheckOrders.first_lt
 #print axioms A401266Lean.CheckOrders.second_le
@@ -1083,6 +1085,8 @@ import A401266Lean
 #print axioms A401266Lean.IndexMasks.full_pair_sum_iff
 #print axioms A401266Lean.IndexMasks.available
 #print axioms A401266Lean.RouteSelections.mem_choices
+#print axioms A401266Lean.RouteSelections.byNumber_spec
+#print axioms A401266Lean.RouteSelections.byPairs_spec
 #print axioms A401266Lean.RouteSelections.route_selected
 #print axioms A401266Lean.RouteSelections.tail_perm
 #print axioms A401266Lean.RouteSelections.tail_length
@@ -1093,6 +1097,7 @@ import A401266Lean
 #print axioms A401266Lean.RouteSelections.same_grids
 #print axioms A401266Lean.RouteSelections.blocks_perm
 #print axioms A401266Lean.RouteSelections.same_multiplicity
+#print axioms A401266Lean.RouteSelections.check_seven_counts
 #print axioms A401266Lean.CheckIntersections.avoids
 #print axioms A401266Lean.CheckIntersections.step
 #print axioms A401266Lean.CheckIntersections.violation

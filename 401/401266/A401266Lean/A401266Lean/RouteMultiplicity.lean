@@ -1,3 +1,4 @@
+import A401266Lean.PairVisits
 import A401266Lean.RoutePresentation
 import A401266Lean.RouteFilters
 
@@ -77,6 +78,27 @@ theorem same_multiplicity (ne : a ≠ b) (away : Disjoint X ({a,b} : Points))
     rw [← List.mem_toFinset,← List.mem_toFinset,el,er]
   rw [same_grids ne away inside hx bound el nl perm]
   simp only [multiplicity,blocks_perm perm]
+
+/-- Check 7 on the numbered eleven-point side. The pair order can in
+particular be the lexicographic order of two-element combinations. No
+extension to a 23-point system is needed for this comparison. -/
+theorem check_seven_counts (inside : ∀ t ∈ H, t ⊆ range 11)
+    (hx : alpha (range 11) H ≤ 6) (nd : L.Nodup)
+    (pairs : L.toFinset = (range 11).powersetCard 2) (k : ℕ)
+    (B : Multiset ℕ) (keep : Multiset ℕ → Prop) (out : Multiset ℕ) :
+    let P := byPairs H L
+    let Q := byNumber H 11
+    multiplicity (primary H (range 11) 11 12 k 11 P) P B keep out =
+      multiplicity (alternate H (range 11) 11 12 k 11 Q) Q B keep out := by
+  obtain ⟨nl,el⟩ := byPairs_spec H nd pairs
+  obtain ⟨nr,er⟩ := byNumber_spec H 11
+  have away : Disjoint (range 11) ({11,12} : Points) := by
+    refine disjoint_left.mpr fun x hx h => ?_
+    simp only [mem_insert,mem_singleton] at h
+    have := mem_range.mp hx
+    omega
+  exact same_multiplicity (by decide : (11:ℕ) ≠ 12) away inside hx
+    (Subset.refl _) el er nl nr k B keep out
 
 end
 end A401266Lean.RouteSelections
