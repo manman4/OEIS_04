@@ -47,7 +47,7 @@ theorem free_four (hg : G ⊆ V.powersetCard 2) (hv : V.card = 12)
     unfold U
     omega
   obtain ⟨c,hc⟩ := card_pos.mp (show 0 < (V \ U).card by
-    have := le_card_sdiff V U
+    have := le_card_sdiff U V
     omega)
   obtain ⟨hc,hcn⟩ := mem_sdiff.mp hc
   have hca : c ∉ closed G V a := fun h => hcn (mem_union_left _ h)
@@ -64,7 +64,7 @@ theorem free_four (hg : G ⊆ V.powersetCard 2) (hv : V.card = 12)
   have ht := card_union_le U (closed G V c)
   rw [closed_size hg (hd _ hc)] at ht
   obtain ⟨d,hd'⟩ := card_pos.mp (show 0 < (V \ (U ∪ closed G V c)).card by
-    have := le_card_sdiff V (U ∪ closed G V c)
+    have := le_card_sdiff (U ∪ closed G V c) V
     omega)
   obtain ⟨hd',hdn⟩ := mem_sdiff.mp hd'
   have avoid : ∀ y ∈ ({c,a,b} : Points), d ∉ closed G V y := by
