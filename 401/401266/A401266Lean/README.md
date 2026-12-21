@@ -84,6 +84,9 @@ lake build +A401266Lean.AxiomAudit
 - `RootIncidence`、`RootCounts`、`RootRows`、`OuterRows` は両根に接する辺数、外側の行の候補条件、外側の三つ組に属する2点の行の両立条件を示す。
 - `TwinGroups`、`TwinCore`、`TwinLeaves`、`TwinCompatibility` は内部の三つ組数が (12,6) のとき、10点側から孤立した三つ組を除いた7点を中心と2群に分け、16点の核に対する中心行と周辺行の必要条件を示す。
 - `TwinRow`、`TwinOrder`、`AnchorTargets` は孤立した三つ組の3行の形、順序と両根の同時交換、独立7点・8点の検査の簡約を扱う。`TwinMasks` と `TwinEnumeration` は使用可能な53対、最小点による独立性判定、両立する3行ずつの列挙と群間の辺の重複判定を扱う。これらは有限検査の数学的根拠であり、候補の列挙結果自体は含まない。
+- `TenModel`、`TenNames`、`SideExchange`、`TenAnchors`、`TenModes` は内部の三つ組数が (10,8) の場合を扱う。11点側の代表のマスクと置換を検証し、その代表と同型なら3通りの点名で足りることを示す。代表がこの1種類に限られることは有限列挙に依存する。
+- `SideLabels`、`TenPairs`、`TenMissing`、`TenDemand` は8点側の固定ラベルと空き対、未使用の相手、残りのラベル数の合計が4または5になることを扱う。`TenChoices`、`TenRebuild` は追加する3点の行の候補条件と15点の核の復元を示す。
+- `SideMatching`、`TenRows`、`TenExcluded`、`TenOptions` は核の次数制限、外点の行が覆う点集合、使用可能な53本または52本の辺、完全マッチングの生成を扱う。`LabelStep`、`LabelReplay`、`PrefixChecks` はラベル割り当ての各更新、同じ核と残点集合に対する行候補の共有、行の選択順によらず途中で必要になる被覆条件を示す。
 - `TwentyThree` の `System.upper23` は23点の三つ組数が83以下であることを示す。`System.range23` の下限79には、どの17点にも三つ組が28個以上あるという仮定がある。
 
 1〜22点と26・27点の値はLeanで証明済み。23〜25点の値を確定するための、23点での有限検査への帰着には未証明の部分がある。公理検査は定理の仮定を取り除かず、外部プログラムの実行や検証も行わない。
