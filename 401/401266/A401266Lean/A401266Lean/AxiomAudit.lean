@@ -970,3 +970,7 @@ import A401266Lean
 #print axioms A401266Lean.RowClique.compare_searches
 #print axioms A401266Lean.LeastMatching.required_sizes
 #print axioms A401266Lean.LeastMatching.high_group
+#print axioms A401266Lean.Layers.test_three
+#print axioms A401266Lean.Layers.test_four
+#print axioms A401266Lean.Layers.shared_tests
+#print axioms A401266Lean.Layers.shared_splits
