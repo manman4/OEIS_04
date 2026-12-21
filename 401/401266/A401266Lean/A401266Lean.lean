@@ -31,3 +31,5 @@ import A401266Lean.TwinEnumeration
 import A401266Lean.TenOptions
 import A401266Lean.RouteDetection
 import A401266Lean.RouteEdgeCount
+import A401266Lean.SearchRank
+import A401266Lean.ConditionalTerms
