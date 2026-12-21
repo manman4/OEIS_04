@@ -8,8 +8,8 @@ The common degree filter is applied to the unordered multiset of blocks. -/
 namespace A401266Lean.RouteSelections
 open Finset SevenRoutes CheckOrders
 
-variable {X Y V : Points} {H : Family} {L R : List Points}
-  {a b c d w : ℕ}
+variable {X : Points} {H : Family} {L R : List Points}
+  {a b w : ℕ}
 
 noncomputable section
 open scoped Classical
@@ -24,9 +24,10 @@ def alternate (H : Family) (X : Points) (a b k w : ℕ) (R : List Points) :=
 
 /-- Either visit order for unused pairs gives the same indexed triples of
 choices. The equality is before projection, so no duplicate is discarded. -/
-theorem same_grids (o : Oriented V H a b c d Y X) (h : System V H)
-    (hx : alpha X (restrict H X) = 6) (bound : X ⊆ range w)
-    (el : L.toFinset = unused (restrict H X) X) (nd : L.Nodup)
+theorem same_grids (ne : a ≠ b) (away : Disjoint X ({a,b} : Points))
+    (inside : ∀ t ∈ H, t ⊆ X)
+    (hx : alpha X H ≤ 6) (bound : X ⊆ range w)
+    (el : L.toFinset = unused H X) (nd : L.Nodup)
     (perm : L.Perm R) (k : ℕ) :
     primary H X a b k w L = alternate H X a b k w R := by
   have eq : R.toFinset = L.toFinset := by
@@ -37,7 +38,7 @@ theorem same_grids (o : Oriented V H a b c d Y X) (h : System V H)
   rw [eg]
   apply filter_congr
   intro t ht
-  rw [tests_iff o h hx bound el ht,order_perm perm nd ht]
+  rw [tests_iff ne away inside hx bound el ht,order_perm perm nd ht]
   refine and_congr_right fun good => equivalent k ?_
   exact distinct (eg.symm ▸ ht) good.1 good.2.1
 
@@ -62,9 +63,10 @@ def multiplicity (S : Finset Grid) (L : List Points) (B : Multiset ℕ)
     (keep : Multiset ℕ → Prop) (out : Multiset ℕ) :=
   (S.filter fun t => keep (blocks B (table L t)) ∧ blocks B (table L t) = out).card
 
-theorem same_multiplicity (o : Oriented V H a b c d Y X) (h : System V H)
-    (hx : alpha X (restrict H X) = 6) (bound : X ⊆ range w)
-    (el : L.toFinset = unused (restrict H X) X) (er : R.toFinset = unused (restrict H X) X)
+theorem same_multiplicity (ne : a ≠ b) (away : Disjoint X ({a,b} : Points))
+    (inside : ∀ t ∈ H, t ⊆ X)
+    (hx : alpha X H ≤ 6) (bound : X ⊆ range w)
+    (el : L.toFinset = unused H X) (er : R.toFinset = unused H X)
     (nl : L.Nodup) (nr : R.Nodup) (k : ℕ) (B : Multiset ℕ)
     (keep : Multiset ℕ → Prop) (out : Multiset ℕ) :
     multiplicity (primary H X a b k w L) L B keep out =
@@ -73,7 +75,7 @@ theorem same_multiplicity (o : Oriented V H a b c d Y X) (h : System V H)
     apply (List.perm_ext_iff_of_nodup nl nr).mpr
     intro p
     rw [← List.mem_toFinset,← List.mem_toFinset,el,er]
-  rw [same_grids o h hx bound el nl perm]
+  rw [same_grids ne away inside hx bound el nl perm]
   simp only [multiplicity,blocks_perm perm]
 
 end

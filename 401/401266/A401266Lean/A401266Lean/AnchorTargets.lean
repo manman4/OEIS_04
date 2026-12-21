@@ -9,18 +9,14 @@ variable {V T U : Points} {H : Family} {x y : ℕ}
 
 variable {a b c d : ℕ} {A B C D W X Y : Points}
 
-namespace Oriented
-variable (o : Oriented V H a b c d A C)
-include o
-
-theorem anchor_target (h : System V H) (hx : alpha C (restrict H C) = 6)
+theorem anchor_target_local (ne : a ≠ b) (away : Disjoint C ({a,b} : Points))
+    (inside : ∀ t ∈ H, t ⊆ C) (hx : alpha C H ≤ 6)
     {k : ℕ} (hk : k = 7 ∨ k = 8) :
-    T ∈ targets (base a b C) (restrict H (base a b C)) k ↔
-    ∃ U W : Points, T = U ∪ W ∧ U ⊆ C ∧ Free (restrict H C) U ∧ W ⊆ {a,b} ∧
+    T ∈ targets (base a b C) H k ↔
+    ∃ U W : Points, T = U ∪ W ∧ U ⊆ C ∧ Free H U ∧ W ⊆ {a,b} ∧
       ((U.card = k - 2 ∧ W = {a,b}) ∨ (k = 7 ∧ U.card = 6 ∧ W.card = 1)) := by
-  have sr : ({a,b} : Points).card = 2 := card_eq_two.mpr ⟨_,_,o.frame.ne,rfl⟩
-  have away : Disjoint C ({a,b} : Points) := disjoint_left.mpr fun _ hm => o.flip.root_away hm
-  rw [mem_targets,o.base_blocks h]
+  have sr : ({a,b} : Points).card = 2 := card_eq_two.mpr ⟨_,_,ne,rfl⟩
+  rw [mem_targets]
   constructor
   · rintro ⟨sub,free,sz⟩
     have sw : T \ C ⊆ ({a,b} : Points) := by
@@ -29,7 +25,7 @@ theorem anchor_target (h : System V H) (hx : alpha C (restrict H C) = 6)
       simp only [base,mem_insert,mem_singleton] at hs ⊢
       exact hs.imp_right (fun h' => h'.resolve_right (mem_sdiff.mp hm).2)
     have sf := free.subset (inter_subset_left (s₁ := T) (s₂ := C))
-    have cap := (le_alpha inter_subset_right sf).trans hx.le
+    have cap := (le_alpha inter_subset_right sf).trans hx
     have lim := card_le_card sw
     have sum := card_sdiff_add_card_inter T C
     refine ⟨T ∩ C,T \ C,?_,inter_subset_right,sf,sw,?_⟩
@@ -44,9 +40,22 @@ theorem anchor_target (h : System V H) (hx : alpha C (restrict H C) = 6)
       apply fu p hp
       intro x m
       exact (mem_union.mp (sp m)).resolve_right fun e =>
-        disjoint_left.mp away ((mem_restrict.mp hp).2 m) (sw e)
+        disjoint_left.mp away (inside _ hp m) (sw e)
     · rw [card_union_of_disjoint (away.mono su sw)]
       rcases sizes with ⟨eq,rfl⟩|other <;> omega
+
+namespace Oriented
+variable (o : Oriented V H a b c d A C)
+include o
+
+theorem anchor_target (h : System V H) (hx : alpha C (restrict H C) = 6)
+    {k : ℕ} (hk : k = 7 ∨ k = 8) :
+    T ∈ targets (base a b C) (restrict H (base a b C)) k ↔
+    ∃ U W : Points, T = U ∪ W ∧ U ⊆ C ∧ Free (restrict H C) U ∧ W ⊆ {a,b} ∧
+      ((U.card = k - 2 ∧ W = {a,b}) ∨ (k = 7 ∧ U.card = 6 ∧ W.card = 1)) := by
+  rw [o.base_blocks h]
+  exact anchor_target_local o.frame.ne (disjoint_left.mpr fun _ hm => o.flip.root_away hm)
+    (fun _ hp => (mem_restrict.mp hp).2) hx.le hk
 
 theorem anchor_hit {e : Points} {l r : ℕ} (se : e ⊆ C) (hl : l ∈ C) (hr : r ∈ C)
     (su : U ⊆ C) (sw : W ⊆ ({a,b} : Points)) :

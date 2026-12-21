@@ -65,13 +65,13 @@ theorem compatible {F₇ F₈ M N : Family} (good : RowSearch.Hits F₈ M) :
 
 variable {A X W : Points} {a b c d l r : ℕ} {M : Family}
 
-theorem misses_row (o : Oriented V H a b c d A X) (sub : ∀ p ∈ M, p ⊆ X)
+theorem misses_row_local (away : Disjoint X ({a,b} : Points)) (sub : ∀ p ∈ M, p ⊆ X)
     (hl : l ∈ X) (hr : r ∈ X) (su : U ⊆ X) (sw : W ⊆ ({a,b} : Points)) :
     Free (insert {a,l} (insert {b,r} M)) (U ∪ W) ↔
       Free M U ∧ (a ∈ W → l ∉ U) ∧ (b ∈ W → r ∉ U) := by
-  have off (x : ℕ) (hx : x ∈ X) : x ∉ W := fun m => o.flip.root_away hx (sw m)
-  have na : a ∉ U := fun m => o.flip.root_away (su m) (by simp)
-  have nb : b ∉ U := fun m => o.flip.root_away (su m) (by simp)
+  have off (x : ℕ) (hx : x ∈ X) : x ∉ W := fun m => disjoint_left.mp away hx (sw m)
+  have na : a ∉ U := fun m => disjoint_left.mp away (su m) (by simp)
+  have nb : b ∉ U := fun m => disjoint_left.mp away (su m) (by simp)
   have eq : Free M (U ∪ W) ↔ Free M U := by
     refine ⟨fun h => h.subset subset_union_left,?_⟩
     intro h p hp sp
@@ -81,6 +81,12 @@ theorem misses_row (o : Oriented V H a b c d A X) (sub : ∀ p ∈ M, p ⊆ X)
   have nl := off l hl
   have nr := off r hr
   tauto
+
+theorem misses_row (o : Oriented V H a b c d A X) (sub : ∀ p ∈ M, p ⊆ X)
+    (hl : l ∈ X) (hr : r ∈ X) (su : U ⊆ X) (sw : W ⊆ ({a,b} : Points)) :
+    Free (insert {a,l} (insert {b,r} M)) (U ∪ W) ↔
+      Free M U ∧ (a ∈ W → l ∉ U) ∧ (b ∈ W → r ∉ U) :=
+  misses_row_local (disjoint_left.mpr fun _ hm => o.flip.root_away hm) sub hl hr su sw
 
 theorem pair_test (o : Oriented V H a b c d A X) (h : System V H)
     (hx : alpha X (restrict H X) = 6) (M N : Family) :
