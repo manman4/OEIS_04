@@ -65,6 +65,9 @@ lake build +A401266Lean.AxiomAudit
 - `EightyThree` と `FourCycleLeave` では、`System.reduce_to_square` が17点の検査結果 `TestOne` と `TestTwo` を仮定する。独立数8以下の23点系なら、ブロック数が83個で未使用対が4閉路を作り、閉路上で次数10、その他で次数11となる。
 - `FifteenBalance` は83個の場合に任意の15点が15ブロック以上を含むことを示す。`EightMatching` と `SharedLabel` では、4閉路を含む15点にちょうど15ブロックあれば、残り8点の制限で未使用の対は完全マッチングになり、各対の両端に対応する2行が同じ1点を覆い残すことを示す。
 - `TwoLowPoints`、`OutsideDegrees`、`TriangleArms`、`TriangleLeave` は、4閉路を含む15点に16ブロックある場合を扱う。17点の下限と等号条件から、残り8点の内部次数が2の3点は互いに対を使わず、他の5点の内部次数は3となる。`System.sixteen_rows` はこの8点の制限で未使用の対が三角形、各頂点に付く1辺ずつ、残り2点を結ぶ1辺からなることを示す。
+- `IncidentLabels`、`RowConditions`、`CycleTests`、`LeaveEdges` は、未使用対のラベルと各行の覆い残しの対応、単点・2点の必要条件と対称性を示す。
+- `SquareCount`、`SquareSplit`、`SplitRows` は、4閉路の全体を含まない15点で三つ組が16個以下なら内側16個、外側8個に限られることと、各行の不足の合計を示す。
+- `DropPoint`、`SevenOutside` は、7辺の行を持つ外点7点と、その中の指定対3組の選び方を示す。
 - `TwentyThree` の `System.upper23` は23点の三つ組数が83以下であることを示す。`System.range23` の下限79には、どの17点にも三つ組が28個以上あるという仮定がある。
 
 1〜22点と26・27点の値はLeanで証明済み。23〜25点の値を確定するための、23点での有限検査への帰着には未証明の部分がある。公理検査は定理の仮定を取り除かず、外部プログラムの実行や検証も行わない。

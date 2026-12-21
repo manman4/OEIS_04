@@ -23,3 +23,4 @@ import A401266Lean.MixedTest
 import A401266Lean.SeventeenReduction
 import A401266Lean.SharedLabel
 import A401266Lean.TriangleLeave
+import A401266Lean.SevenOutside
