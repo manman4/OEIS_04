@@ -102,6 +102,8 @@ lake build +A401266Lean.AxiomAudit
 - `ShapePattern`、`ShapeSizes`、`ShapeLabels` は、残す点の内部の三つ組と、元の10点側で使われずラベルを必要とする対を分ける。`ShapeRecords`、`ShapeRebuild`、`ShapeGrades` は制限を4種類の記録から復元し、19点では45個、20点では53個の三つ組を得る。点名を変更した後の独立9点も元の系の独立数の下限を与える。
 - `ShapeCore`、`ShapeOrder`、`ShapeRanks` は16点の核の次数条件、左右の一斉交換と行の順序を扱う。`ShapeFree`、`ShapeTests`、`ShapeDistinct`、`ShapeMarks` はラベルと混合した三つ組の検査を扱う。星型で最後の点と追加の2点が作る三つ組には独立性を仮定しない。
 - `ShapeGrow`、`ShapeScreen`、`ShapeInput`、`ShapeReduction` は行の昇順生成と選択した4点までの検査を扱う。`LastShapes.exclusion` は `AtMostTwo` と、条件を満たす19点・20点の各制限に独立9点が存在するという外部検査の結果 `TestEight` を使う。
+- `SplitFive`、`SplitSix`、`SplitSeven` は3通りの分割から、検査5～8で排除する配置の必要条件を導く。検査5～7では元の系を使って行とラベルを表すが、元の系全体の独立数が8以下という仮定は検査結果に含めない。
+- `FiniteTerms` の `FinalSplit.FiniteInputs` は検査1～8の帰結と代表分類の3条件を仮定する。分類の条件は11点10ブロックの代表、10点7ブロックの4代表または残りの次数分布への分類、その分布の同型類が高々2個であること。`FiniteInputs.exclude` はこれらから23点の反例を排除し、`FiniteInputs.terms` は27項をまとめて導く。
 - `TwentyThree` の `System.upper23` は23点の三つ組数が83以下であることを示す。`System.range23` の下限79には、どの17点にも三つ組が28個以上あるという仮定がある。
 
-1〜22点と26・27点の値はLeanで証明済み。23〜25点の値を確定するための、23点での有限検査への帰着には未証明の部分がある。公理検査は定理の仮定を取り除かず、外部プログラムの実行や検証も行わない。
+1〜22点と26・27点は外部検査の仮定なしで証明済み。23〜25点の値は上記の有限検査と分類を仮定した結論である。Leanは外部プログラムの実行結果が各仮定を満たすことや実装全体の正しさを検証しない。公理検査でも定理の仮定は残る。

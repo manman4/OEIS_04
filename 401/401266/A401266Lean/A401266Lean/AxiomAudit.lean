@@ -1041,3 +1041,13 @@ import A401266Lean
 #print axioms A401266Lean.LastShapes.lift_local
 #print axioms A401266Lean.LastShapes.Layout.entry
 #print axioms A401266Lean.LastShapes.exclusion
+#print axioms A401266Lean.FinalSplit.both
+#print axioms A401266Lean.FinalSplit.five
+#print axioms A401266Lean.FinalSplit.six
+#print axioms A401266Lean.FinalSplit.named
+#print axioms A401266Lean.FinalSplit.classify_seven
+#print axioms A401266Lean.FinalSplit.seven_or_eight
+#print axioms A401266Lean.FinalSplit.FiniteInputs.eliminate
+#print axioms A401266Lean.FinalSplit.FiniteInputs.exclude
+#print axioms A401266Lean.FinalSplit.FiniteInputs.lower
+#print axioms A401266Lean.FinalSplit.FiniteInputs.terms
