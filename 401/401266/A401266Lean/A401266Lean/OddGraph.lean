@@ -41,7 +41,9 @@ theorem quarter_bound (hg : G ⊆ V.powersetCard 2) (hl : System V (triangles V 
       unfold U
       rw [card_sdiff_of_subset hs,hq,h3]
     have hpeel : G.card ≤ (restrict G U).card + q := hq ▸ peel hg hl hT
-    obtain ⟨hg',hl'⟩ := restricted hg hl (sdiff_subset : U ⊆ V)
+    obtain ⟨hg',hl'⟩ := restricted (W := U) hg hl (sdiff_subset : U ⊆ V)
+    change restrict G U ⊆ U.powersetCard 2 at hg'
+    change System U (triangles U (restrict G U)) at hl'
     by_cases h7 : 7 ≤ q
     · have hi := (ih U.card (by omega) hg' hl' (by omega) rfl).1
       have h := peel_arithmetic (by omega : q = U.card + 3) hpeel hi
