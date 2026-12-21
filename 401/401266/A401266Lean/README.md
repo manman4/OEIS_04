@@ -60,6 +60,10 @@ lake build +A401266Lean.AxiomAudit
 - `RestorePoint` と `RestoreBounds` は、未使用の対からなるマッチングで新しい点を加え、次数と独立数の条件を確かめる。`CoverPacking`、`PackStep` は、互いに辺を共有しない被覆が17点に6本あれば、独立数8以下のもとで1点削除後の16点には7本あることを示す。
 - `LayerSearch` と `LayerCompleteness` は8点から17点への生成と16点の層の再利用を扱う。`IncidenceIso`、`SeedTypes`、`Replay`、`RenamePacking` は接続グラフの色を保つ同型と三重系の同型の同値、8点の初期配置2種、代表上での点の復元と被覆判定の不変性を示す。同型判定ライブラリ自体の検証は含まない。
 - `SeventeenInput`、`PairPartition`、`SixteenFloor` は17点の二つの有限検査を仮定し、任意の17点に28個以上、16点に22個以上のブロックが必要なことを示す。`SeventeenReduction` の `Layers.reduction` は生成と事前条件を含む `SmallTest` と `LargeTest` を仮定し、独立数8以下の23点系のブロック数を79個から83個に絞る。
+- `FullSubsets` と `FullSeven` は次数11の点から選んだ6点または7点の内部のブロック数を制限する。`OutsideCapacity` と `SmallTotals` では外点の次数不足と完成できる対の数、内部の被覆数を使って79個と80個を排除する。
+- `SparseCover` は交わるブロックをまとめて1点で覆い、81個の場合に独立な9点を得る。`FullLink` は82個の場合に、ある点の周りの対の端点から独立な10点以上を得る。
+- `EightyThree` と `FourCycleLeave` では、`System.reduce_to_square` が17点の検査結果 `TestOne` と `TestTwo` を仮定する。独立数8以下の23点系なら、ブロック数が83個で未使用対が4閉路を作り、閉路上で次数10、その他で次数11となる。
+- `FifteenBalance` は83個の場合に任意の15点が15ブロック以上を含むことを示す。`EightMatching` と `SharedLabel` では、4閉路を含む15点にちょうど15ブロックあれば、残り8点の制限で未使用の対は完全マッチングになり、各対の両端に対応する2行が同じ1点を覆い残すことを示す。
 - `TwentyThree` の `System.upper23` は23点の三つ組数が83以下であることを示す。`System.range23` の下限79には、どの17点にも三つ組が28個以上あるという仮定がある。
 
 1〜22点と26・27点の値はLeanで証明済み。23〜25点の値を確定するための、23点での有限検査への帰着には未証明の部分がある。公理検査は定理の仮定を取り除かず、外部プログラムの実行や検証も行わない。
