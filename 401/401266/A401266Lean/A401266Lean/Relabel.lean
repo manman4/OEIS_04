@@ -14,7 +14,7 @@ theorem System.renameBy (h : System V H) (hg : Function.Injective g) :
   inside := by
     intro t ht
     obtain ⟨u,hu,rfl⟩ := mem_image.mp ht
-    exact image_mono (h.inside u hu)
+    exact image_mono g (h.inside u hu)
   triple := by
     intro t ht
     obtain ⟨u,hu,rfl⟩ := mem_image.mp ht
@@ -30,7 +30,7 @@ theorem free_rename (hg : Function.Injective g) :
     Free (rename g H) (S.image g) ↔ Free H S := by
   constructor
   · intro hf t ht hs
-    exact hf _ (mem_image_of_mem _ ht) (image_mono hs)
+    exact hf _ (mem_image_of_mem _ ht) (image_mono g hs)
   · intro hf t ht hs
     obtain ⟨a,ha,rfl⟩ := mem_image.mp ht
     exact hf a ha ((image_subset_image_iff hg).mp hs)
@@ -55,7 +55,7 @@ theorem alpha_rename (hg : Function.Injective g) :
     exact le_alpha (filter_subset _ _) ((free_rename hg).mp hf)
   · refine alpha_le.mpr ?_
     intro t ht hf
-    have he := le_alpha (image_mono ht) ((free_rename hg).mpr hf)
+    have he := le_alpha (image_mono g ht) ((free_rename hg).mpr hf)
     rwa [card_image_of_injective _ hg] at he
 
 end A401266Lean
