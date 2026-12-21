@@ -57,6 +57,17 @@ theorem slice_sum {S : Points} (hs : S ⊆ range 15) :
     (by intro x hx; have := mem_range.mp (hs hx); exact mem_range.mpr (show x / 5 < 3 by omega))
   simpa [sum_range_succ] using hh.symm
 
+private abbrev neighboring (a b : ℕ) :=
+  (a ≤ 2 ∨ (a = 3 ∧ b ≤ 2) ∨ (4 ≤ a ∧ b = 0)) ∧
+    (b = 5 → a ≤ 1) ∧ (b = 4 → a ≤ 2)
+
+set_option synthInstance.maxSize 10000 in
+private theorem profiles : ∀ a ∈ range 6, ∀ b ∈ range 6, ∀ c ∈ range 6,
+    a + b + c = 7 → neighboring a b → neighboring b c → neighboring c a →
+    (a = 3 ∧ b = 2 ∧ c = 2) ∨ (b = 3 ∧ c = 2 ∧ a = 2) ∨
+    (c = 3 ∧ a = 2 ∧ b = 2) := by
+  decide +kernel
+
 theorem bound : alpha (range 15) blocks ≤ 6 := by
   by_contra! hn
   obtain ⟨S,hs,hf,h7⟩ := (le_alpha_iff system).mp (show 7 ≤ alpha (range 15) blocks from hn)
@@ -71,13 +82,8 @@ theorem bound : alpha (range 15) blocks ≤ 6 := by
   have h1 := sizes _ (m 1) _ (m 2) h12
   have h2 := sizes _ (m 2) _ (m 0) h20
   have hsum := (slice_sum hs).trans h7
-  have b0 := b 0
-  have b1 := b 1
-  have b2 := b 2
-  have pat : ((slice S 0).card = 3 ∧ (slice S 1).card = 2 ∧ (slice S 2).card = 2) ∨
-      ((slice S 1).card = 3 ∧ (slice S 2).card = 2 ∧ (slice S 0).card = 2) ∨
-      ((slice S 2).card = 3 ∧ (slice S 0).card = 2 ∧ (slice S 1).card = 2) := by
-    omega
+  have hb (i : ℕ) : (slice S i).card ∈ range 6 := mem_range.mpr (Nat.lt_succ_of_le (b i))
+  have pat := profiles _ (hb 0) _ (hb 1) _ (hb 2) hsum h0 h1 h2
   rcases pat with ⟨a,b,c⟩ | ⟨a,b,c⟩ | ⟨a,b,c⟩
   · exact no322 _ (mem_powersetCard.mpr ⟨s 0,a⟩) _ (mem_powersetCard.mpr ⟨s 1,b⟩)
       _ (mem_powersetCard.mpr ⟨s 2,c⟩) ⟨h01,h12,h20,hv⟩

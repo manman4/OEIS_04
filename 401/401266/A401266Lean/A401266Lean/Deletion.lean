@@ -31,7 +31,7 @@ theorem System.erase_count (h : System V H) (x : ℕ) :
     intro hx y hy
     exact mem_erase.mpr ⟨by rintro rfl; exact hx hy, h.inside _ ht hy⟩
   rw [he,degree,Nat.add_comm]
-  exact card_filter_add_card_filter_not _ _
+  exact card_filter_add_card_filter_not _
 
 theorem System.deletion_sum (h : System V H) :
     ∑ x ∈ V, (restrict H (V.erase x)).card = H.card * (V.card - 3) := by
