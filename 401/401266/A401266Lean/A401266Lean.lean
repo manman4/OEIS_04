@@ -16,3 +16,4 @@ import A401266Lean.CubicExtensions
 import A401266Lean.Nineteen
 import A401266Lean.DeletionCounts
 import A401266Lean.SeparateLinks
+import A401266Lean.Nonadjacent

@@ -442,3 +442,17 @@ import A401266Lean
 #print axioms A401266Lean.System.separate_rows
 #print axioms A401266Lean.missed_disjoint
 #print axioms A401266Lean.System.both_links
+#print axioms A401266Lean.ThreeGroups.shape
+#print axioms A401266Lean.LinkShape.other
+#print axioms A401266Lean.LinkShape.avoid
+#print axioms A401266Lean.LinkShape.two_good
+#print axioms A401266Lean.LinkShape.make_cover
+#print axioms A401266Lean.LinkShape.choose_two
+#print axioms A401266Lean.LinkShape.all_used
+#print axioms A401266Lean.LinkShape.any_two
+#print axioms A401266Lean.LinkShape.with_spare
+#print axioms A401266Lean.LinkShape.joint
+#print axioms A401266Lean.two_of_three
+#print axioms A401266Lean.ThreeGroups.joint_cover
+#print axioms A401266Lean.System.separate_isolated
+#print axioms A401266Lean.System.twelve_reduction
