@@ -556,3 +556,10 @@ import A401266Lean
 #print axioms A401266Lean.Layout.triple_cases
 #print axioms A401266Lean.System.second_perfect
 #print axioms A401266Lean.NineCore.exceptional
+#print axioms A401266Lean.System.row_balance
+#print axioms A401266Lean.System.labels_distinct
+#print axioms A401266Lean.System.label_not_endpoint
+#print axioms A401266Lean.hit_sdiff
+#print axioms A401266Lean.Hit.blocks
+#print axioms A401266Lean.System.mixed_iff
+#print axioms A401266Lean.System.mixed_required
