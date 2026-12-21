@@ -80,6 +80,10 @@ lake build +A401266Lean.AxiomAudit
 - `SideLayers`、`SideVisit`、`SideRepresentatives`、`BothSides` は、最大次数の点を削除したときの上限列と、6点の空の系からの復元を扱う。両側の点名は独立に変更できる。10点側の局所上限は11点側を生成する途中には課さない。
 - `OrientedSides`、`SideHoles` は、選んだ三つ組を含む側の反対側に2点を加えた基底を定義し、基底の独立数と各行の辺数を求める。
 - `BlockAddition`、`CoreSizes`、`CoreLabels` は、基底に三つ組を追加したときの点数と三つ組数、外側の対のラベル回数を扱う。`Oriented.core_table` は選んだ三つ組の次数和を仮定して5通りの値を示す。
+- `CoreCover` は三つ組を加えたときの独立数上限と、1行・2行の被覆条件との同値を示す。`MatchingReplay` は先頭点を選ぶ手順でマッチングを復元する。完全マッチングでは点を飛ばさない。
+- `RootIncidence`、`RootCounts`、`RootRows`、`OuterRows` は両根に接する辺数、外側の行の候補条件、外側の三つ組に属する2点の行の両立条件を示す。
+- `TwinGroups`、`TwinCore`、`TwinLeaves`、`TwinCompatibility` は内部の三つ組数が (12,6) のとき、10点側から孤立した三つ組を除いた7点を中心と2群に分け、16点の核に対する中心行と周辺行の必要条件を示す。
+- `TwinRow`、`TwinOrder`、`AnchorTargets` は孤立した三つ組の3行の形、順序と両根の同時交換、独立7点・8点の検査の簡約を扱う。`TwinMasks` と `TwinEnumeration` は使用可能な53対、最小点による独立性判定、両立する3行ずつの列挙と群間の辺の重複判定を扱う。これらは有限検査の数学的根拠であり、候補の列挙結果自体は含まない。
 - `TwentyThree` の `System.upper23` は23点の三つ組数が83以下であることを示す。`System.range23` の下限79には、どの17点にも三つ組が28個以上あるという仮定がある。
 
 1〜22点と26・27点の値はLeanで証明済み。23〜25点の値を確定するための、23点での有限検査への帰着には未証明の部分がある。公理検査は定理の仮定を取り除かず、外部プログラムの実行や検証も行わない。
