@@ -654,3 +654,12 @@ import A401266Lean
 #print axioms A401266Lean.System.complement_full
 #print axioms A401266Lean.System.inside_cycle_case
 #print axioms A401266Lean.System.paired_rows
+#print axioms A401266Lean.System.count_insert
+#print axioms A401266Lean.System.no_extra_pair
+#print axioms A401266Lean.System.low_apart
+#print axioms A401266Lean.System.outside_degrees
+#print axioms A401266Lean.System.leaf_partner
+#print axioms A401266Lean.System.third_neighbor
+#print axioms A401266Lean.System.arms
+#print axioms A401266Lean.System.triangle_leave
+#print axioms A401266Lean.System.sixteen_rows
