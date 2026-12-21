@@ -33,3 +33,4 @@ import A401266Lean.RouteDetection
 import A401266Lean.RouteEdgeCount
 import A401266Lean.SearchRank
 import A401266Lean.ConditionalTerms
+import A401266Lean.CliquePacking

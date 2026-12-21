@@ -945,3 +945,12 @@ import A401266Lean
 #print axioms A401266Lean.nine_le_f_iff
 #print axioms A401266Lean.twenty_three_to_twenty_five
 #print axioms A401266Lean.terms_of_no_counterexample
+#print axioms A401266Lean.LeastMatching.possible_hits
+#print axioms A401266Lean.LeastMatching.Visit.sound
+#print axioms A401266Lean.LeastMatching.complete
+#print axioms A401266Lean.LeastMatching.visit_iff
+#print axioms A401266Lean.RowClique.earlier_sub
+#print axioms A401266Lean.RowClique.insert_row
+#print axioms A401266Lean.RowClique.Best.sound
+#print axioms A401266Lean.RowClique.compute
+#print axioms A401266Lean.RowClique.Best.packing
