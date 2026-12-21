@@ -275,3 +275,6 @@ import A401266Lean
 #print axioms A401266Lean.BadSixteen.degree_cases
 #print axioms A401266Lean.BadSixteen.leaf
 #print axioms A401266Lean.BadSixteen.star
+#print axioms A401266Lean.FourLetters.fan_last_empty
+#print axioms A401266Lean.FourLetters.eight_forces_cycle
+#print axioms A401266Lean.FourLetters.single_vertex_obstruction

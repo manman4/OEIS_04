@@ -28,7 +28,7 @@ lake build +A401266Lean.AxiomAudit
 - `LetterTable` は22点の全231対を17種類に分類する。各対について表を引くための置換の候補を与え、置換と該当行をLeanで検査する。`LetterPairs` は完成点の有無と一意性を扱う。
 - `LetterMaps` は文字の同時置換が系と独立性を保つことを示す。`LetterIncidence` は選択された矢印と頂点の制約、入次数の上限、有向三角形の禁止を扱う。`LetterCounts` と `LetterEdges` は、独立集合が辺を選ぶと両端の出次数の和が3以下になることを示し、等号となる辺の有無と選択辺の有無で場合を分ける。
 - `LetterWeights` と `LetterRules` は各点を選んだかどうかを0と1で表し、72個のブロックごとに選べる点は高々2個という不等式を導く。`LetterTight` と `LetterGroups` では出次数の和が3の辺を固定し、矢印の3通りの配置ごとに独立集合の大きさを8以下に抑える。
-- 等号となる辺がないとき、`LetterShapes` で空でない辺集合を置換により10通りに分類する。`LetterFewEdges`、`LetterOpposite`、`LetterForests`、`LetterTriangles` は各形の制約を扱い、辺がない場合は `LetterArrows` と `LetterEmpty` で選んだ頂点数ごとに矢印を数える。`TwentyTwo` の `FourLetters.independence` は全場合の上限と独立な8点の例から、この構成の独立数が8であることを示す。従って `f 22 ≤ 8` となる。
+- 等号となる辺がないとき、`LetterShapes` で空でない辺集合を置換により10通りに分類する。`LetterFewEdges`、`LetterOpposite`、`LetterForests`、`LetterTriangles` は各形の制約を扱い、辺がない場合は `LetterArrows` と `LetterEmpty` で選んだ頂点数ごとに矢印を数える。`LetterConsequences` では、5組のうち先の4組から各1点選ぶと最後の組が空く場合と、頂点を一つ選んで矢印を8本取ると有向三角形が生じる場合を個別に示す。`TwentyTwo` の `FourLetters.independence` は全場合の上限と独立な8点の例から、この構成の独立数が8であることを示す。従って `f 22 ≤ 8` となる。
 - `Links`、`Cover`、`Pairs` は外点が作るマッチングと被覆、最大次数点の復元条件を扱う。`Deletion` と `Restriction` は削除平均と、元の系の未使用対を使う包除式を示す。
 - `Saturation` は独立数を増やさずにブロックを追加し、未使用の対からなるグラフを三角形のない状態にする。`GraphArithmetic`、`GraphBound`、`GraphCut`、`GraphPeel`、`OddGraph` は各辺が高々一つの三角形に属するグラフの辺数と奇数点での等号条件を扱う。`Residual` で独立集合の各点が作るマッチングを除いたグラフにこの結果を適用する。
 - 11点で独立数が5以下と仮定する。`LeavePath`、`Eleven`、`CutRows`、`Forced` は未使用の対をたどる道からブロックを強制する。`LeaveCycle` と `ElevenBound` で未使用辺は互いに頂点を共有しない6閉路に分かれ、辺数が3で割って1余ることに矛盾する。`through_fifteen` は最初の15項が `1, 2, 2, 3, 4, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6` であることを示す。

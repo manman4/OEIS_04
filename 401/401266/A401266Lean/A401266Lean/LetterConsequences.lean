@@ -58,4 +58,4 @@ theorem single_vertex_obstruction (h : Laws w) (p : w 0 = 1) : arrows w ≤ 7 :=
   have := h.ba13_a21_a32
   omega
 
-end A401266Lean
+end A401266Lean.FourLetters
