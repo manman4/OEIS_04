@@ -48,9 +48,31 @@ theorem action_inj {q : Quad} (hq : q ∈ orders) : Function.Injective (act q) :
 theorem action_orders : ∀ q ∈ orders, ∀ p ∈ orders, reorder q p ∈ orders := by
   decide +kernel
 
-set_option maxHeartbeats 10000000 in
+
 theorem action_rule : ∀ q ∈ orders, ∀ p ∈ orders, ∀ r ∈ (range 9).erase 0,
-    (rule r p).image (act q) = rule r (reorder q p) := by decide +kernel
+    (rule r p).image (act q) = rule r (reorder q p) := by
+  intro q hq p hp r hr
+  have horder : ∀ t ∈ orders, let (i,j,k,l) := t;
+      i ∈ I ∧ j ∈ I ∧ k ∈ I ∧ l ∈ I ∧ i ≠ j ∧ i ≠ k ∧ i ≠ l ∧
+      j ≠ k ∧ j ≠ l ∧ k ≠ l := by decide +kernel
+  obtain ⟨i,j,k,l⟩ := p
+  obtain ⟨hi,hj,hk,hl,hij,hik,_,hjk,hjl,hkl⟩ := horder _ hp
+  have hv := (action_types q hq).2
+  have ha := (hv i hi).1
+  have hb := (hv j hj).1
+  obtain ⟨e1,a1⟩ := (hv i hi).2 j hj hij
+  obtain ⟨_,a2⟩ := (hv j hj).2 i hi hij.symm
+  obtain ⟨_,a3⟩ := (hv i hi).2 k hk hik
+  obtain ⟨_,a4⟩ := (hv k hk).2 i hi hik.symm
+  obtain ⟨e5,a5⟩ := (hv j hj).2 k hk hjk
+  obtain ⟨_,a6⟩ := (hv k hk).2 j hj hjk.symm
+  obtain ⟨e7,a7⟩ := (hv j hj).2 l hl hjl
+  obtain ⟨_,a8⟩ := (hv l hl).2 j hj hjl.symm
+  have e9 := ((hv k hk).2 l hl hkl).1
+  have hs : ∀ t ∈ (range 9).erase 0, t = 1 ∨ t = 2 ∨ t = 3 ∨ t = 4 ∨
+      t = 5 ∨ t = 6 ∨ t = 7 ∨ t = 8 := by decide
+  rcases hs r hr with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    simp only [rule,reorder,image_insert,image_singleton] <;> grind only
 
 theorem action_blocks {q : Quad} (hq : q ∈ orders) : rename (act q) blocks = blocks := by
   have hi : Function.Injective (fun t : Points => t.image (act q)) := by
