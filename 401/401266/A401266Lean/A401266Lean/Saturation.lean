@@ -52,8 +52,8 @@ theorem System.insert_unused (h : System V H) (ht : T ∈ triangles V (unused H 
       · exact h3
       · exact h.triple _ hmem
     · apply linear_iff_unique_pair.mpr
-      intro p hc t h1 u h2 hpt hpu
-      rcases mem_insert.mp h1 with rfl | h1 <;> rcases mem_insert.mp h2 with rfl | h2
+      intro p hc t htIn u huIn hpt hpu
+      rcases mem_insert.mp htIn with rfl | h1 <;> rcases mem_insert.mp huIn with rfl | h2
       · rfl
       · exact (sep p hc hpt _ h2 hpu).elim
       · exact (sep p hc hpu _ h1 hpt).elim
