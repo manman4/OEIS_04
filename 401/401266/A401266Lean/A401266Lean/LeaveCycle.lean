@@ -80,7 +80,7 @@ theorem BadEleven.six_cycle (bad : BadEleven V H) {U : Points}
   obtain ⟨g,fg,ge⟩ := bad.extend ef.flip
   have ag := bad.return_six ab bc cd de ef fg ca.symm db.symm ec.symm fd.symm ge.symm
   subst g
-  have bf : b ≠ f := (bad.force bc cd.flip de ef db.symm ec.symm fd).1
+  have bf : b ≠ f := (bad.force bc.flip cd.flip de ef db.symm ec.symm fd).1
   have ad : a ≠ d := fun he => bad.no_shortcut ab bc (he.symm ▸ cd.flip)
   have be : b ≠ e := fun he => bad.no_shortcut bc cd (he.symm ▸ de.flip)
   have cf : c ≠ f := fun he => bad.no_shortcut cd de (he.symm ▸ ef.flip)
