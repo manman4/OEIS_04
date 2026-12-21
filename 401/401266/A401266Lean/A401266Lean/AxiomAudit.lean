@@ -3,6 +3,7 @@ import A401266Lean
 #print axioms A401266Lean.linear_iff_unique_pair
 #print axioms A401266Lean.Free.subset
 #print axioms A401266Lean.System.small_free
+#print axioms A401266Lean.mem_restrict
 #print axioms A401266Lean.System.restrictTo
 #print axioms A401266Lean.free_restrict
 #print axioms A401266Lean.le_alpha
@@ -28,6 +29,7 @@ import A401266Lean
 #print axioms A401266Lean.four_le_f_five
 #print axioms A401266Lean.f_four
 #print axioms A401266Lean.f_five
+#print axioms A401266Lean.mem_row
 #print axioms A401266Lean.System.row_matching
 #print axioms A401266Lean.System.row_size
 #print axioms A401266Lean.System.rows_disjoint
@@ -260,3 +262,16 @@ import A401266Lean
 #print axioms A401266Lean.ten_eq
 #print axioms A401266Lean.eleven_to_fifteen
 #print axioms A401266Lean.through_fifteen
+#print axioms A401266Lean.System.extension_count
+#print axioms A401266Lean.System.no_four_by_five
+#print axioms A401266Lean.System.sixteen_pairs
+#print axioms A401266Lean.Link.within
+#print axioms A401266Lean.BadSixteen.forced_leaf_block
+#print axioms A401266Lean.BadSixteen.leaves
+#print axioms A401266Lean.BadSixteen.no_path
+#print axioms A401266Lean.BadSixteen.congruences
+#print axioms A401266Lean.BadSixteen.branch
+#print axioms A401266Lean.BadSixteen.exact_neighbors
+#print axioms A401266Lean.BadSixteen.degree_cases
+#print axioms A401266Lean.BadSixteen.leaf
+#print axioms A401266Lean.BadSixteen.star
