@@ -92,31 +92,34 @@ theorem square_bound (h : Laws w)
   have := h.be01_e13_a21
   by_cases hp : w 0 + w 1 + w 2 + w 3 = 0
   · omega
-  have := h.bv0_e23_a10
-  have := h.bv0_e13_a20
-  have := h.bv0_a31_a32
-  have := h.bv3_e02_a13
-  have := h.bv3_e01_a23
-  have := h.bv3_a01_a02
-  have := h.bv1_e23_a01
-  have := h.bv1_e02_a31
-  have := h.bv1_a20_a23
-  have := h.bv2_e13_a02
-  have := h.bv2_e01_a32
-  have := h.bv2_a10_a13
-  have := h.be02_a01_a23
-  have := h.be01_a02_a13
-  have := h.be13_a10_a32
-  have := h.be01_a03_a12
-  have := h.be23_a20_a31
-  have := h.be02_a03_a21
-  have := h.be23_a21_a30
-  have := h.be13_a12_a30
-  have := h.be02_a02_a20
-  have := h.be01_a01_a10
-  have := h.be13_a13_a31
-  have := h.be23_a23_a32
-  by_cases h0 : w 0 = 0 <;> by_cases h1 : w 1 = 0 <;>
-    by_cases h2 : w 2 = 0 <;> by_cases h3 : w 3 = 0 <;> omega
+  -- The selected vertices lie in one opposite pair. When one is
+  -- selected, two disjoint forbidden pairs bound six outgoing slots.
+  by_cases side : w 1 + w 2 = 0
+  · have := h.bv0_e23_a10
+    have := h.bv0_e13_a20
+    have := h.bv0_a31_a32
+    have := h.bv3_e02_a13
+    have := h.bv3_e01_a23
+    have := h.bv3_a01_a02
+    have := h.be02_a01_a23
+    have := h.be01_a02_a13
+    have := h.be13_a10_a32
+    have := h.be23_a20_a31
+    by_cases h0 : w 0 = 0
+    · omega
+    · by_cases h3 : w 3 = 0 <;> omega
+  · have := h.bv1_e23_a01
+    have := h.bv1_e02_a31
+    have := h.bv1_a20_a23
+    have := h.bv2_e13_a02
+    have := h.bv2_e01_a32
+    have := h.bv2_a10_a13
+    have := h.be02_a01_a23
+    have := h.be01_a02_a13
+    have := h.be13_a10_a32
+    have := h.be23_a20_a31
+    by_cases h1 : w 1 = 0
+    · omega
+    · by_cases h2 : w 2 = 0 <;> omega
 
 end A401266Lean.FourLetters
