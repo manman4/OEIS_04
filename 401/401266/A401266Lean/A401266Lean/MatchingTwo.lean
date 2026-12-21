@@ -13,9 +13,9 @@ theorem two_disjoint (hg : G ⊆ V.powersetCard 2) (he : 4 ≤ G.card)
     ∃ p ∈ G, ∃ q ∈ G, Disjoint p q := by
   by_contra! hn
   obtain ⟨p,hp⟩ := card_pos.mp (show 0 < G.card by omega)
-  obtain ⟨q,hq⟩ := card_pos.mp (show 0 < (G.erase p).card by
+  obtain ⟨q,hq'⟩ := card_pos.mp (show 0 < (G.erase p).card by
     rw [card_erase_of_mem hp]; omega)
-  obtain ⟨ne,hq⟩ := mem_erase.mp hq
+  obtain ⟨ne,hq⟩ := mem_erase.mp hq'
   obtain ⟨a,ha,ha'⟩ := not_disjoint_iff.mp (hn p hp q hq)
   have pair (e : Finset α) (hm : e ∈ G) (hx : a ∈ e) :
       ∃ y, y ≠ a ∧ e = {a,y} := by
