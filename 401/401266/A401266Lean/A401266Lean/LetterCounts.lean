@@ -33,6 +33,7 @@ private theorem sum_arrows (S : Points) (g : ℕ → Points)
     exact (disjoint_iff_inter_eq_empty.mpr (hd i hi j hj hn)).mono
       inter_subset_left inter_subset_left
   rw [← card_biUnion hh,← he]
+  apply congrArg Finset.card
   ext x
   simp only [mem_inter,mem_biUnion]
   grind
