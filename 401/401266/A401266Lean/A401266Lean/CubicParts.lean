@@ -35,11 +35,11 @@ theorem three_cliques (hg : G ⊆ V.powersetCard 2) (hv : V.card = 12)
     have ha' := sub x hx ha
     have hb' := sub x hx hb
     apply mem_insert_of_mem
-    refine mem_adj.mpr ⟨⟨ab.symm,hb'⟩,?_⟩
+    refine mem_adj.mpr ⟨⟨Ne.symm ab,hb'⟩,?_⟩
     by_contra miss
     exact hn (free_four hg hv hd ha' hb' ab
-      ((mem_insert.mp (closed_symm hx ha)).resolve_left ax.symm)
-      ((mem_insert.mp (closed_symm hx hb)).resolve_left bx.symm) miss)
+      ((mem_insert.mp (closed_symm hx ha)).resolve_left (Ne.symm ax))
+      ((mem_insert.mp (closed_symm hx hb)).resolve_left (Ne.symm bx)) miss)
   have eq {x a : ℕ} (hx : x ∈ V) (ha : a ∈ closed G V x) :
       closed G V a = closed G V x := by
     symm
