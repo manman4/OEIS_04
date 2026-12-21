@@ -6,3 +6,6 @@ import A401266Lean.LetterPairs
 import A401266Lean.LetterMaps
 import A401266Lean.LetterIncidence
 import A401266Lean.LetterEdges
+import A401266Lean.TwentyTwo
+import A401266Lean.LetterOpposite
+import A401266Lean.ElevenBound
