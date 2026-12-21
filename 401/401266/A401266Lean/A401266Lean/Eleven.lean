@@ -14,7 +14,9 @@ theorem System.path_free (h : System V H) (hba : ({b,a} : Points) ∈ unused H V
   have h3 : ({a,b,c} : Points).card = 3 :=
     card_eq_three.mpr ⟨_,_,_,hab,hn,hcb.symm,rfl⟩
   have he := eq_of_subset_of_card_le hs (by rw [h3,h.triple _ ht])
-  exact (mem_filter.mp hba).2 _ ht (by rw [he]; simp)
+  exact (mem_filter.mp hba).2 _ ht (by
+    rw [he]
+    exact insert_subset (by simp) (singleton_subset_iff.mpr (by simp)))
 
 theorem System.path_extension (h : System V H) (hba : ({b,a} : Points) ∈ unused H V)
     (hbc : ({b,c} : Points) ∈ unused H V) (hab : a ≠ b) (hcb : c ≠ b)
