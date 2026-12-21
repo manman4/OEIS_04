@@ -59,7 +59,7 @@ theorem BadEleven.force (bad : BadEleven V H) (hap : Link V H a p)
   let Q : Points := {a,b,c}
   let W := V \ insert d Q
   have h3 : Q.card = 3 :=
-    card_eq_three.mpr ⟨_,_,_,hba.ne.symm,hac,hbc.ne.symm,rfl⟩
+    card_eq_three.mpr ⟨_,_,_,hba.ne.symm,hac,hbc.ne,rfl⟩
   have dis : Disjoint Q W := disjoint_sdiff_self_right.mono_left (subset_insert _ _)
   have ha : a ∈ Q := by simp [Q]
   have hc : c ∈ Q := by simp [Q]
@@ -91,7 +91,8 @@ theorem BadEleven.force (bad : BadEleven V H) (hap : Link V H a p)
   have hpair := cover (mem_powersetCard.mpr
     ⟨insert_subset hp (singleton_subset_iff.mpr hq),card_eq_two.mpr ⟨_,_,hne,rfl⟩⟩)
   obtain ⟨u,hu',hr⟩ := mem_biUnion.mp hpair
-  simp only [Q,mem_insert,mem_singleton] at hu'
+  change u ∈ ({a,b,c} : Points) at hu'
+  simp only [mem_insert,mem_singleton] at hu'
   refine ⟨hne,?_⟩
   rcases hu' with hu'|hu'|hu' <;> subst u
   · exact (unused_misses hap hr (mem_insert_self _ _)).elim
