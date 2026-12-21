@@ -36,3 +36,4 @@ import A401266Lean.ConditionalTerms
 import A401266Lean.CliquePacking
 import A401266Lean.RowControls
 import A401266Lean.SharedTests
+import A401266Lean.ShapeReduction
