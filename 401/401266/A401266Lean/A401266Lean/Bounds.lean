@@ -26,8 +26,9 @@ theorem bounds_at {L U : Finset (ℕ × ℕ)} (n : ℕ) (hu : U.Nonempty)
     f n ≤ U.inf' hu (fun p => p.2 + (n-p.1)) := by
   constructor
   · exact Finset.sup_le fun p hp => lower_transfer (hlow p hp) n
-  · exact Finset.le_inf'_iff.mpr fun p hp =>
-      (upper_transfer n p.1).trans (Nat.add_le_add_right (hup p hp) _)
+  · apply Finset.le_inf'
+    intro p hp
+    exact (upper_transfer n p.1).trans (Nat.add_le_add_right (hup p hp) _)
 
 theorem through_nine :
     (List.range 9).map (fun i => f (i+1)) = [1,2,2,3,4,4,4,4,4] := by
