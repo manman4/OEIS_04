@@ -1,2 +1,8 @@
 import A401266Lean.Consequences
 import A401266Lean.Restriction
+import A401266Lean.Normalize
+import A401266Lean.Cyclic
+import A401266Lean.LetterPairs
+import A401266Lean.LetterMaps
+import A401266Lean.LetterIncidence
+import A401266Lean.LetterEdges
