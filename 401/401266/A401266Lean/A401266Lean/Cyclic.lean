@@ -14,7 +14,7 @@ theorem at_zero {S : Points} (hs : Eight S) :
   let g := shift (19-x)
   have hi : Function.Injective (fun t : Points => t.image g) := by
     intro a b h
-    exact Subset.antisymm ((image_subset_image_iff hg.inj).mp (le_of_eq h))
+    exact Finset.Subset.antisymm ((image_subset_image_iff hg.inj).mp (le_of_eq h))
       ((image_subset_image_iff hg.inj).mp (le_of_eq h.symm))
   obtain ⟨P,hp,hc⟩ := exists_subset_card_eq h3
   refine ⟨S.image g,hg.eight hs,rename g P,mem_powersetCard.mpr
