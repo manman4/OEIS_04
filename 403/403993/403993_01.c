@@ -41,7 +41,8 @@ static int cap[BASE+1], current;
 
 /* Upper bounds on b(K_v), where b(G) is the maximum size of a C4-free
  * edge subset of G. Test necessary conditions for e edges and maximum
- * degree d. Deleting any vertex gives minimum degree >= e - cap[v-1].
+ * degree d. Deleting any vertex x leaves e - deg(x) <= cap[v-1]
+ * edges, so the original graph has minimum degree >= e - cap[v-1].
  * Around a vertex of degree d, the neighbors induce a matching and
  * each of the r other vertices has at most one edge to the neighbors.
  */
@@ -293,9 +294,10 @@ static void verify(const Graph *g, const Graph *h, int v, int k)
     if (sum != 2*k) fail("wrong witness size");
 }
 
-/* Optional certificate search: embed a small C4-free pattern in a dense
- * host. Templates affect speed only; successful images are verified.
- * Template generation need not be exhaustive. */
+/* Embed a C4-free template in a dense host and verify each witness.
+ * A partial template list suffices for soundness. For m >= 57, the
+ * choice of templates can affect whether the bounded searches resolve
+ * all top-level candidates. */
 enum { PATTERNS = 32 };
 typedef struct {
     int order[V], deg[V];
@@ -429,7 +431,9 @@ static int can_keep(const Graph *g, int v, int e, int k)
             }
     if (s.size != e) fail("host size");
     /* Deterministic greedy attempts only find positive witnesses.
-     * After greedy misses, try backtracking with the budget above.
+     * If all greedy attempts fail, backtrack exhaustively for m <= 56.
+     * For m >= 57, expand at most 2000 nonterminal search nodes per
+     * call to can_keep(). A miss leaves the host unresolved.
      * The product in the shuffle is below 2^47. */
     s.fuel = 2000;
     uint64_t seed = 19;
