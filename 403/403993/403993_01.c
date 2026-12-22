@@ -3,9 +3,10 @@
  * a subgraph with k edges and no cycle of length 4.
  * Related to Erdos problem 1008. The subgraph need not be induced.
  *
- * POSIX, C17, nauty's geng on PATH. No saved terms or graph files.
+ * POSIX, C17 with GCC/Clang 128-bit integers, nauty's geng on PATH.
+ * No saved terms or graph files.
  *   cc -O3 -std=c17 -Wall -Wextra -Wpedantic 403993_01.c -o 403993_01
- *   ./403993_01 [last_n]     (1..46, default 46)
+ *   ./403993_01 [last_n]     (1..56, default 56)
  * Progress goes to stderr, the sequence to stdout.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -14,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { LIMIT = 46, V = 16, BASE = 11, MAX_PAIRS = 55 };
+enum { LIMIT = 56, V = 18, BASE = 11, MAX_PAIRS = 55 };
 typedef struct { unsigned adj[V]; } Graph;
 typedef struct { int x, y; } Edge;
 
@@ -34,15 +35,17 @@ static void join(Graph *g, int x, int y)
     g->adj[y] |= bit(x);
 }
 
+static int cap[BASE+1];
+
 /* Upper bounds on b(K_v), where b(G) is the maximum size of a C4-free
  * edge subset of G. Test necessary conditions for e edges and maximum
  * degree d. Deleting any vertex gives minimum degree >= e - cap[v-1].
  * Around a vertex of degree d, the neighbors induce a matching and
  * each of the r other vertices has at most one edge to the neighbors.
  */
-static void clique_bounds(int cap[11])
+static void clique_bounds(void)
 {
-    for (int v = 2; v <= 10; ++v) {
+    for (int v = 2; v <= 11; ++v) {
         for (int e = 1; e <= pairs(v); ++e) {
             int low = e - cap[v-1];
             for (int d = 1; d < v; ++d) {
@@ -62,6 +65,26 @@ static void clique_bounds(int cap[11])
             }
         }
     }
+    /* Strengthen the bound for v=11. The inequalities above leave only
+     * maximum degree 4 for a hypothetical C4-free 19-edge graph:
+     * d<=3 gives too small a degree sum. For d=5,...,10 the bound
+     * d + floor(d/2) + r + cap[r] gives 18,17,16,15,14,15.
+     * Since cap[10]<=16, five vertices have degree 4 and six degree 3.
+     *
+     * At any degree-4 vertex let h count its degree-4 neighbors and t
+     * the edges within its neighborhood. There are 8+h-2t edges from
+     * that neighborhood to the other six vertices, at most six.
+     * The six induce 7+t-h edges, at most cap[6]<=7. Thus
+     * t <= h <= 2t-2 and t <= 2, forcing h=t=2.
+     * The five degree-4 vertices therefore induce a 5-cycle. The two
+     * disjoint edges in each neighborhood put every cycle edge in a
+     * triangle with a degree-3 vertex. These five third vertices are
+     * distinct: reuse at adjacent edges would create a 4-cycle, and
+     * reuse at disjoint edges would require degree 4. This accounts
+     * for all ten edges between the two degree classes. The remaining
+     * vertex needs three neighbors among the five third vertices; two
+     * correspond to consecutive cycle edges, giving a 4-cycle. */
+    if (cap[6] <= 7 && cap[10] <= 16 && cap[11] == 19) --cap[11];
 }
 
 /* Independently count the isomorphism classes in each unfiltered
@@ -69,8 +92,8 @@ static void clique_bounds(int cap[11])
  * invariant graphs are unions of orbits on unordered vertex pairs.
  * The coefficient of X^e in the product of (1+X^orbit_size) counts
  * fixed graphs. There are v! / product(i^m_i m_i!) permutations.
- * Here v<=9, or v=10 with e>=30, or (v,e)=(11,46). Each coefficient
- * <= 2^55. Even v! * C(v(v-1)/2,e) is < 1.26e18 in these layers.
+ * With v<=11 every polynomial coefficient is <=2^55. The weighted
+ * sum is <=11! * 2^55 < 2^81, so use 128 bits until after division.
  */
 static uint64_t factorial(int n)
 {
@@ -79,10 +102,10 @@ static uint64_t factorial(int n)
     return f;
 }
 
-static uint64_t fixed_sum(int v, int e, int p[], int used, int left, int least)
+static __uint128_t fixed_sum(int v, int e, int p[], int used, int left, int least)
 {
     if (left != 0) {
-        uint64_t total = 0;
+        __uint128_t total = 0;
         for (int size = least; size <= left; ++size) {
             p[used] = size;
             total += fixed_sum(v, e, p, used+1, left-size, size);
@@ -113,7 +136,7 @@ static uint64_t fixed_sum(int v, int e, int p[], int used, int left, int least)
             for (int j = e; j >= len; --j) poly[j] += poly[j-len];
         }
     }
-    return (factorial(v) / denom) * poly[e];
+    return (__uint128_t)(factorial(v) / denom) * poly[e];
 }
 
 /* Only base graphs use a one-word graph6 encoding. The first graph6
@@ -143,14 +166,33 @@ static int compare_hosts(const void *aa, const void *bb)
     return (a->mask > b->mask) - (a->mask < b->mask);
 }
 
+/* Both kinds of geng output use the same short graph6 format. */
+static uint64_t parse_graph(const char *line, int v, int e)
+{
+    int nbits = pairs(v), bytes = (nbits+5)/6;
+    if (line[0] != 63+v || strlen(line) != (size_t)bytes+2 ||
+        line[bytes+1] != '\n') fail("invalid graph6 record");
+    uint64_t mask = 0;
+    for (int j = 0; j < 6*bytes; ++j) {
+        int c = (unsigned char)line[1+j/6] - 63;
+        if (c < 0 || c > 63) fail("invalid graph6 byte");
+        if (c & (32 >> (j%6))) {
+            if (j >= nbits) fail("graph6 padding");
+            mask |= UINT64_C(1) << j;
+        }
+    }
+    if (__builtin_popcountll(mask) != e) fail("graph6 edge count");
+    return mask;
+}
+
 static Layer *get_layer(int v, int e)
 {
     if (v < 2 || v > BASE || e < 1 || e > LIMIT || e > pairs(v) ||
-        (v == 10 && e < 30) || (v == 11 && e != 46)) fail("invalid layer");
+        (v == 10 && e < 27) || (v == 11 && e < 40)) fail("invalid layer");
     Layer *l = &layers[v][e];
     if (l->data) return l;
     int p[BASE];
-    uint64_t sum = fixed_sum(v, e, p, 0, v, 1), f = factorial(v);
+    __uint128_t sum = fixed_sum(v, e, p, 0, v, 1), f = factorial(v);
     if (sum % f || !sum || sum/f > SIZE_MAX/sizeof(Host)) fail("layer size");
     l->size = (size_t)(sum/f);
     l->data = calloc(l->size, sizeof(Host));
@@ -161,21 +203,9 @@ static Layer *get_layer(int v, int e)
     if (len < 0 || (size_t)len >= sizeof cmd) fail("command length");
     FILE *pipe = popen(cmd, "r");
     if (!pipe) fail("cannot start geng");
-    int nbits = pairs(v), bytes = (nbits+5)/6;
     for (size_t i = 0; i < l->size; ++i) {
-        if (!fgets(line, sizeof line, pipe) || line[0] != 63+v ||
-            strlen(line) != (size_t)bytes+2 || line[bytes+1] != '\n')
-            fail("missing or invalid graph6 record (check geng)");
-        uint64_t mask = 0;
-        for (int j = 0; j < 6*bytes; ++j) {
-            int c = (unsigned char)line[1+j/6] - 63;
-            if (c < 0 || c > 63) fail("invalid graph6 byte");
-            if (c & (32 >> (j%6))) {
-                if (j >= nbits) fail("graph6 padding");
-                mask |= UINT64_C(1) << j;
-            }
-        }
-        if (__builtin_popcountll(mask) != e) fail("graph6 edge count");
+        if (!fgets(line, sizeof line, pipe)) fail("missing graph6 record (check geng)");
+        uint64_t mask = parse_graph(line, v, e);
         Graph g = decode(mask, v);
         int d = v;
         for (int x = 0; x < v; ++x) {
@@ -251,8 +281,107 @@ static void verify(const Graph *g, const Graph *h, int v, int k)
     if (sum != 2*k) fail("wrong witness size");
 }
 
+/* Optional certificate search: embed a small C4-free pattern in a dense
+ * host. Templates affect speed only; successful images are verified.
+ * Missing an embedding always falls back to the ordinary edge search. */
+enum { PATTERNS = 4 };
+typedef struct {
+    int order[V], deg[V];
+    unsigned back[V];
+} Pattern;
+typedef struct { int ready, size; Pattern item[PATTERNS]; } Family;
+static Family templates[BASE+1][V+1];
+
+static void prepare(Pattern *p, const Graph *g, int v)
+{
+    unsigned used = 0;
+    for (int i = 0; i < v; ++i) {
+        int best = -1, pick = 0;
+        for (int x = 0; x < v; ++x) {
+            if (used & bit(x)) continue;
+            int score = 16*count(g->adj[x] & used) + count(g->adj[x]);
+            if (score > best) {
+                best = score;
+                pick = x;
+            }
+        }
+        used |= bit(pick);
+        p->order[i] = pick;
+        p->deg[i] = count(g->adj[pick]);
+        p->back[i] = 0;
+        for (int j = 0; j < i; ++j)
+            if (g->adj[pick] & bit(p->order[j])) p->back[i] |= bit(j);
+    }
+}
+
+static Family *patterns(int v, int k)
+{
+    if (v < 2 || v > BASE || k < 1 || k > V) fail("invalid pattern size");
+    Family *f = &templates[v][k];
+    if (f->ready) return f;
+    f->ready = 1;
+    char cmd[64], line[32];
+    int len = snprintf(cmd, sizeof cmd, "geng -qf %d %d:%d", v, k, k);
+    if (len < 0 || (size_t)len >= sizeof cmd) fail("pattern command");
+    FILE *in = popen(cmd, "r");
+    if (!in) fail("cannot run geng");
+    while (fgets(line, sizeof line, in)) {
+        if (f->size >= PATTERNS) continue;
+        uint64_t mask = parse_graph(line, v, k);
+        Graph g = decode(mask, v);
+        verify(&g, &g, v, k);
+        prepare(&f->item[f->size++], &g, v);
+    }
+    int error = ferror(in);
+    if (pclose(in) != 0 || error) fail("pattern generation");
+    return f;
+}
+
+static int embed(const Pattern *p, const Graph *g, int v, int i, unsigned free_set,
+                 const unsigned eligible[], int image[], int *budget)
+{
+    if (i == v) return 1;
+    if (!*budget) return 0;
+    --*budget;
+    unsigned choices = free_set & eligible[p->deg[i]];
+    for (unsigned b = p->back[i]; b; b &= b-1)
+        choices &= g->adj[image[__builtin_ctz(b)]];
+    while (choices && *budget) {
+        int x = __builtin_ctz(choices);
+        choices &= choices-1;
+        image[i] = x;
+        if (embed(p, g, v, i+1, free_set ^ bit(x), eligible, image, budget)) return 1;
+    }
+    return 0;
+}
+
+static int by_pattern(const Graph *g, int v, int k)
+{
+    Family *f = patterns(v, k);
+    unsigned eligible[V] = {0};
+    for (int x = 0; x < v; ++x)
+        for (int d = 0; d <= count(g->adj[x]); ++d) eligible[d] |= bit(x);
+    for (int j = 0; j < f->size; ++j) {
+        int image[V], budget = v == 11 ? 1000 : 200;
+        const Pattern *p = &f->item[j];
+        if (!embed(p, g, v, 0, bit(v)-1, eligible, image, &budget)) continue;
+        Graph h = {{0}};
+        for (int i = 0; i < v; ++i)
+            for (unsigned b = p->back[i]; b; b &= b-1)
+                join(&h, image[i], image[__builtin_ctz(b)]);
+        verify(g, &h, v, k);
+        return 1;
+    }
+    return 0;
+}
+
 static int can_keep(const Graph *g, int v, int e, int k)
 {
+    if (v <= BASE && k > cap[v]) return 0;
+    if ((v == 11 && k >= 17) || (v == 10 && k >= 15) ||
+        (v == 9 && k == 13 && e >= 21)) {
+        if (by_pattern(g, v, k)) return 1;
+    }
     Search s = {0};
     for (int y = 1; y < v; ++y)
         for (int x = 0; x < y; ++x)
@@ -300,11 +429,11 @@ static void append(List *l, Graph g)
 {
     if (l->size == l->capacity) {
         if (l->capacity > SIZE_MAX/sizeof(Graph)/2) fail("list too large");
-        size_t cap = l->capacity ? 2*l->capacity : 8;
-        Graph *new_data = realloc(l->data, cap*sizeof(Graph));
+        size_t new_capacity = l->capacity ? 2*l->capacity : 8;
+        Graph *new_data = realloc(l->data, new_capacity*sizeof(Graph));
         if (!new_data) fail("candidate allocation");
         l->data = new_data;
-        l->capacity = cap;
+        l->capacity = new_capacity;
     }
     l->data[l->size++] = g;
 }
@@ -359,7 +488,7 @@ static const List *bad(int v, int e, int k, int r)
     List *l = &memo[v][e][k][r];
     if (l->ready) return l;
     l->ready = 1;
-    if (v <= 9 || (v == 10 && e >= 30) || (v == 11 && e == 46)) {
+    if (v <= 9 || (v == 10 && e >= 27) || (v == 11 && e >= 40)) {
         Layer *layer = get_layer(v, e);
         for (size_t i = 0; i < layer->size; ++i) {
             Host *h = &layer->data[i];
@@ -418,10 +547,10 @@ static const List *bad(int v, int e, int k, int r)
  * least two neighbors on it besides its predecessor, giving cycles of
  * different lengths. Extend a non-4-cycle by leaves to all v vertices.
  */
-static int solve(int m, const int cap[11])
+static int solve(int m)
 {
     int k = value[m-1] + 1;
-    for (int v = 2; v <= 10; ++v) {
+    for (int v = 2; v <= 11; ++v) {
         /* Any m edges of K_v give a host with b <= cap[v]. */
         if (m <= pairs(v) && cap[v] < k) return k-1;
     }
@@ -435,23 +564,23 @@ static int solve(int m, const int cap[11])
 int main(int argc, char **argv)
 {
     int last = LIMIT;
-    if (argc > 2) fail("usage: 403993_01 [1..46]");
+    if (argc > 2) fail("usage: 403993_01 [1..56]");
     if (argc == 2) {
         last = 0;
         for (const char *p = argv[1]; *p; ++p) {
-            if (*p < '0' || *p > '9') fail("expected a decimal integer in 1..46");
+            if (*p < '0' || *p > '9') fail("expected a decimal integer in 1..56");
             last = 10*last + (*p-'0');
-            if (last > LIMIT) fail("last index exceeds 46");
+            if (last > LIMIT) fail("last index exceeds 56");
         }
         if (last == 0) fail("last index must be positive");
     }
-    int cap[11] = {0};
-    clique_bounds(cap);
-    /* For m<=45 the K10 bound keeps k<=17. If k=17 the
-     * non-4-cycle argument or the clique bound skips v=17. */
-    if (cap[10] > V) fail("unexpected clique bound");
+    clique_bounds();
+    /* For m<=55, a(m)<=cap[11]<=18. Thus k<=19 through m=56.
+     * If k=19, either the clique bound applies or m=56, where
+     * the non-4-cycle argument skips v=19. */
+    if (cap[11] > V) fail("unexpected clique bound");
     for (current = 1; current <= last; ++current) {
-        value[current] = solve(current, cap);
+        value[current] = solve(current);
         clear_memo();
         fprintf(stderr, "a(%d) = %d\n", current, value[current]);
     }
