@@ -133,7 +133,8 @@ typedef struct {
     I first, last, count, gap;
 } Stats;
 
-// Sieve odd numbers in [start,end) in a worker-private buffer.
+// Sieve up to BLOCK consecutive odd numbers starting at the odd value start,
+// stopping before end. Each worker uses its own buffer.
 static Stats block_stats(I start, I end, const List *ps, unsigned char *buf) {
     I length = (end - start + 1) / 2;
     int n = length < BLOCK ? (int)length : BLOCK;
@@ -307,6 +308,8 @@ static I cover_step(I m, I gap, List *holes, const List *ps) {
     check(gap > 0 && (I)holes->n + 1 <= (m / 5) / gap, "gap bound too large");
     I h = max_i(16384, gap * ((I)holes->n + 1));
     h += h % 2;
+    // m > 5*h implies 2*h < m - 2*h, so the two search windows are disjoint.
+    // Appending hi to lo therefore preserves the strict order required by three().
     check(m > 5 * h, "overlapping windows");
     List lo = window(3, 2 * h, ps, holes), hi = window(m - 2 * h, m, ps, holes);
     check(lo.n && hi.n && lo.v[0] == 3 && hi.v[hi.n - 1] == m, "endpoints");
