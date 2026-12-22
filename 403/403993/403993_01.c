@@ -432,8 +432,8 @@ static int can_keep(const Graph *g, int v, int e, int k)
     if (s.size != e) fail("host size");
     /* Deterministic greedy attempts only find positive witnesses.
      * If all greedy attempts fail, backtrack exhaustively for m <= 56.
-     * For m >= 57, expand at most 2000 nonterminal search nodes per
-     * call to can_keep(). A miss leaves the host unresolved.
+     * For m >= 57, the final backtracking pass expands at most 2000
+     * nonterminal nodes. A miss leaves the host unresolved.
      * The product in the shuffle is below 2^47. */
     s.fuel = 2000;
     uint64_t seed = 19;
