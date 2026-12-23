@@ -25,7 +25,8 @@
 // Build with GCC and OpenMP (use g++-14 for Homebrew GCC 14):
 //   g++ -O3 -march=native -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -fopenmp 404042_01.cpp -o 404042_01
 // Usage: ./404042_01 [N]  (0 <= N <= 30, default 20)
-// Output: "n a(n)" on stdout after each step, progress on stderr.
+// Print "n a(n)" after each step, then a(0), ..., a(N) on one line.
+// Progress goes to stderr.
 // The three bit buffers use about 0.8 MB per worker with the default lists.
 // Shared memory includes the wheel, base primes and missing-prime lists.
 // Sample run: macOS arm64, GCC 14.2, OMP_NUM_THREADS=4, N=22 took 125 s.
@@ -429,6 +430,7 @@ bool parseN(const char *text, int &value) {
 int runProgram(int lastIndex) {
     const auto start = Clock::now();
     std::vector<RangeSearch::Buffers> buffers(static_cast<std::size_t>(omp_get_max_threads()));
+    std::array<u64, maxN + 1> terms{};
     PrimeSet q{11, 4, {}};
     for (int n = 0;; ++n) {
         const std::chrono::duration<double> elapsed = Clock::now() - start;
@@ -442,10 +444,17 @@ int runProgram(int lastIndex) {
 #endif
         if (std::printf("%d %" PRIu64 "\n", n, q.size) < 0 || std::fflush(stdout) != 0)
             return EXIT_FAILURE;
+        terms[static_cast<std::size_t>(n)] = q.size;
         if (n == lastIndex)
-            return EXIT_SUCCESS;
+            break;
         q = nextSet(q, buffers);
     }
+    for (int n = 0; n <= lastIndex; ++n)
+        if (std::printf("%s%" PRIu64, n == 0 ? "" : ", ", terms[static_cast<std::size_t>(n)]) < 0)
+            return EXIT_FAILURE;
+    if (std::putchar('\n') == EOF || std::fflush(stdout) != 0)
+        return EXIT_FAILURE;
+    return EXIT_SUCCESS;
 }
 
 } // namespace
