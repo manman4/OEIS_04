@@ -50,6 +50,7 @@
 #include <cstring>
 #include <exception>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -65,7 +66,7 @@ __extension__ typedef unsigned __int128 u128;
 
 constexpr int maxN = 30;
 constexpr i64 segmentWords = i64{1} << 15; // 2^21 odd numbers, 256 KiB
-// Tuning parameters: positive list length, nonnegative thresholds.
+// Tuning parameters: positive integer list length, nonnegative thresholds.
 // A shorter list can leave more candidates for the complete search.
 #ifndef LIST_LENGTH
 #define LIST_LENGTH 256
@@ -76,9 +77,11 @@ constexpr i64 segmentWords = i64{1} << 15; // 2^21 odd numbers, 256 KiB
 #ifndef BULK_LIMIT
 #define BULK_LIMIT 2048
 #endif
-static_assert(LIST_LENGTH > 0, "LIST_LENGTH must be positive");
+static_assert(std::is_integral_v<decltype(LIST_LENGTH)> && (LIST_LENGTH) > 0,
+              "LIST_LENGTH must be a positive integer");
+constexpr std::size_t listLength{LIST_LENGTH}; // maximum number of x values in the fast search
+static_assert(listLength > 0, "LIST_LENGTH must remain positive after conversion to size_t");
 static_assert(FAST_SEARCH_FROM >= 0 && BULK_LIMIT >= 0, "Search thresholds must be nonnegative");
-constexpr std::size_t listLength = LIST_LENGTH; // number of values of x in the fast search
 constexpr u64 fastSearchFrom = FAST_SEARCH_FROM; // below this M only findTriple() is used
 constexpr u64 bulkLimit = BULK_LIMIT;            // uncovered primes that are handled one by one
 
