@@ -8,25 +8,29 @@
 // This is exact for every i; nothing is assumed about the length of the list. (It
 // turns out to be very short, which is why this saves memory.)
 //
-// One step. A new element is at most the sum of the three largest elements of Q_i.
-// Every prime p in (M, limit], and every p in missing, is decided:
-//  1. Fast search for p = M + x + y in segments of p. Here x runs through a fixed list
-//     of elements of Q_i, the smallest ones if p <= 2M and the largest ones below M if
-//     p > 2M, and y is read from a sieved window of Q_i. A hit is a representation.
-//  2. If this finds nothing, findTriple() decides p by exhaustive search: with
-//     a < b < c and p = a + b + c we have c <= p - 8 and p < 3c, and for r = p - c
-//     also b < c, b <= r - 3 and r < 2b. All such (c, b) are tried.
-// Hence "not representable" is always the result of a complete search. Primality is
-// decided by a sieve or by Miller-Rabin with the prime bases up to 37, which is a
-// proven test for all 64-bit integers.
+// Let limit be the sum of the three largest elements of Q_i. No new prime
+// exceeds limit. Use findTriple() directly for every old missing prime.
+// For each prime p in (M, limit]:
+//  1. If M >= FAST_SEARCH_FROM, first look for p = M + x + y with distinct
+//     x,y in Q_i below M. Try small x for p <= 2M and large x for p > 2M.
+//     Look up y in a sieved window. Any hit proves membership in Q_{i+1}.
+//  2. If this search is skipped or misses, call findTriple(). For a < b < c
+//     with p = a + b + c, we have c <= p - 8 and p < 3c. For r = p - c,
+//     b < c, b <= r - 3 and r < 2b. Try all such (c,b) until a hit.
+// Thus a negative decision always follows a complete search. Primality is
+// decided by sieving or Miller-Rabin with the 12 prime bases through 37,
+// deterministic for uint64_t (Sorenson and Webster, Theorem 1.1,
+// https://doi.org/10.1090/mcom/3134).
 //
-// Build:  g++ -O3 -march=native -std=c++17 -Wall -Wextra -Wpedantic -Wconversion
-//             -Wshadow -Werror -fopenmp erdos471_02.cpp -o erdos471_02
-// Usage:  ./erdos471_02 [N]      (0 <= N <= 30, default 20)
-// Output: "n a(n)" on stdout as soon as a(n) is known; progress on stderr.
-// Memory: about 0.8 MB per thread, plus the odd primes up to sqrt(limit), whose number
-//         grows by a factor of about sqrt(3) per step. Time grows by about 3.4 per step.
-//         Total time for 0..N with 4 threads (measured up to 24, then estimated):
+// Build with GCC and OpenMP (use g++-14 for Homebrew GCC 14):
+//   g++ -O3 -march=native -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -fopenmp 404042_01.cpp -o 404042_01
+// Usage: ./404042_01 [N]  (0 <= N <= 30, default 20)
+// Output: "n a(n)" on stdout after each step, progress on stderr.
+// The three bit buffers use about 0.8 MB per worker with the default lists.
+// Shared memory includes the wheel, base primes and missing-prime lists.
+// Sample run: macOS arm64, GCC 14.2, OMP_NUM_THREADS=4, N=22 took 125 s.
+// Earlier four-thread timings (hardware and compiler unspecified):
+// measured through N=24, estimates thereafter. Times are cumulative.
 //           N   time        memory           N   time        memory
 //           20  7 s         9 MB             26  2 h         11 MB
 //           21  20 s        9 MB             27  7 h         14 MB
@@ -61,7 +65,8 @@ __extension__ typedef unsigned __int128 u128;
 
 constexpr int maxN = 30;
 constexpr i64 segmentWords = i64{1} << 15; // 2^21 odd numbers, 256 KiB
-// These three constants only affect the speed, not the result.
+// Tuning parameters: positive list length, nonnegative thresholds.
+// A shorter list can leave more candidates for the complete search.
 #ifndef LIST_LENGTH
 #define LIST_LENGTH 256
 #endif
@@ -71,6 +76,8 @@ constexpr i64 segmentWords = i64{1} << 15; // 2^21 odd numbers, 256 KiB
 #ifndef BULK_LIMIT
 #define BULK_LIMIT 2048
 #endif
+static_assert(LIST_LENGTH > 0, "LIST_LENGTH must be positive");
+static_assert(FAST_SEARCH_FROM >= 0 && BULK_LIMIT >= 0, "Search thresholds must be nonnegative");
 constexpr std::size_t listLength = LIST_LENGTH; // number of values of x in the fast search
 constexpr u64 fastSearchFrom = FAST_SEARCH_FROM; // below this M only findTriple() is used
 constexpr u64 bulkLimit = BULK_LIMIT;            // uncovered primes that are handled one by one
@@ -131,7 +138,8 @@ public:
         }
     }
 
-    // Bit t of out (0 <= t < 64*count) becomes 1 iff 2(start+t)+1 is an odd prime.
+    // For 0 <= t < 64*count and 2*(start+t)+1 <= limit, bit t is set
+    // iff 2*(start+t)+1 is an odd prime. Ignore padding beyond limit.
     // Negative indices are allowed and give 0.
     void run(i64 start, i64 count, Words &out) const {
         // The wheel is periodic with period wheelPeriod in bits and in words.
@@ -244,7 +252,7 @@ public:
             WindowSieve::clearBit(buf.primes, t);
 
         // y = p - M - x has index index(p) - (M+x)/2. The window starts at the
-        // index belonging to p = first and the largest x.
+        // index for y when p = 2*first + 1 and x is the largest listed value.
         const i64 windowStart = first - static_cast<i64>((q_.largest + xs_.back()) / 2);
         makeWindow(windowStart, buf.window);
 
@@ -306,8 +314,10 @@ private:
                 to[j] |= from[j];
         } else {
             const unsigned left = 64 - right;
+            // Keep the lowest bits of the next word that fit after the left shift.
+            const u64 mask = (u64{1} << right) - 1;
             for (i64 j = 0; j < count; ++j)
-                to[j] |= (from[j] >> right) | (from[j + 1] << left);
+                to[j] |= (from[j] >> right) | ((from[j + 1] & mask) << left);
         }
         if (inside && !before)
             WindowSieve::clearBit(buf.covered, same);
@@ -366,8 +376,8 @@ PrimeSet nextSet(const PrimeSet &q, std::vector<RangeSearch::Buffers> &buffers) 
                 failures.push_back(p);
         }
     } else {
-        // Both lists consist of elements of q below M, so x != M. They contain at
-        // least the second and the third largest element.
+        // Take up to listLength elements below M from each end of q.
+        // Both lists are nonempty since 3 belongs to q and M >= 11.
         std::vector<u64> smallest, greatest;
         for (u64 v = 3; v < m && smallest.size() < listLength; v += 2)
             if (q.contains(v))
@@ -440,7 +450,7 @@ int runProgram(int lastIndex) {
 int main(int argc, char **argv) {
     int lastIndex = 20;
     if (argc > 2 || (argc == 2 && !parseN(argv[1], lastIndex))) {
-        std::fprintf(stderr, "Usage: erdos471_02 [N: 0..%d]\n", maxN);
+        std::fprintf(stderr, "Usage: ./404042_01 [N: 0..%d]\n", maxN);
         return EXIT_FAILURE;
     }
     try {
