@@ -3,15 +3,18 @@
 //   c++ -O3 -std=c++17 -Wall -Wextra -Wpedantic -Werror 404077_01.cpp -o 404077_01
 //   ./404077_01 [N]              Extend b404077_01.txt through N (default 70).
 //   ./404077_01 --no-bfile [N]   Print 0..N without touching the b-file.
-// The axes are labeled. Computation is from scratch; existing rows are
-// checked before extension. Only new rows are printed in file mode.
+// In file mode, recompute through the larger of N and the last saved
+// index. Verify every saved row, reject indices above 100, never shorten
+// the file, and print only new rows.
 //
-// Remove the eight tips. This bijects plasma partitions with nonempty
-// finite order ideals in the nonnegative orthant. For the inverse, reflect
+// The axes are labeled. Remove the eight tips, then restrict the remaining
+// set to the nonnegative orthant. This gives a nonempty finite order ideal
+// under coordinatewise comparison. Conversely, reflect any such ideal
 // across the four coordinate hyperplanes and extend each axis by one
-// cell at each end.
-// After accounting for the origin a point with k positive coordinates
-// represents 2^k cells and contributes 2^(k-1) to n.
+// cell at each end. These operations are inverse to each other.
+// The origin and the eight tips account for 9 cells. Each remaining
+// point of the ideal with k positive coordinates represents 2^k cells
+// and contributes 2^(k-1) to n.
 //
 // Integer bounds for N <= 100:
 // Let p(m) count ordinary partitions of m. A cached face has mandatory
@@ -280,13 +283,12 @@ struct File {
 };
 
 struct Prefix {
-    size_t rows = 0;
+    Poly values;
     mode_t permissions = 0;
 };
 
-// Check format, consecutive indices and final newline throughout the file.
-// Compare numerical values only through N, the last recomputed index.
-Prefix read_prefix(const Poly& values) {
+// Validate the entire saved range before choosing the computation limit.
+Prefix read_prefix() {
     struct stat info{};
     if (lstat(path, &info) != 0) {
         if (errno == ENOENT) return {};
@@ -294,23 +296,33 @@ Prefix read_prefix(const Poly& values) {
     }
     if (!S_ISREG(info.st_mode) || info.st_nlink != 1)
         throw std::runtime_error("expected a regular b-file with one link");
+    // At most 101 rows, each with <= 3 index digits, a space,
+    // <= 20 decimal digits for uint64_t and a newline.
+    if (info.st_size > (maxN+1)*25)
+        throw std::runtime_error("b-file exceeds the maximum supported size");
     std::ifstream input(path);
     if (!input) throw std::runtime_error("cannot read b-file");
-    size_t n = 0;
+    Poly saved;
     std::string line;
     while (std::getline(input, line)) {
+        const size_t n = saved.size();
+        if (n > maxN)
+            throw std::runtime_error("b-file index exceeds " + std::to_string(maxN));
         const std::string key = std::to_string(n) + " ";
         const size_t pos = key.size();
         if (input.eof() || line.compare(0, pos, key) != 0 || line.size() <= pos ||
-            line[pos] == '0' || line.find_first_not_of("0123456789", pos) != std::string::npos)
+            line[pos] == '0')
             throw std::runtime_error("invalid b-file row at n=" + std::to_string(n));
-        if (n < values.size() && line.substr(pos) != std::to_string(values[n]))
-            throw std::runtime_error("b-file value mismatch at n=" + std::to_string(n));
-        ++n;
+        Count value = 0;
+        const char* end = line.data()+line.size();
+        const auto parsed = std::from_chars(line.data()+pos, end, value);
+        if (parsed.ec != std::errc{} || parsed.ptr != end)
+            throw std::runtime_error("invalid b-file value at n=" + std::to_string(n));
+        saved.push_back(value);
     }
-    if (input.bad() || !input.eof() || !n)
+    if (input.bad() || !input.eof() || saved.empty())
         throw std::runtime_error("empty or unreadable b-file");
-    return {n, static_cast<mode_t>(info.st_mode & 0777)};
+    return {std::move(saved), static_cast<mode_t>(info.st_mode & 0777)};
 }
 
 void replace_file(const std::string& text, const Prefix& prefix) {
@@ -328,7 +340,7 @@ void replace_file(const std::string& text, const Prefix& prefix) {
         }
         // Keep mkstemp's private mode until writing is complete. Restore
         // the previous rwx bits only when extending an existing file.
-        if (prefix.rows != 0 && fchmod(tmp.fd, prefix.permissions) != 0)
+        if (!prefix.values.empty() && fchmod(tmp.fd, prefix.permissions) != 0)
             fail("restore b-file permissions");
         if (fsync(tmp.fd) != 0) fail("sync b-file");
         if (close(std::exchange(tmp.fd, -1)) != 0) fail("close b-file");
@@ -372,10 +384,16 @@ int main(int argc, char** argv) try {
             throw std::runtime_error("invalid b-file lock");
         if (flock(lock.fd, LOCK_EX | LOCK_NB) != 0) fail("lock b-file");
     }
-    const Poly values = Counter(N).run();
-    const Prefix prefix = save ? read_prefix(values) : Prefix{};
-    const size_t first = prefix.rows;
-    if (first >= values.size()) {
+    const Prefix prefix = save ? read_prefix() : Prefix{};
+    const size_t first = prefix.values.size();
+    // read_prefix guarantees first <= maxN+1, including for a smaller N.
+    const int limit = std::max(N, static_cast<int>(first)-1);
+    const Poly values = Counter(limit).run();
+    for (size_t n = 0; n < first; ++n) {
+        if (prefix.values[n] != values[n])
+            throw std::runtime_error("b-file value mismatch at n=" + std::to_string(n));
+    }
+    if (first == values.size()) {
         std::cerr << path << " already contains 0.." << first-1 << "; unchanged\n";
         return 0;
     }
@@ -385,7 +403,13 @@ int main(int argc, char** argv) try {
         if (n == first) start = text.size();
         text += std::to_string(n) + " " + std::to_string(values[n]) + "\n";
     }
-    if (save) replace_file(text, prefix);
+    if (save) {
+        // Detect edits by other programs during the computation.
+        const Prefix current = read_prefix();
+        if (current.values != prefix.values)
+            throw std::runtime_error("b-file changed during computation");
+        replace_file(text, current);
+    }
     std::cout << std::string_view(text).substr(start) << std::flush;
     if (!std::cout) throw std::runtime_error("cannot write stdout");
     return 0;
