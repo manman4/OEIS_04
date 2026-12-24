@@ -14,9 +14,9 @@
  *
  * span[j] is the shortest diameter for j elements. It is recorded at the
  * first increase to j, so the search for k only uses proven spans for j < k.
- * Positions and differences are at most 69. The largest interval mask
- * uses bit 70 as its exclusive upper boundary. At most 68 interior
- * points are added, one per recursive step.
+ * Positions and differences are at most L <= 69. The search calls
+ * interval(lo, hi) only for interior positions, so hi <= L-1 and
+ * bit(hi + 1) uses at most bit 69. There are at most 68 interior points.
  */
 
 #include <stdint.h>
