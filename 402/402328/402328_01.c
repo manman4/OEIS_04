@@ -2,8 +2,9 @@
  * A402328. Maximum size of a subset of {1,...,n} in which each positive
  * difference has at most two representations x - y.
  *
+ * Requires GCC or Clang with 128-bit unsigned integer support.
  * Build:  cc -std=c11 -O3 -Wall -Wextra -Wpedantic 402328_01.c -o 402328_01
- * Run:    ./402328_01 [N]     (default 60, 1 <= N <= 64)
+ * Run:    ./402328_01 [N]     (default 60, 1 <= N <= 70)
  *
  * Translate the interval to [0,L], L = n-1. Extending the interval cannot
  * decrease the maximum. Removing L from a subset leaves a subset of [0,L-1],
@@ -13,48 +14,64 @@
  *
  * span[j] is the shortest diameter for j elements. It is recorded at the
  * first increase to j, so the search for k only uses proven spans for j < k.
- * All difference and position indices lie in [0,63]. Recursion adds one
- * interior point at a time, with at most 62 interior points.
+ * Positions and differences are at most 69. The largest interval mask
+ * uses bit 70 as its exclusive upper boundary. At most 68 interior
+ * points are added, one per recursive step.
  */
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { MAX_N = 64, DEFAULT_N = 60 };
+enum { MAX_N = 70, DEFAULT_N = 60 };
+
+typedef __uint128_t Mask;
+_Static_assert(MAX_N < 128, "interval endpoints must fit in a mask");
 
 static int span[MAX_N + 1];
 
-static uint64_t bit(int i)
+static Mask bit(int i)
 {
-    return UINT64_C(1) << i;
+    return (Mask)1 << i;
 }
 
 /* Inclusive interval, possibly empty. */
-static uint64_t interval(int lo, int hi)
+static Mask interval(int lo, int hi)
 {
     if (lo > hi)
         return 0;
-    return (UINT64_MAX >> (63 - hi)) & ~(bit(lo) - 1);
+    return bit(hi + 1) - bit(lo);
+}
+
+/* Split the mask for the 64-bit compiler builtins. */
+static uint64_t low_word(Mask mask)
+{
+    return (uint64_t)(mask & UINT64_MAX);
+}
+
+static uint64_t high_word(Mask mask)
+{
+    return (uint64_t)(mask >> 64);
 }
 
 /* Nonzero input only. */
-static int first_bit(uint64_t mask)
+static int first_bit(Mask mask)
 {
-    return __builtin_ctzll(mask);
+    const uint64_t lo = low_word(mask);
+    return lo != 0 ? __builtin_ctzll(lo) : 64 + __builtin_ctzll(high_word(mask));
 }
 
 /*
  * left contains the increasing prefix, starting at 0 and excluding L.
- * rev contains bit 63-y for each y in left. once and twice mark differences
+ * rev contains bit L-y for each y in left. once and twice mark differences
  * with multiplicity at least one and exactly two in left union {L}.
  * free_pos contains later interior positions that make no already saturated
  * difference with any chosen point. A collision within a new batch of
  * differences is checked separately.
  */
 static int extend(int L, int used, int need, int first_gap,
-                  uint64_t left, uint64_t rev, uint64_t once,
-                  uint64_t twice, uint64_t free_pos)
+                  Mask left, Mask rev, Mask once,
+                  Mask twice, Mask free_pos)
 {
     /* At x the prefix has used+1 points and [x,L] must fit need+1.
      * Reflection lets us require the last gap to be at least the first.
@@ -63,7 +80,7 @@ static int extend(int L, int used, int need, int first_gap,
     if (first_gap != 0 && hi > L - first_gap - span[need])
         hi = L - first_gap - span[need];
 
-    uint64_t choices = free_pos & interval(span[used + 1], hi);
+    Mask choices = free_pos & interval(span[used + 1], hi);
     while (choices != 0) {
         const int x = first_bit(choices);
         choices &= choices - 1;
@@ -73,29 +90,31 @@ static int extend(int L, int used, int need, int first_gap,
 
         /* The x-y for y in left are distinct. Only L-x can coincide
          * with one of them. Two new copies plus an old one is illegal. */
-        const uint64_t from_left = rev >> (63 - x);
-        const uint64_t from_right = bit(L - x);
-        const uint64_t doubled = from_left & from_right;
+        const Mask from_left = rev >> (L - x);
+        const Mask from_right = bit(L - x);
+        const Mask doubled = from_left & from_right;
         if ((doubled & once) != 0)
             continue;
         if (need == 1)
             return 1;
 
-        const uint64_t added = from_left | from_right;
-        const uint64_t full = doubled | (added & once);
-        const uint64_t points = left | bit(x);
+        const Mask added = from_left | from_right;
+        const Mask full = doubled | (added & once);
+        const Mask points = left | bit(x);
         /* Future positions must exceed x. Old saturated distances from
          * x and newly saturated distances from all points are forbidden.
-         * Mask before shifting to discard positions beyond bit 63. */
-        uint64_t next = free_pos & interval(x + 1, L - gap);
-        next &= ~((twice & (UINT64_MAX >> x)) << x);
-        for (uint64_t m = full; m != 0; m &= m - 1) {
+         * Discard positions above L before shifting to avoid overflow. */
+        Mask next = free_pos & interval(x + 1, L - gap);
+        next &= ~((twice & (bit(L - x + 1) - 1)) << x);
+        for (Mask m = full; m != 0; m &= m - 1) {
             const int d = first_bit(m);
-            next &= ~(((points & (UINT64_MAX >> d)) << d) | bit(L - d));
+            next &= ~(((points & (bit(L - d + 1) - 1)) << d) | bit(L - d));
         }
-        if (__builtin_popcountll(next) < need - 1)
+        const int count = __builtin_popcountll(low_word(next))
+                        + __builtin_popcountll(high_word(next));
+        if (count < need - 1)
             continue;
-        if (extend(L, used + 1, need - 1, gap, points, rev | bit(63 - x),
+        if (extend(L, used + 1, need - 1, gap, points, rev | from_right,
                    once | added, twice | full, next))
             return 1;
     }
@@ -106,7 +125,7 @@ static int improves(int L, int target)
 {
     if (target == 2)
         return 1;  /* {0,L}, with L >= 1 */
-    return extend(L, 1, target - 2, 0, bit(0), bit(63), bit(L), 0,
+    return extend(L, 1, target - 2, 0, bit(0), bit(L), bit(L), 0,
                   interval(1, L - 1));
 }
 
