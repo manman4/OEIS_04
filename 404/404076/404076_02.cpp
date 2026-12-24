@@ -271,6 +271,18 @@ class Counter {
         for(int i=0;i<=index(top,0);++i) {
             std::fill_n(sums[i].data(),2*(L/2+1),Word(0));
         }
+        // For fixed A,C, remove the first row and column of each of the
+        // x slices. The remaining diagrams determine B and the interior.
+        // Dropping nesting gives two upper bounds on total multiplicity:
+        // 1. The first diagram fits a (y-1) by (z-1) rectangle. The other
+        //    rectangles have combined width plus height e=A.extra+C.extra.
+        //    Concatenating their boundary paths gives at most
+        //    binom(y+z-2,y-1)*binom(e,floor(e/2)) choices in all.
+        // 2. Total remaining area is B.extra+j, with 6*B.extra+4*j <= L.
+        //    Thus total <= sum_{k=0..floor(L/4)} p_x(k), where p_x counts
+        //    ordered x-tuples of partitions (see the color recurrence above).
+        // Maximizing the smaller bound over positive x,y,z and e >= 0 with
+        // L=264-9*(x+y+z)-6*e >= 0 (N=250) gives 1352078, below 2^32.
         Word total=0;
         for(Face* B:boxes[y][z]) {
             const int offset=3*B->extra;
@@ -279,7 +291,7 @@ class Counter {
             in.count[0]=1;
             if(in.budget) in.visit(1,1,0);
             for(int j=0;j<=in.budget;++j) if(Word m=in.count[j]) {
-                // At most UINT32_MAX weighted copies of any 32-bit entry.
+                // Keep the runtime check before accumulating 32-bit entries.
                 total+=m;
                 if(total>UINT32_MAX) throw std::overflow_error("projection count");
                 int shift=offset+2*j;
@@ -300,9 +312,12 @@ class Counter {
 
     // Each of x,y,z attains its extra extent on one of two incident
     // faces. Give a strict winner weight 2, a tied winner weight 1.
-    // Total weight is 8. Under permutations of the labeled axes there
-    // are 2 cyclic assignments and 6 with two wins on one face. Compute
-    // one representative of each over ALL interiors, then divide by 4.
+    // Each axis contributes total weight 2, so each configuration has
+    // weight 8 across all assignments. Permuting the axes identifies the
+    // totals for the 2 cyclic assignments and likewise for the 6 forks
+    // only after summing over all labeled interiors. For a fixed interior
+    // the totals can differ. With one representative sum of each type,
+    // the count is (2*cycle + 6*fork)/8 = (cycle + 3*fork)/4.
     // For both representatives z is won by C. The cyclic case has x won
     // by A and y by B; the other has x and y both won by A.
     // The increments u,v,w of the three maxima each cost 3 per unit
@@ -410,12 +425,17 @@ struct File {
     ~File() { if (fd >= 0) close(fd); }
 };
 
-// Validate the entire file, including the indices after N on a shorter run.
-// Only a canonical prefix ending with a newline may be extended.
-size_t prefix_length(const Poly& values) {
+struct Prefix {
+    size_t rows = 0;
+    mode_t permissions = 0;
+};
+
+// Check format, consecutive indices and final newline throughout the file.
+// Compare numerical values only through N, the last recomputed index.
+Prefix read_prefix(const Poly& values) {
     struct stat info{};
     if (lstat(path, &info) != 0) {
-        if (errno == ENOENT) return 0;
+        if (errno == ENOENT) return {};
         fail("lstat b-file");
     }
     if (!S_ISREG(info.st_mode) || info.st_nlink != 1)
@@ -436,10 +456,10 @@ size_t prefix_length(const Poly& values) {
     }
     if (input.bad() || !input.eof() || !n)
         throw std::runtime_error("empty or unreadable b-file");
-    return n;
+    return {n, static_cast<mode_t>(info.st_mode & 0777)};
 }
 
-void replace_file(const std::string& text) {
+void replace_file(const std::string& text, const Prefix& prefix) {
     char name[] = "b404076_02.txt.tmp.XXXXXX";
     File tmp(mkstemp(name));
     if (tmp.fd < 0) fail("create temporary b-file");
@@ -452,6 +472,10 @@ void replace_file(const std::string& text) {
             if (!written) throw std::runtime_error("short write to b-file");
             offset += static_cast<size_t>(written);
         }
+        // Keep mkstemp's private mode until writing is complete. Restore
+        // the previous rwx bits only when extending an existing file.
+        if (prefix.rows != 0 && fchmod(tmp.fd, prefix.permissions) != 0)
+            fail("restore b-file permissions");
         if (fsync(tmp.fd) != 0) fail("sync b-file");
         if (close(std::exchange(tmp.fd, -1)) != 0) fail("close b-file");
         if (rename(name, path) != 0) fail("replace b-file");
@@ -499,7 +523,8 @@ int main(int argc, char** argv) try {
         if (flock(lock.fd, LOCK_EX | LOCK_NB) != 0) fail("lock b-file");
     }
     const Poly values = Counter(N).run(single);
-    const size_t first = save ? prefix_length(values) : 0;
+    const Prefix prefix = save ? read_prefix(values) : Prefix{};
+    const size_t first = prefix.rows;
     if (first >= values.size()) {
         std::cerr << path << " already contains 0.." << first-1 << "; unchanged\n";
         return 0;
@@ -510,7 +535,7 @@ int main(int argc, char** argv) try {
         if (n == first) start = text.size();
         text += std::to_string(n) + " " + decimal(values[n]) + "\n";
     }
-    if (save) replace_file(text);
+    if (save) replace_file(text, prefix);
     std::cout << std::string_view(text).substr(start) << std::flush;
     if (!std::cout) throw std::runtime_error("cannot write stdout");
     return 0;
