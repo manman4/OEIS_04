@@ -1,11 +1,18 @@
 /*
- * 404077_03.c   (fast version)
+ * 404077_01.c
  *
  * a(n) = number of 4-dimensional plasma partitions of 2*n+9  (offset 0).
- * Writes the b-file  b404077.txt  ("n a(n)" lines, n = 0..N).
+ * Extends b404077.txt through N, preserving any longer verified prefix.
  *
  * ---------------------------------------------------------------------------
- * Notation (see 404076_01.c / 404077_01.c).
+ * Remove both tips of each of the four labeled axes and take absolute
+ * coordinates. The result is a nonempty finite order ideal. Reflecting
+ * across coordinate hyperplanes and extending each axis at both ends
+ * reverses the construction. A nonzero point with j positive coordinates
+ * contributes 2^(j-1) to n. Extending the first axis alone is an injection
+ * into the shapes for n+1.
+ *
+ * Notation:
  *   a(n) = C4(n) = #{symmetric 4D shapes of volume 2n+1}       (tip lemma)
  *   2D partition nu (Young diagram, rows nu_1 >= nu_2 >= ...):
  *       e2(nu) = (nu_1 - 1) + sum_{i>=2} (2 nu_i - 1)
@@ -22,11 +29,11 @@
  *   (first term: no layer M_1; second: M_1 = k, M_0 = L ⊇ k).
  * F3(k) U3(k) starts at q^{3e3(k)+1}, so only the set
  *   K = {plane partitions k : 3 e3(k) + 1 <= N}
- * is needed (closed under sub-partitions).  F3 on K is computed exactly as
- * in 404077_01/02 (degree-by-degree zeta transform over the positions of
- * the plane partition).
+ * is needed (closed under nonempty sub-partitions). F3 on K uses
+ * degree-by-degree zeta transforms over the plane partition positions.
  *
- * U3(k) is needed only up to q^{N-2e3(k)-1}, i.e. for L ⊇ k with
+ * In F3(k) U3(k), U3(k) is needed only up to q^{N-2e3(k)-1}, i.e.
+ * for L ⊇ k with
  *   extra(L) := e3(L) - e3(k) <= delta := N - 3e3(k) - 1.
  * With the layers of L (2D partitions l_c ⊇ k_c, h = number of layers of k):
  *   extra = [e2(l_0)-e2(k_0)] + sum_{c=1}^{h-1} 2[e2(l_c)-e2(k_c)]
@@ -54,19 +61,53 @@
  * U3, so U3 is computed only for the smaller of k, k^T (order: length of
  * the encoding, then bytes) and counted twice when k != k^T.
  *
- * All numbers are nonnegative; uint64 with overflow checks (abort).
- * Monotonicity a(n) <= a(n+1) (proved) is used only as a sanity check.
+ * Bounds for N <= 160. Let P count ordinary partitions, and define
+ * D(A)(t) = product_{i>=1} (1 - [t^i]A(t) * t^i)^(-1), R=D(P), S=D(R).
+ * Relax nesting of nonempty layers to nonincreasing layer sizes. For each
+ * size i there are at most [t^i]A choices per layer, hence the geometric
+ * factor in D. Thus R and S bound 3D and 4D ideals by ordinary volume.
+ * Ignoring projections between different sets of positive coordinates
+ * gives B(a,b,c,d) = (1-t)^(-a) P(t^2)^b R(t^4)^c S(t^8)^d, with counts
+ * a,b,c,d of the allowed supports of sizes 1,2,3,4. Free axes make these
+ * bounds nondecreasing. The following are coefficients of t^160:
+ *   B(1,3,3,1) = 8815361461656736468   (positive fourth-axis layers)
+ *   B(3,3,1,0) =  761350190391147415   (central 3D layer)
+ *   B(4,6,4,1) = 13289301525279689307533563 (answer bound, fits in u128).
+ * Reproduce D(A) starting at f=1: for i=1..160 and j=i..160 in increasing
+ * order, add A[i]*f[j-i] to f[j]. Truncate all products at degree 160.
  *
- * Checked: n = 0..70 agree with 404077_02.c, n = 0..50 with 404077_01.c,
- * n = 0..23 with a direct enumeration of 4D down-sets; U3(o) = A404076.
+ * F3 and its zeta sums count chains of positive fourth-axis layers.
+ * Zeta sweeps add each subshape once, increasing positions in row-major
+ * order and increasing size within a position. Partial sums are subsets.
+ * F2 and T2 count chains of positive third-axis layers through degree N.
+ * Each g counts such a chain with the mandatory costs subtracted. Even
+ * before shifting, adding back the costs of just the layers counted
+ * gives absolute degree <= delta+e3(k) <= N. After relabeling, these
+ * chains use a subset of the supports in B(1,3,3,1). U3rel uses
+ * B(3,3,1,0). U2rel has e2(rho)+b <= N, and its intermediate row tails
+ * are partitions into odd parts of total weight <= N. Hence these
+ * nonnegative counts, including products summed into U3rel, fit in u64.
+ * Only the final aggregation, including the transpose factor, uses u128.
  *
- * Usage:  ./404077_03 N        computes a(0..N), writes b404077.txt
- * Build:  gcc -O2 -std=c17 -o 404077_03 404077_03.c
+ * Size bounds on a 64-bit host: e2 <= 79 in the tables, so at most 80
+ * cells. Summing B(2,1,0,0) through 79 bounds the number of
+ * nonempty states by 18840980. At a positive layer, 2e2(base)+1 <= e3(k),
+ * so 2e2(nu)+1 <= e3(k)+delta <= N. All local sets are subsets of
+ * the global table. Thus 32-bit byte offsets suffice.
+ * In K, e3 <= 53 gives <= 54 cells, encoding length <= 109. If all three
+ * axes are present, remove one mandatory point per axis in the bound:
+ * sum B(3,3,1,0) through 50 = 2557116256. Otherwise use at most 3 times
+ * the sum of B(2,1,0,0) through 53 (=852497). Hence |K| < 2^32.
+ * Each K state has <= 54 corners and <= 159 stored coefficients. Even
+ * doubled allocation capacities and byte sizes fit in 64-bit size_t.
+ * Large inputs can still require substantial memory and time.
  *
- * Progress goes to stderr.  The whole range a(0..N) is computed in one pass,
- * so there is no resume: rerun with a larger N.  If b404077.txt exists, its
- * lines n <= N must agree with the new values (else the program stops and
- * leaves the file unchanged); its lines n > N are kept.
+ * Usage: ./404077_01 N   (0 <= N <= 160)
+ * Build: cc -O3 -std=c17 -Wall -Wextra -Wpedantic -Werror 404077_01.c -o 404077_01
+ *
+ * Print 0..N on stdout, progress on stderr. Recompute through the larger
+ * of N and the last saved index. Verify every saved value and recheck the
+ * file under the lock before replacing or keeping it. Never shorten it.
  */
 #define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
@@ -86,16 +127,18 @@
 #define NMAX 160 /* parts, heights, rows fit in uint8_t; e fits in uint16_t */
 #define VMAX (2 * NMAX + 4)
 
-typedef unsigned long long u64;
+typedef uint64_t u64;
+typedef __uint128_t u128;
+_Static_assert(SIZE_MAX >= UINT64_MAX, "requires 64-bit size_t");
 
 static const char *BFILE = "b404077.txt";
 static const char *LOCKF = "b404077.txt.lock";
 
-static void die(const char *msg) {
+static _Noreturn void die(const char *msg) {
     fprintf(stderr, "error: %s\n", msg);
     exit(1);
 }
-static void die_errno(const char *msg) {
+static _Noreturn void die_errno(const char *msg) {
     fprintf(stderr, "error: %s: %s\n", msg, strerror(errno));
     exit(1);
 }
@@ -107,6 +150,16 @@ static inline u64 add(u64 a, u64 b) {
 static inline u64 mul(u64 a, u64 b) {
     u64 r;
     if (__builtin_mul_overflow(a, b, &r)) die("64-bit overflow");
+    return r;
+}
+static inline u128 add128(u128 a, u128 b) {
+    u128 r;
+    if (__builtin_add_overflow(a, b, &r)) die("128-bit overflow");
+    return r;
+}
+static inline u128 mul128(u128 a, u128 b) {
+    u128 r;
+    if (__builtin_mul_overflow(a, b, &r)) die("128-bit overflow");
     return r;
 }
 static void *xcalloc(size_t n, size_t sz) {
@@ -121,9 +174,10 @@ static void *xrealloc(void *p, size_t n) {
     return p;
 }
 static uint64_t hash_bytes(const uint8_t *p, size_t L) {
+    /* Only hashing uses multiplication modulo 2^64. */
     uint64_t h = 1469598103934665603ULL ^ (uint64_t)L;
-    for (size_t i = 0; i < L; i++) { h ^= p[i]; h *= 1099511628211ULL; }
-    h ^= h >> 29; h *= 0xbf58476d1ce4e5b9ULL; h ^= h >> 32;
+    for (size_t i = 0; i < L; i++) { h ^= p[i]; h = (uint64_t)((u128)h * 1099511628211ULL); }
+    h ^= h >> 29; h = (uint64_t)((u128)h * 0xbf58476d1ce4e5b9ULL); h ^= h >> 32;
     return h;
 }
 static int e2_of(const uint8_t *p, int len) {
@@ -167,7 +221,7 @@ static void p2_push(const uint8_t *a, int len, int e) {
     int s = 0;
     for (int i = 0; i < len; i++) s += a[i];
     p2sz[n2] = (uint16_t)s;
-    memcpy(p2parts + p2parts_n, a, (size_t)len);
+    if (len > 0) memcpy(p2parts + p2parts_n, a, (size_t)len);
     p2parts_n += (size_t)len;
     n2++;
 }
@@ -209,13 +263,16 @@ static inline u64 T2val(size_t i, int k) {
 static size_t *ord2; /* indices of nonempty 2D partitions sorted by e2 */
 
 static void build_2d(void) {
-    E2MAX = (N - 1) / 2;
+    E2MAX = N ? (N - 1) / 2 : -1;
     p2_push(g2a, 0, 0); /* empty, index 0 */
     for (int s = 1; s <= E2MAX + 1; s++) gen2(0, s, s, 0);
     h2sz = 1;
     while (h2sz < 2 * n2) h2sz <<= 1;
     h2tab = xcalloc(h2sz, sizeof *h2tab);
-    for (size_t i = 0; i < n2; i++) h2put(i);
+    /* The empty sentinel alone has no allocated parts when N = 0. */
+    if (N > 0) {
+        for (size_t i = 0; i < n2; i++) h2put(i);
+    }
     /* corner pairs by row j (1-based), mu in increasing size (= index) */
     int LM = 0;
     for (size_t i = 0; i < n2; i++) if (p2len[i] > LM) LM = p2len[i];
@@ -268,7 +325,7 @@ static void build_2d(void) {
     free(Z); free(pa); free(pb); free(jc);
     /* order by e2 */
     ord2 = xcalloc(n2, sizeof *ord2);
-    size_t *c = xcalloc((size_t)E2MAX + 3, sizeof *c);
+    size_t *c = xcalloc((size_t)(E2MAX + 3), sizeof *c);
     for (size_t i = 1; i < n2; i++) c[p2e[i] + 1]++;
     for (int e = 1; e <= E2MAX + 2; e++) c[e] += c[e - 1];
     for (size_t i = 1; i < n2; i++) ord2[c[p2e[i]]++] = i;
@@ -337,7 +394,7 @@ static void U2rel(const uint8_t *rho, int l, int b, u64 *out) {
 }
 
 /* ================================================================== */
-/* C. K: plane partitions with 3e3+1 <= N, F3 (as in 404077_02)         */
+/* C. K: plane partitions with 3e3+1 <= N, F3                         */
 
 static size_t nK = 0, nKcap = 0;
 static u64 *koff;
@@ -371,6 +428,7 @@ static size_t encode(int r, const uint8_t *len, uint8_t h[][NMAX + 2], uint8_t *
     return L;
 }
 static void k_push(int w, int cells) {
+    if (nK >= UINT32_MAX) die("too many states in K");
     if (nK == nKcap) {
         nKcap = nKcap ? 2 * nKcap : 4096;
         koff = xrealloc(koff, nKcap * sizeof *koff);
@@ -448,7 +506,6 @@ static void build_K(void) {
     if (N < 1) return;
     WMAX = 2 * ((N - 1) / 3) + 1;
     genK(0, 0, 0, 0);
-    if (nK >= UINT32_MAX / 4) die("too many states in K");
     u64 *o2 = xcalloc(nK, sizeof *o2);
     uint16_t *e2 = xcalloc(nK, sizeof *e2);
     size_t *c = xcalloc((size_t)N + 3, sizeof *c);
@@ -797,81 +854,113 @@ static int parse_int(const char *s, long lo, long hi, long *out) {
 static void usage(const char *prog) {
     printf("usage: %s N\n"
            "  computes a(0..N) of A404077 (4-dimensional plasma partitions of 2n+9)\n"
-           "  and writes %s (lines n > N already in the file are kept).\n"
+           "  and verifies all existing rows of %s before extending it.\n"
            "  0 <= N <= %d\n", prog, BFILE, NMAX);
 }
-static long nold = 0;
-static u64 *oldv = NULL;
-static void read_old(void) {
-    int fd = open(BFILE, O_RDONLY | O_NOFOLLOW);
+/* At most 3 index digits, a space, 39 decimal digits and a newline. */
+enum { MAX_ROW = 44 };
+typedef struct {
+    int rows;
+    mode_t mode;
+    u128 values[NMAX + 1];
+} Saved;
+
+static int print_row(FILE *f, int n, u128 value) {
+    char buf[40];
+    char *p = buf + sizeof buf;
+    *--p = '\0';
+    do {
+        *--p = (char)('0' + value % 10);
+        value /= 10;
+    } while (value);
+    return fprintf(f, "%d %s\n", n, p);
+}
+
+static void read_saved(Saved *s) {
+    s->rows = 0;
+    s->mode = 0;
+    int fd = open(BFILE, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) {
         if (errno == ENOENT) return;
         die_errno("open b404077.txt");
     }
     struct stat st;
     if (fstat(fd, &st) != 0) die_errno("fstat b404077.txt");
-    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) die("b404077.txt is not a regular file with one link");
+    if (!S_ISREG(st.st_mode) || st.st_nlink != 1)
+        die("expected a regular b-file with one link");
+    if (st.st_size > (NMAX + 1) * MAX_ROW) die("oversized b-file");
+    s->mode = st.st_mode & 0777;
     FILE *f = fdopen(fd, "r");
-    if (!f) die_errno("fdopen");
-    size_t cap = 0;
-    char line[256];
+    if (!f) die_errno("fdopen b-file");
     for (;;) {
-        if (!fgets(line, sizeof line, f)) break;
-        size_t L = strlen(line);
-        if (L == 0 || line[L - 1] != '\n') break; /* incomplete last line: ignored */
-        line[L - 1] = 0;
-        char *sp = strchr(line, ' ');
-        if (!sp) die("b404077.txt: bad line (no space); file left unchanged");
-        *sp = 0;
-        long n;
-        if (!parse_int(line, 0, 1000000, &n) || n != nold)
-            die("b404077.txt: index not consecutive from 0; file left unchanged");
-        const char *v = sp + 1;
-        if (!*v || strlen(v) > 20) die("b404077.txt: bad value; file left unchanged");
-        u64 x = 0;
-        for (const char *p = v; *p; p++) {
-            if (*p < '0' || *p > '9') die("b404077.txt: bad value; file left unchanged");
-            u64 y;
-            if (__builtin_mul_overflow(x, 10ULL, &y) || __builtin_add_overflow(y, (u64)(*p - '0'), &x))
-                die("b404077.txt: value too large; file left unchanged");
+        int ch = fgetc(f);
+        if (ch == EOF) break;
+        if (s->rows > NMAX) die("b-file index exceeds NMAX");
+        char key[5];
+        int len = snprintf(key, sizeof key, "%d ", s->rows);
+        if (len <= 0 || (size_t)len >= sizeof key) die("internal: index width");
+        for (int i = 0; i < len; i++) {
+            if (ch != key[i]) die("invalid or nonconsecutive b-file index");
+            ch = fgetc(f);
         }
-        if (x < 1) die("b404077.txt: a(n) < 1; file left unchanged");
-        if (nold > 0 && x < oldv[nold - 1]) die("b404077.txt: not nondecreasing; file left unchanged");
-        if ((size_t)nold == cap) {
-            cap = cap ? 2 * cap : 1024;
-            oldv = xrealloc(oldv, cap * sizeof *oldv);
+        if (ch < '1' || ch > '9') die("missing or noncanonical b-file value");
+        u128 x = 0;
+        while (ch >= '0' && ch <= '9') {
+            u128 y;
+            if (__builtin_mul_overflow(x, 10, &y) ||
+                __builtin_add_overflow(y, (unsigned)(ch - '0'), &x))
+                die("b-file value exceeds 128 bits");
+            ch = fgetc(f);
         }
-        oldv[nold++] = x;
+        if (ch != '\n') die("invalid or incomplete b-file row");
+        if (s->rows && x < s->values[s->rows - 1]) die("decreasing b-file value");
+        s->values[s->rows++] = x;
     }
-    if (ferror(f)) die("read error on b404077.txt");
-    fclose(f);
+    if (ferror(f)) die("read error on b-file");
+    if (fclose(f) != 0) die_errno("close b-file");
+    if (!s->rows) die("empty b-file");
 }
-static void write_new(const u64 *a) {
-    struct stat st;
-    if (lstat(BFILE, &st) == 0) {
-        if (!S_ISREG(st.st_mode) || st.st_nlink != 1) die("b404077.txt is not a regular file; not replaced");
-    } else if (errno != ENOENT) die_errno("lstat b404077.txt");
-    char tmpl[] = "b404077.txt.tmpXXXXXX";
-    int fd = mkstemp(tmpl);
-    if (fd < 0) die_errno("mkstemp");
-    FILE *f = fdopen(fd, "w");
-    if (!f) { unlink(tmpl); die_errno("fdopen"); }
-    long last = (nold - 1 > N) ? nold - 1 : N;
-    int bad = 0;
-    for (long n = 0; n <= last; n++)
-        if (fprintf(f, "%ld %llu\n", n, n <= N ? a[n] : oldv[n]) < 0) { bad = 1; break; }
-    if (!bad && fflush(f) != 0) bad = 1;
-    if (!bad && fsync(fd) != 0) bad = 1;
-    if (fclose(f) != 0) bad = 1;
-    if (bad) { unlink(tmpl); die("writing temporary file failed; b404077.txt unchanged"); }
-    if (rename(tmpl, BFILE) != 0) { unlink(tmpl); die_errno("rename"); }
+
+static char tmpname[] = "b404077.txt.tmpXXXXXX";
+static int pending;
+static void discard_temp(void) {
+    if (pending) unlink(tmpname);
+}
+
+static void save_or_verify(const u128 *a, const Saved *saved) {
+    const int extend = saved->rows < N + 1;
+    if (extend) {
+        if (atexit(discard_temp) != 0) die("cannot register temporary file cleanup");
+        int fd = mkstemp(tmpname);
+        if (fd < 0) die_errno("mkstemp");
+        pending = 1;
+        FILE *f = fdopen(fd, "w");
+        if (!f) die_errno("fdopen temporary file");
+        for (int n = 0; n <= N; n++)
+            if (print_row(f, n, a[n]) < 0) die_errno("write temporary file");
+        if (fflush(f) != 0) die_errno("flush temporary file");
+        if (saved->rows && fchmod(fd, saved->mode) != 0) die_errno("restore permissions");
+        if (fsync(fd) != 0) die_errno("sync temporary file");
+        if (fclose(f) != 0) die_errno("close temporary file");
+    }
+
+    /* All cooperating writers must hold the same stable lock. Recheck
+       even when no output rows need to be added. */
+    Saved current;
+    read_saved(&current);
+    if (current.rows != saved->rows || current.mode != saved->mode ||
+        memcmp(current.values, saved->values, (size_t)saved->rows * sizeof *a))
+        die("b-file changed during computation");
+    if (!extend) return;
+    if (rename(tmpname, BFILE) != 0) die_errno("replace b-file");
+    pending = 0;
 }
 
 int main(int argc, char **argv) {
     if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) { usage(argv[0]); return 0; }
     long Nl;
     if (argc != 2 || !parse_int(argv[1], 0, NMAX, &Nl)) { usage(argv[0]); return 2; }
-    N = (int)Nl;
+    const int requested = (int)Nl;
     t_start = time(NULL);
 
     int lfd = open(LOCKF, O_RDWR | O_CREAT | O_NOFOLLOW, 0644);
@@ -880,7 +969,9 @@ int main(int argc, char **argv) {
     if (fstat(lfd, &lst) != 0) die_errno("fstat lock file");
     if (!S_ISREG(lst.st_mode) || lst.st_nlink != 1) die("lock file is not a regular file with one link");
     if (flock(lfd, LOCK_EX | LOCK_NB) != 0) die("another instance is running (lock held)");
-    read_old();
+    Saved saved;
+    read_saved(&saved);
+    N = requested > saved.rows - 1 ? requested : saved.rows - 1;
 
     build_2d();
     build_tail();
@@ -888,14 +979,14 @@ int main(int argc, char **argv) {
     build_K();
     fprintf(stderr, "  |K| = %zu (F3 done, %ld s)\n", nK, (long)(time(NULL) - t_start));
 
-    u64 *ans = xcalloc((size_t)N + 1, sizeof *ans);
+    u128 ans[NMAX + 1] = {0};
     ubuf = xcalloc((size_t)N + 1, sizeof *ubuf);
     rbuf = xcalloc((size_t)N + 1, sizeof *rbuf);
 
     /* U3(o): all nonempty 3D layers M_0 alone */
     lay[0][0] = 1; laylen[0] = 1; laye2[0] = 0;
     U3rel(1, N, rbuf);
-    for (int n = 0; n <= N; n++) ans[n] = add(ans[n], rbuf[n]);
+    for (int n = 0; n <= N; n++) ans[n] = rbuf[n];
 
     static uint8_t tbuf[2 * NMAX * NMAX + 16];
     for (size_t i = 0; i < nK; i++) {
@@ -904,7 +995,7 @@ int main(int argc, char **argv) {
         /* any fixed total order works: by length, then bytes */
         int cmpv = L < LT ? -1 : L > LT ? 1 : memcmp(p, tbuf, L);
         if (cmpv > 0) continue;       /* its transpose is handled instead */
-        u64 mult = cmpv < 0 ? 2 : 1;  /* k and k^T */
+        u128 mult = cmpv < 0 ? 2 : 1;  /* k and k^T */
         int H = set_layers(p);
         int e = ke[i];
         int chk = laye2[0];
@@ -915,11 +1006,11 @@ int main(int argc, char **argv) {
         U3rel(H, delta, rbuf);
         int s = 2 * e + 1;
         for (int k = s; k <= N - e; k++) {
-            u64 f = F3val(i, k);
+            u128 f = F3val(i, k);
             if (!f) continue;
-            f = mul(f, mult);
+            f = mul128(f, mult);
             for (int j = 0; e + j + k <= N; j++)
-                if (rbuf[j]) ans[e + j + k] = add(ans[e + j + k], mul(f, rbuf[j]));
+                if (rbuf[j]) ans[e + j + k] = add128(ans[e + j + k], mul128(f, rbuf[j]));
         }
         if ((i + 1) % 100000 == 0)
             fprintf(stderr, "  k %zu/%zu (%ld s)\n", i + 1, nK, (long)(time(NULL) - t_start));
@@ -928,20 +1019,21 @@ int main(int argc, char **argv) {
 
     if (ans[0] != 1) die("sanity check failed: a(0) != 1");
     for (int n = 1; n <= N; n++) if (ans[n] < ans[n - 1]) die("sanity check failed: not nondecreasing");
-    for (long n = 0; n < nold && n <= N; n++)
-        if (oldv[n] != ans[n]) {
-            fprintf(stderr, "error: a(%ld) differs from b404077.txt; file left unchanged\n", n);
+    for (int n = 0; n < saved.rows; n++) {
+        if (saved.values[n] != ans[n]) {
+            fprintf(stderr, "error: a(%d) differs from %s; file left unchanged\n", n, BFILE);
             return 1;
         }
-    if (nold - 1 > N && oldv[N + 1] < ans[N]) die("existing line N+1 smaller than a(N); file left unchanged");
+    }
     {
         struct rusage ru;
         if (getrusage(RUSAGE_SELF, &ru) == 0)
             fprintf(stderr, "  max RSS %ld (KB on Linux, bytes on macOS)\n", (long)ru.ru_maxrss);
     }
-    write_new(ans);
-    for (int n = 0; n <= N; n++)
-        if (printf("%d %llu\n", n, ans[n]) < 0) die("printf failed");
+    save_or_verify(ans, &saved);
+    for (int n = 0; n <= requested; n++)
+        if (print_row(stdout, n, ans[n]) < 0) die("printf failed");
     if (fflush(stdout) != 0) die("fflush failed");
+    if (close(lfd) != 0) die_errno("close lock");
     return 0;
 }
