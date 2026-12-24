@@ -393,10 +393,6 @@ int main(int argc, char** argv) try {
         if (prefix.values[n] != values[n])
             throw std::runtime_error("b-file value mismatch at n=" + std::to_string(n));
     }
-    if (first == values.size()) {
-        std::cerr << path << " already contains 0.." << first-1 << "; unchanged\n";
-        return 0;
-    }
     std::string text;
     size_t start = 0;
     for (size_t n = 0; n < values.size(); ++n) {
@@ -404,10 +400,14 @@ int main(int argc, char** argv) try {
         text += std::to_string(n) + " " + std::to_string(values[n]) + "\n";
     }
     if (save) {
-        // Detect edits by other programs during the computation.
+        // Recheck the saved values even when no extension is needed.
         const Prefix current = read_prefix();
         if (current.values != prefix.values)
             throw std::runtime_error("b-file changed during computation");
+        if (first == values.size()) {
+            std::cerr << path << " already contains 0.." << first-1 << "; unchanged\n";
+            return 0;
+        }
         replace_file(text, current);
     }
     std::cout << std::string_view(text).substr(start) << std::flush;
