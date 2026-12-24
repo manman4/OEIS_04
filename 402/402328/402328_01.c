@@ -4,7 +4,7 @@
  *
  * Requires GCC or Clang with 128-bit unsigned integer support.
  * Build:  cc -std=c11 -O3 -Wall -Wextra -Wpedantic 402328_01.c -o 402328_01
- * Run:    ./402328_01 [N]     (default 60, 1 <= N <= 70)
+ * Run:    ./402328_01 [N]     (default 60, 1 <= N <= 75)
  *
  * Translate the interval to [0,L], L = n-1. Extending the interval cannot
  * decrease the maximum. Removing L from a subset leaves a subset of [0,L-1],
@@ -14,16 +14,16 @@
  *
  * span[j] is the shortest diameter for j elements. It is recorded at the
  * first increase to j, so the search for k only uses proven spans for j < k.
- * Positions and differences are at most L <= 69. The search calls
+ * Positions and differences are at most L <= 74. The search calls
  * interval(lo, hi) only for interior positions, so hi <= L-1 and
- * bit(hi + 1) uses at most bit 69. There are at most 68 interior points.
+ * bit(hi + 1) uses at most bit 74. There are at most 73 interior points.
  */
 
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-enum { MAX_N = 70, DEFAULT_N = 60 };
+enum { MAX_N = 75, DEFAULT_N = 60 };
 
 typedef __uint128_t Mask;
 _Static_assert(MAX_N < 128, "interval endpoints must fit in a mask");
