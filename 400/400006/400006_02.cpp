@@ -2,23 +2,29 @@
 // a X b X c grid graph (frontier method, vertex by vertex).
 // Build: g++ -O2 -std=c++17 -o hampath_grid3d hampath_grid3d.cpp
 // Usage: ./hampath_grid3d a b c [order] [dfs]
+//   1 <= a,b,c and a*b*c <= 127.
 //   order 0: lexicographic, 1: by x+y+z, 2: by x+y+z with other tie-breaking ;  dfs=1: plain backtracking (small only)
+// All counts are 128-bit; any overflow stops the program with an error,
+// so a printed result is always exact.
 //
 // A virtual edge s-t is added first, so we count Hamiltonian cycles through it.
 // State: for each unprocessed frontier vertex,
 //   0 = degree 0, 1 = degree 2 (done), 2+j = degree 1, other end is slot j.
 #include <cstdio>
 #include <cstdlib>
+#include <cerrno>
 #include <vector>
 #include <array>
 #include <string>
 #include <algorithm>
+#include <new>
 using namespace std;
 typedef unsigned __int128 u128;
 typedef array<signed char,128> Arr;   // N <= 127
 struct H { size_t operator()(u128 k) const {
   unsigned long long x=(unsigned long long)k*0x9E3779B97F4A7C15ULL ^ (unsigned long long)(k>>64)*0xC2B2AE3D27D4EB4FULL;
   x^=x>>31; x*=0xBF58476D1CE4E5B9ULL; x^=x>>29; return x; } };
+static void addc(u128&x,u128 c){ x+=c; if(x<c){ fprintf(stderr,"overflow (count exceeds 128 bits)\n"); exit(1); } }
 // open-addressing hash table; count 0 marks an empty cell
 struct M {
   struct E { u128 k,c; }; vector<E> t; size_t n=0;
@@ -27,19 +33,25 @@ struct M {
   E& find(u128 k){ size_t q=t.size()-1,i=H()(k)&q; while(t[i].c && t[i].k!=k) i=(i+1)&q; return t[i]; }
   void add(u128 k,u128 c){
     E&e=find(k);
-    if(e.c){ e.c+=c; if(e.c<c){ fprintf(stderr,"overflow\n"); exit(1); } return; }
+    if(e.c){ addc(e.c,c); return; }
     e.k=k; e.c=c;
     if(++n*3>t.size()*2){ vector<E> o(t.size()*2); o.swap(t); for(auto&x:o) if(x.c) find(x.k)=x; } }
 };
 static string str(u128 v){ if(!v) return "0"; string s; while(v){ s+=char('0'+(int)(v%10)); v/=10; } reverse(s.begin(),s.end()); return s; }
-int N; vector<vector<int>> adj; vector<char> vis; unsigned long long cntd;
-void dfs(int v,int k){ if(k==N){ if(v==N-1) cntd++; return; } if(v==N-1) return;
+int N; vector<vector<int>> adj; vector<char> vis; u128 cntd;
+void dfs(int v,int k){ if(k==N){ if(v==N-1) addc(cntd,1); return; } if(v==N-1) return;
   for(int w:adj[v]) if(!vis[w]){ vis[w]=1; dfs(w,k+1); vis[w]=0; } }
 int main(int argc,char**argv){
-  if(argc<4){ fprintf(stderr,"usage: a b c [order] [dfs]\n"); return 1; }
-  int a=atoi(argv[1]),b=atoi(argv[2]),c=atoi(argv[3]),ord=argc>4?atoi(argv[4]):1,bf=argc>5?atoi(argv[5]):0;
+  std::set_new_handler([]{ fprintf(stderr,"out of memory\n"); exit(1); });
+  auto arg=[&](int i,long lo,long hi,long def)->int{
+    if(i>=argc) return (int)def;
+    char*e; errno=0; long x=strtol(argv[i],&e,10);
+    if(errno||e==argv[i]||*e||x<lo||x>hi){ fprintf(stderr,"bad argument '%s' (must be an integer in %ld..%ld)\n",argv[i],lo,hi); exit(1); }
+    return (int)x; };
+  if(argc<4||argc>6){ fprintf(stderr,"usage: a b c [order(0-2)] [dfs(0/1)]\n"); return 1; }
+  int a=arg(1,1,127,0),b=arg(2,1,127,0),c=arg(3,1,127,0),ord=arg(4,0,2,1),bf=arg(5,0,1,0);
   N=a*b*c;
-  if(N>127){ fprintf(stderr,"too large\n"); return 1; }
+  if(N>127){ fprintf(stderr,"too large (a*b*c must be <= 127)\n"); return 1; }
   if(N==1){ puts("1"); return 0; }
   vector<vector<int>> P;
   for(int x=0;x<a;x++)for(int y=0;y<b;y++)for(int z=0;z<c;z++) P.push_back({ord?x+y+z:0,ord==2?-abs(x-y):0,x,y,z});
@@ -47,7 +59,7 @@ int main(int argc,char**argv){
   adj.assign(N,{});
   for(int i=0;i<N;i++)for(int j=0;j<N;j++)
     if(abs(P[i][2]-P[j][2])+abs(P[i][3]-P[j][3])+abs(P[i][4]-P[j][4])==1) adj[i].push_back(j);
-  if(bf){ vis.assign(N,0); vis[0]=1; dfs(0,1); printf("%llu\n",cntd); return 0; }
+  if(bf){ vis.assign(N,0); vis[0]=1; dfs(0,1); printf("%s\n",str(cntd).c_str()); return 0; }
   // F[v] = frontier before processing v (unprocessed vertices that may have degree > 0, and v)
   vector<vector<int>> F(N+1);
   for(int v=0;v<N;v++) for(int w=v;w<N;w++){
@@ -74,7 +86,8 @@ int main(int argc,char**argv){
         for(int w:fw) if(m[w]!=DONE){
           if(w==e){ // closes the cycle: valid only if every other later vertex is done
             bool ok=true; for(int u=v+1;u<N&&ok;u++) if(u!=w){ if(pos[u]<0||m[u]!=DONE) ok=false; }
-            if(ok) { ans+=cnt; } continue; }
+            if(ok) addc(ans,cnt);
+            continue; }
           Arr g=m; int f=m[w];
           if(f==SELF){ g[w]=e; g[e]=w; } else { g[w]=DONE; g[f]=e; g[e]=f; }
           emit(g); }
@@ -82,7 +95,8 @@ int main(int argc,char**argv){
         for(size_t i=0;i<fw.size();i++)for(size_t j=i+1;j<fw.size();j++){
           int w=fw[i],x=fw[j]; if(m[w]==DONE||m[x]==DONE) continue;
           if(m[w]==x){ bool ok=true; for(int u=v+1;u<N&&ok;u++) if(u!=w&&u!=x){ if(pos[u]<0||m[u]!=DONE) ok=false; }
-            if(ok) { ans+=cnt; } continue; }
+            if(ok) addc(ans,cnt);
+            continue; }
           int e=m[w]==SELF?w:m[w], f=m[x]==SELF?x:m[x];
           Arr g=m; if(m[w]!=SELF) g[w]=DONE; if(m[x]!=SELF) g[x]=DONE;
           g[e]=f; g[f]=e; emit(g); }
