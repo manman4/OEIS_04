@@ -6,22 +6,23 @@
 // translations, by the reflection x -> c - x, and by taking subsets.
 //
 // Facts used by the search (all proved here):
-// (F1) a(n-1) <= a(n) <= a(n-1) + 1: removing n from an admissible subset of
-//      {1..n} leaves an admissible subset of {1..n-1}.
+// (F1) a(n-1) <= a(n) <= a(n-1) + 1 for n >= 2. Enlarging the interval keeps
+//      all old sets admissible. Removing n loses at most one element.
 // (F2) Let k = a(n-1) + 1. Every admissible k-subset S of {1..n} contains 1 and n.
 //      It contains n, since otherwise S lies in {1..n-1}; if min S = s > 1, then
 //      S - (s - 1) is an admissible k-subset of {1..n-1}. Both contradict a(n-1) < k.
-// (F3) An admissible set inside an interval of length L has at most a(L) elements
+// (F3) An admissible subset of L consecutive integers has at most a(L) elements
 //      (translate it into {1..L}). Hence a(n) <= a(j) + a(n-j) for 0 < j < n, and in
 //      the search: if y is the next element and r elements of S lie in [y, n],
 //      then a(n - y + 1) >= r.
 // (F4) With 1 = s_1 < s_2 < ... < s_k = n, the reflection x -> n + 1 - x maps S to
 //      an admissible k-set with 1 and n whose first and last gaps are exchanged.
 //      So we may assume s_2 - 1 <= n - s_{k-1}, i.e. every s_i < n is <= n + 1 - s_2.
-// (F5) Counting pairs: the difference m occurs at most min(2, n - m) times, so
+// (F5) For 1 <= m < n there are n - m possible pairs with difference m.
+//      At most min(2, n - m) of them occur in an admissible set. Summing gives
 //      k(k-1)/2 <= 2(n-2) + 1 = 2n - 3 for n >= 2.
 // Only values a(L), L < n, computed in this run are used in (F3). Saved values are
-// never used as bounds. A found set is checked again by direct counting.
+// never used as bounds. Each search witness is checked by direct counting.
 //
 // Search. The elements 1 and n are fixed and the others are added in increasing
 // order. For every difference the program keeps two bitsets, "occurs at least once"
@@ -29,18 +30,19 @@
 // of the reversed chosen set; n - y is added separately. A third bitset holds the
 // positions that are not yet excluded (see "cand" below); it limits the choices and
 // gives a counting bound.
-// The subtrees after the first two free elements are searched in parallel (OpenMP).
+// OpenMP splits the search after the first two free elements (one for k = 3).
 //
 // Build:  g++ -O3 -std=c++17 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror
 //             -fopenmp 402328_01.cpp -o 402328_01
 //         (macOS with Homebrew GCC: g++-14 ...). -DMAXN=... changes the largest n
-//         (default 127).
+//         (default 127, compile-time range 2..4095).
 // Usage:  ./402328_01 N        computes a(1..N)
 // Output: the terms on stdout as "1, 2, 3, 3, ...", and the b-file b402328_01.txt
 //         ("n a(n)" per line), rewritten safely after each new term.
-// Restart: run the same command again. Saved terms are recomputed from n = 1 and
-//         compared (the program stops if one differs), so a restart saves no time;
-//         it only continues the file. Lines beyond N are kept.
+// Restart: each run recomputes from n = 1 and checks saved terms through N.
+//         A final newline is optional. A malformed row, an index above MAXN,
+//         or a mismatch stops the run without replacing the b-file.
+//         Saved rows beyond N are retained without recomputing those terms.
 // Progress: tail -1 b402328_01.txt
 #include <algorithm>
 #include <array>
@@ -62,7 +64,7 @@
 #include <unistd.h>
 
 #ifndef MAXN
-#define MAXN 127 // largest n; larger values make every bit operation slower
+#define MAXN 127 // largest n; crossing a 64-bit word boundary can increase the cost
 #endif
 static_assert(MAXN >= 2 && MAXN <= 4095, "MAXN out of range");
 
@@ -94,18 +96,17 @@ public:
             c += __builtin_popcountll(x);
         return c;
     }
-    // Least element >= i, or -1.
+    // Least element >= i, or -1. Callers pass nonnegative indices.
     int next(int i) const {
-        if (i >= 64 * words)
-            return -1;
-        int k = i >> 6;
-        u64 x = w_[static_cast<std::size_t>(k)] & (~u64{0} << (i & 63));
-        while (x == 0) {
-            if (++k == words)
-                return -1;
-            x = w_[static_cast<std::size_t>(k)];
+        const int first = i >> 6;
+        for (int k = first; k < words; ++k) {
+            u64 x = w_[static_cast<std::size_t>(k)];
+            if (k == first)
+                x &= shiftLeft(~u64{0}, i & 63);
+            if (x != 0)
+                return 64 * k + __builtin_ctzll(x);
         }
-        return 64 * k + __builtin_ctzll(x);
+        return -1;
     }
     // Removes all elements <= i.
     void clearUpTo(int i) {
@@ -113,13 +114,13 @@ public:
         for (int j = 0; j < k; ++j)
             w_[static_cast<std::size_t>(j)] = 0;
         const int b = (i & 63) + 1;
-        w_[static_cast<std::size_t>(k)] &= b == 64 ? 0 : ~u64{0} << b;
+        w_[static_cast<std::size_t>(k)] &= b == 64 ? 0 : shiftLeft(~u64{0}, b);
     }
-    Bits shiftedUp(int d) const { // {x + d}
+    Bits shiftedUp(int d) const { // {x + d : x + d < 64 * words}
         Bits r;
         const int q = d >> 6, b = d & 63;
         for (int j = words - 1; j >= q; --j) {
-            u64 x = w_[static_cast<std::size_t>(j - q)] << b;
+            u64 x = shiftLeft(w_[static_cast<std::size_t>(j - q)], b);
             if (b != 0 && j - q > 0)
                 x |= w_[static_cast<std::size_t>(j - q - 1)] >> (64 - b);
             r.w_[static_cast<std::size_t>(j)] = x;
@@ -132,7 +133,7 @@ public:
         for (int j = 0; j + q < words; ++j) {
             u64 x = w_[static_cast<std::size_t>(j + q)] >> b;
             if (b != 0 && j + q + 1 < words)
-                x |= w_[static_cast<std::size_t>(j + q + 1)] << (64 - b);
+                x |= shiftLeft(w_[static_cast<std::size_t>(j + q + 1)], 64 - b);
             r.w_[static_cast<std::size_t>(j)] = x;
         }
         return r;
@@ -142,6 +143,11 @@ public:
     Bits without(const Bits &o) const { return combine(o, [](u64 x, u64 y) { return x & ~y; }); }
 
 private:
+    // Keep only bits whose shifted position is in this word (0 <= b < 64).
+    static u64 shiftLeft(u64 x, int b) {
+        return (x & (~u64{0} >> b)) << b;
+    }
+
     template <class F> Bits combine(const Bits &o, F f) const {
         Bits r;
         for (std::size_t j = 0; j < static_cast<std::size_t>(words); ++j)
@@ -283,7 +289,7 @@ bool admissible(const std::vector<int> &set, int n) {
     return true;
 }
 
-// Is there an admissible k-subset of {1..n}? Uses a(1..n-1).
+// Test the only possible increase, k = a(n-1) + 1, using a(1..n-1).
 bool exists(const Terms &a, int n, int k) {
     if (k <= 2)
         return k <= n;
@@ -361,18 +367,19 @@ std::string systemError(const std::string &what) {
     return what + ": " + std::strerror(errno);
 }
 
-// A regular file with exactly one link.
-void checkPlainFile(int fd, const char *name) {
+// Require a regular file with one link and return its access permissions.
+mode_t checkPlainFile(int fd, const char *name) {
     struct stat st;
     if (fstat(fd, &st) != 0)
         fail(systemError(std::string("fstat ") + name));
     if (!S_ISREG(st.st_mode) || st.st_nlink != 1)
         fail(std::string(name) + " is not a plain file with a single link");
+    return static_cast<mode_t>(st.st_mode & 0777);
 }
 
 // Keeps the lock until the program ends.
 void takeLock() {
-    const int fd = open(lockName, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    const int fd = open(lockName, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0644);
     if (fd < 0)
         fail(systemError(std::string("open ") + lockName));
     checkPlainFile(fd, lockName);
@@ -391,17 +398,19 @@ bool parseNumber(const std::string &text, long low, long high, long &value) {
     return errno == 0 && *end == '\0' && value >= low && value <= high;
 }
 
-// Reads the complete lines of the b-file. An incomplete last line is ignored.
-// Stops without changing anything if a line is malformed or inconsistent.
+// Validate every row, including an unterminated final row. Leave the file
+// untouched on a format error. The main loop checks the recomputed values.
 Terms readSaved() {
     Terms saved(1, 0);
-    const int fd = open(bfileName, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    const int fd = open(bfileName, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) {
         if (errno == ENOENT)
             return saved;
         fail(systemError(std::string("open ") + bfileName));
     }
-    checkPlainFile(fd, bfileName);
+    fileMode = checkPlainFile(fd, bfileName);
+    // Two decimal fields of at most 18 digits, one space and one newline.
+    constexpr std::size_t maxBytes = static_cast<std::size_t>(maxN) * 38;
     std::string data;
     char buffer[1 << 16];
     for (;;) {
@@ -410,15 +419,21 @@ Terms readSaved() {
             fail(systemError(std::string("read ") + bfileName));
         if (got == 0)
             break;
+        if (static_cast<std::size_t>(got) > maxBytes - data.size())
+            fail(std::string(bfileName) + ": file too large for this MAXN");
         data.append(buffer, static_cast<std::size_t>(got));
     }
     close(fd);
+    if (!data.empty() && data.back() != '\n')
+        data.push_back('\n');
 
     std::size_t pos = 0;
     for (std::size_t nl; (nl = data.find('\n', pos)) != std::string::npos; pos = nl + 1) {
         const std::string line = data.substr(pos, nl - pos);
         const std::size_t space = line.find(' ');
         const long n = static_cast<long>(saved.size());
+        if (n > maxN)
+            fail(std::string(bfileName) + ": saved terms exceed this MAXN");
         long index = 0, value = 0;
         if (space == std::string::npos || !parseNumber(line.substr(0, space), n, n, index) ||
             !parseNumber(line.substr(space + 1), 1, n, value))
@@ -427,8 +442,6 @@ Terms readSaved() {
             fail(std::string(bfileName) + ": line " + std::to_string(n) + " contradicts (F1)");
         saved.push_back(static_cast<int>(value));
     }
-    if (pos != data.size())
-        std::fprintf(stderr, "Note: ignoring an incomplete last line of %s\n", bfileName);
     return saved;
 }
 
@@ -438,11 +451,6 @@ void writeAll(const Terms &terms) {
     const int fd = mkstemp(tempName.data());
     if (fd < 0)
         fail(systemError("mkstemp"));
-    if (fchmod(fd, fileMode) != 0) { // mkstemp creates the file with mode 0600
-        close(fd);
-        unlink(tempName.c_str());
-        fail(systemError("fchmod"));
-    }
     FILE *file = fdopen(fd, "w");
     if (file == nullptr) {
         close(fd);
@@ -452,14 +460,29 @@ void writeAll(const Terms &terms) {
     bool ok = true;
     for (std::size_t n = 1; n < terms.size() && ok; ++n)
         ok = std::fprintf(file, "%zu %d\n", n, terms[n]) > 0;
-    ok = ok && std::fflush(file) == 0 && fsync(fileno(file)) == 0;
-    ok = (std::fclose(file) == 0) && ok;
-    struct stat st;
-    if (ok && lstat(bfileName, &st) == 0 && (!S_ISREG(st.st_mode) || st.st_nlink != 1)) {
-        unlink(tempName.c_str());
-        fail(std::string(bfileName) + " is not a plain file; not replacing it");
+    // Keep the temporary file private until all rows have been written.
+    ok = ok && std::fflush(file) == 0 && fchmod(fd, fileMode) == 0 && fsync(fd) == 0;
+    int writeError = ok ? 0 : errno;
+    if (std::fclose(file) != 0 && ok) {
+        ok = false;
+        writeError = errno;
     }
-    if (!ok || rename(tempName.c_str(), bfileName) != 0) {
+    if (!ok) {
+        unlink(tempName.c_str());
+        fail(std::string("writing ") + bfileName + ": " + std::strerror(writeError));
+    }
+    struct stat st;
+    if (lstat(bfileName, &st) == 0) {
+        if (!S_ISREG(st.st_mode) || st.st_nlink != 1) {
+            unlink(tempName.c_str());
+            fail(std::string(bfileName) + " is not a plain file; not replacing it");
+        }
+    } else if (errno != ENOENT) {
+        const std::string message = systemError(std::string("lstat ") + bfileName);
+        unlink(tempName.c_str());
+        fail(message);
+    }
+    if (rename(tempName.c_str(), bfileName) != 0) {
         const std::string message = systemError(std::string("writing ") + bfileName);
         unlink(tempName.c_str());
         fail(message);
