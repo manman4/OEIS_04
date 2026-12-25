@@ -43,7 +43,9 @@
 //         A final newline is optional. A malformed row, an index above MAXN,
 //         or a mismatch stops the run without replacing the b-file.
 //         Saved rows beyond N are retained without recomputing those terms.
-// Progress: tail -1 b402328_01.txt
+// Progress: stdout shows each term as the current run completes it.
+//           'tail -n 1 b402328_01.txt' shows the last saved term, which may be
+//           ahead of the current run during recomputation.
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -493,7 +495,8 @@ void usage(FILE *out) {
     std::fprintf(out,
                  "Usage: 402328_01 N   (1 <= N <= %d)\n"
                  "Computes a(1..N) of A402328, prints them on stdout and keeps the\n"
-                 "b-file %s up to date. Saved terms are recomputed and compared.\n",
+                 "b-file %s up to date. Only saved terms with n <= N are\n"
+                 "recomputed and compared. Later saved terms are retained.\n",
                  maxN, bfileName);
 }
 
