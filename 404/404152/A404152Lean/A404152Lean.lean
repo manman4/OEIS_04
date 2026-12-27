@@ -5,3 +5,7 @@ import A404152Lean.Terminal
 import A404152Lean.Bounds
 import A404152Lean.Coordinates
 import A404152Lean.SplitRuns
+import A404152Lean.Generators
+import A404152Lean.MaskChecks
+import A404152Lean.SignScan
+import A404152Lean.StageMasks
