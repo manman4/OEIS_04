@@ -51,8 +51,9 @@ struct Graph {
     bool edge(int i, int j) const { return (row[i] & (1 << j)) != 0; }
 };
 
-// 実例は探索の枝刈りとは別に直接検査する。増加順に選ぶので各集合は
-// ちょうど1回。k 点クリークがあり k+1 点クリークがなければ最大は k。
+// 実例は探索の枝刈りとは別に直接検査する。頂点を番号の増加順に選ぶので、
+// k 点集合を重複なく列挙できる。test が真になればその場で終了し、
+// 全集合で偽なら false を返す。k 点クリークがあり k+1 点クリークがなければ最大は k。
 template<class Visit>
 bool someSubset(int n, int k, const Visit& test) {
     int a[7]{};
@@ -347,9 +348,13 @@ struct Search {
             if (sizeOf(g[i]) == d) blocked |= 1 << i;
             if (i < d) supply += d - sizeOf(g[i]);
         }
-        // supply は H の各点に追加できる辺数の合計。次の型の H 内の
-        // 次数が c なら、順序により残り全点も c 以上を必要とする。
-        // 必要量が supply を超えたら、それ以降の型もまとめて除外できる。
+        // supply は x を置く前の H の各点の残り次数の合計。型 t から H への
+        // 辺数を c(t) = sizeOf(t & H) とする。opts は c(t) の非減少順。
+        // 外側で x を選ぶと、未配置の remaining 点は x を含め各々 c(x) 本以上を
+        // 必要とするので、c(x) * remaining <= supply が必要。
+        // 内側で x の次に y を選ぶと、残る remaining-1 点は y を含め各々 c(y) 本以上を
+        // 必要とするので、c(x) + c(y) * (remaining-1) <= supply が必要。
+        // どちらも左辺はループ内で減らないため、不等式が破れた時点で打ち切れる。
         vector<int> next;
         for (std::size_t i = 0; i < opts.size(); ++i) {
             int x = opts[i], cost = sizeOf(x & H);
