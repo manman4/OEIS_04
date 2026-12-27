@@ -95,14 +95,15 @@
  *   相異なる正整数 0 < x_0 < x_1 < ... < x_{N-1} に対し差変数
  *     d_0 = x_0 > 0,   d_r = x_r - x_{r-1} > 0  (1 <= r <= N-1)
  *   を導入すると x_i = sum_{r=0}^i d_r。
+ *   値の集合 B に対して I(B) = {i : x_i ∈ B} とし、supp(eps) = {i : eps_i != 0} とする。
  *   K 元部分集合 B ⊆ {x_0, ..., x_{N-1}} が非許容であることは、ある
  *   eps ∈ {-1, 0, 1}^N が次をすべて満たすことと同値：
- *     (i)   supp(eps) ⊆ B,  |supp(eps)| >= 3,
+ *     (i)   supp(eps) ⊆ I(B),  |supp(eps)| >= 3,
  *     (ii)  sum_i eps_i > 0  （異個数条件; 全体符号反転により正に正規化）,
  *     (iii) sum_i eps_i x_i = sum_{r=0}^{N-1} a_r d_r = 0  (a_r = sum_{i=r}^{N-1} eps_i)。
  *   ここで d_r > 0 より、係数ベクトル a が正負両成分を持たない式は不能（除外）。
- *   また各 x_i の偶奇が固定されているとき、sum_i eps_i x_i ≡ |supp(eps) ∩ O| (mod 2)
- *   より、|supp(eps) ∩ O| は必ず偶数でなければならない。
+ *   また各 x_i の偶奇が固定されているとき、sum_i eps_i x_i ≡ |supp(eps) ∩ I(O)| (mod 2)
+ *   より、|supp(eps) ∩ I(O)| は必ず偶数でなければならない。
  *   選択した式を A d = 0 とする。整数ベクトル y に対し w = A^T y >= 0,
  *   w != 0 を検算できれば d > 0 は不可能（0 = y^T A d = w^T d > 0）。
  *   逆向きは使わない。Step 1〜3 の浮動小数点計算は証明書候補の探索と
@@ -112,6 +113,8 @@
  *   競合や兄弟除外で候補が尽きた枝も閉じる。未排除の葉があれば検証失敗とする。
  *   さらに 2 式 a^(u), a^(v) が a^(u) - a^(v) >= 0 (≠0) または <= 0 (≠0) なら
  *   (a^(u)-a^(v))^T d = 0 が d > 0 に矛盾するため同時に成立できない。
+ *
+ * 以下、N_pos(k) は任意の N 元正整数集合が許容 k 元部分集合を持つような最小の N を表す。
  *
  * [命題 6: h(12) >= 4（N=6, K=4 の証明）]
  *   任意の 6 個の正整数 P を gcd(P) で割って |O| >= 1 とし P = E ⊔ O と分ける。
@@ -235,6 +238,11 @@
 static _Noreturn void fail(const char *why) {
     fprintf(stderr, "FATAL: %s\n", why);
     exit(EXIT_FAILURE);
+}
+
+static void flush_stdout_checked(void) {
+    /* 自動フラッシュ時の書き込み失敗もストリームのエラー指示子で検出する。 */
+    if (fflush(stdout) == EOF || ferror(stdout)) fail("stdout write failed");
 }
 
 static void check_thread(int rc, const char *operation) {
@@ -2564,7 +2572,7 @@ static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
     v3l_free(&local_cuts);
 }
 
-/* Initial DFS for EvenSolver (N=8 or 9, K=5) */
+/* Initial DFS for even elements (N=8 or 9, K=5) and odd elements (N=8, K=6). */
 typedef struct {
     int N;
     const Instance *inst;
@@ -2687,7 +2695,7 @@ static void *es_run_thread(void *arg) {
            N, es->b_need, now_sec() - t0,
            es->visited_sub[3].count, es->visited_sub[2].count, es->visited_q1.count,
            es->highdim_families, es->found_sols.count);
-    fflush(stdout);
+    flush_stdout_checked();
     return NULL;
 }
 
@@ -3129,7 +3137,7 @@ static void *o78_run_thread(void *arg) {
            now_sec() - t0,
            s->visited_sub[3].count, s->visited_sub[2].count, s->visited_q1.count,
            s->highdim_families, s->found_sols.count);
-    fflush(stdout);
+    flush_stdout_checked();
     return NULL;
 }
 
@@ -3266,7 +3274,7 @@ int main(int argc, char **argv) {
     double t_all = now_sec();
 
     printf("=== Erdős Problem #789: h(1)..h(43) 上下界と有限探索 (C11 + 拡張) ===\n\n");
-    fflush(stdout);
+    flush_stdout_checked();
 
     /* [Step 1] h(12) >= 4 (N=6, K=4, (|E|,|O|) in {(3,3),(2,4)}) */
     {
@@ -3311,7 +3319,8 @@ int main(int argc, char **argv) {
         if (sat) return 1;
     }
 
-    /* [Step 2b] h(20) >= 5 かつ |E| <= 9 (N=10, K=5, 偶5奇5 全252配置) */
+    /* [Step 2b] 命題 7 の残り (N=10, K=5, 偶5奇5 全252配置)。
+     * Step 1, 2a と合わせて N_pos(5) <= 10、命題 2(d) より h(20) >= 5。 */
     {
         double t0 = now_sec();
         uint32_t masks[256];
@@ -3327,13 +3336,15 @@ int main(int argc, char **argv) {
         for (int t = 0; t < NUM_THREADS; t++) check_thread(pthread_join(ths[t], NULL), "pthread_join");
         if (nm != 252 || atomic_load(&completed) != nm) fail("incomplete parity search");
         int sc = atomic_load(&sat_cnt);
-        printf("[Step 2b] h(20) >= 5 & |E|<=9 (N=10, K=5, 偶5奇5 全%d配置): %s | nodes=%lld, farkas=%lld [%.4fs]\n",
+        printf("[Step 2b] 命題7の残り (N=10, K=5, 偶5奇5 全%d配置): %s | nodes=%lld, farkas=%lld [%.4fs]\n",
                nm, sc == 0 ? "全UNSAT (PROVED)" : "FAILED!",
                atomic_load(&tot_nodes), atomic_load(&tot_farkas), now_sec() - t0);
         if (sc != 0) return 1;
     }
 
-    /* [Step 3] 正の奇数 9 個 (N=9, K=6) => |O| <= 8 */
+    /* [Step 3] 正の奇数 9 個 (N=9, K=6)。
+     * 許容 6 元部分集合を持たない原始正整数集合では、これより |O| <= 8。
+     * また奇数が少なくとも 1 個あるので、命題 7 と命題 4 より |E| <= 9。 */
     {
         double t0 = now_sec();
         Instance *inst = (Instance *)checked_malloc(sizeof(Instance));
@@ -3358,18 +3369,20 @@ int main(int argc, char **argv) {
         for (int t = 0; t < NUM_THREADS; t++) check_thread(pthread_join(ths[t], NULL), "pthread_join");
         bool sat = atomic_load(&found_sat);
         if (!sat && (rc <= 0 || atomic_load(&completed) != rc)) fail("incomplete odd search");
-        printf("[Step 3]  奇数9個補題 |O|<=8 (N=9, K=6): %s | eqs=%d, nodes=%lld, farkas=%lld [%.4fs]\n",
+        printf("[Step 3]  奇数9個補題 (N=9, K=6): %s | eqs=%d, nodes=%lld, farkas=%lld [%.4fs]\n",
                !sat ? "UNSAT (PROVED)" : "FAILED!", inst->num_eqs,
                atomic_load(&tot_nodes), atomic_load(&tot_farkas), now_sec() - t0);
         instance_free(inst); free(inst);
         if (sat) return 1;
     }
 
+    printf("命題7・8より h(20) >= 5。許容6元部分集合を持たない原始正整数集合では |E|<=9, |O|<=8。\n");
+
     /* [Step 4] h(30) >= 6: 3 ケース並列厳密 __int128 Farkas 分類 + 有限閉じ込め */
     {
         double t0 = now_sec();
         printf("\n[Step 4]  h(30) >= 6 (正の15元分類 (9,6),(8,7),(7,8) 厳密 __int128 Farkas + 有限閉じ込め):\n");
-        fflush(stdout);
+        flush_stdout_checked();
         EvenSolverC s96, s87;
         Odd78SolverC s78;
         es_init(&s96, 9, 6);
@@ -3467,6 +3480,9 @@ int main(int argc, char **argv) {
     }
     printf("\n数列 (n=1..43): ");
     for (int n = 1; n <= 43; n++) printf("%s%d", (n == 1 ? "" : ", "), lo[n]);
-    printf("\nALL 43 TERMS PROVED.\n");
+    printf("\n");
+    flush_stdout_checked();
+    printf("ALL 43 TERMS PROVED.\n");
+    flush_stdout_checked();
     return 0;
 }
