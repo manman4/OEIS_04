@@ -108,3 +108,95 @@ open A404152Lean
 #print axioms A404152Lean.odd_cut_sound
 #print axioms A404152Lean.upper_sound
 #print axioms A404152Lean.h_five
+
+#print axioms A404152Lean.Cone.hull_span
+#print axioms A404152Lean.Cone.cut_span_lt
+#print axioms A404152Lean.Cone.cut_finite
+#print axioms A404152Lean.Cone.Normalizer.rescaled
+#print axioms A404152Lean.Cone.child_exact
+#print axioms A404152Lean.Cone.child_valid
+#print axioms A404152Lean.Cone.child_smaller
+#print axioms A404152Lean.Cone.child_survives
+
+#print axioms A404152Lean.Cone.Hull.bind
+#print axioms A404152Lean.Cone.Hull.map
+#print axioms A404152Lean.Cone.Hull.vanish
+#print axioms A404152Lean.Cone.Hull.weak
+#print axioms A404152Lean.Cone.Hull.nn
+#print axioms A404152Lean.Cone.regular_of_rows
+#print axioms A404152Lean.Cone.regular_transfer
+#print axioms A404152Lean.Cone.rescaled_hull
+#print axioms A404152Lean.Cone.one_ray
+
+#print axioms A404152Lean.Cone.cross_zero
+#print axioms A404152Lean.Cone.cross_hull
+#print axioms A404152Lean.Cone.cut_sound
+#print axioms A404152Lean.Cone.cross_combinations
+#print axioms A404152Lean.Cone.cut_exact
+#print axioms A404152Lean.Cone.cut_regular
+
+#print axioms A404152Lean.Cone.initial_nn
+#print axioms A404152Lean.Cone.initial_exact
+#print axioms A404152Lean.Cone.initial_valid
+#print axioms A404152Lean.Cone.initial_run
+#print axioms A404152Lean.Cone.exclude_initial
+
+#print axioms A404152Lean.Cone.lift_valid
+#print axioms A404152Lean.Cone.expanded_iff
+#print axioms A404152Lean.Cone.next_layer
+#print axioms A404152Lean.Cone.inherited_rows
+
+#print axioms A404152Lean.Cone.project_base
+#print axioms A404152Lean.Cone.project_shift
+#print axioms A404152Lean.Cone.shift_zero
+#print axioms A404152Lean.Cone.proj_nn
+#print axioms A404152Lean.Cone.proj_interior
+#print axioms A404152Lean.Cone.proj_ray
+#print axioms A404152Lean.Cone.lift_nn
+#print axioms A404152Lean.Cone.lift_free
+#print axioms A404152Lean.Cone.lift_split
+#print axioms A404152Lean.Cone.lift_exact
+
+#print axioms A404152Lean.Cone.den_dvd_entry
+#print axioms A404152Lean.Cone.integral_factor
+#print axioms A404152Lean.Cone.terminal_factor
+#print axioms A404152Lean.Cone.factor_pattern
+
+#print axioms A404152Lean.Cone.Ready.models
+#print axioms A404152Lean.Cone.Ready.inherit
+#print axioms A404152Lean.Cone.mixed_prefix
+#print axioms A404152Lean.Cone.mixed_not_zero
+#print axioms A404152Lean.Cone.mem_options
+#print axioms A404152Lean.Cone.Selected.mixed
+#print axioms A404152Lean.Cone.Selected.meets
+#print axioms A404152Lean.Cone.skip_prefix
+#print axioms A404152Lean.Cone.select_some
+#print axioms A404152Lean.Cone.select_none
+
+#print axioms A404152Lean.Cone.vanishes_child
+#print axioms A404152Lean.Cone.subtract_ray
+#print axioms A404152Lean.Cone.weak_zero
+#print axioms A404152Lean.Cone.necessary_signs
+
+#print axioms A404152Lean.Cone.supp_cross
+#print axioms A404152Lean.Cone.cut_live
+#print axioms A404152Lean.Cone.subtract_to_face
+#print axioms A404152Lean.Cone.Hull.localize
+#print axioms A404152Lean.Cone.ray_minimal
+#print axioms A404152Lean.Cone.minimal_exact
+#print axioms A404152Lean.Cone.hull_cover
+#print axioms A404152Lean.Cone.covered_iff
+#print axioms A404152Lean.Cone.retained_exact
+
+#print axioms A404152Lean.Cone.visit_finite
+#print axioms A404152Lean.Cone.run_finite
+#print axioms A404152Lean.Cone.scale_entries
+#print axioms A404152Lean.Cone.terminal_reduction
+#print axioms A404152Lean.Cone.coverage_of_splits
+
+#print axioms A404152Lean.Cone.visit_sound
+#print axioms A404152Lean.Cone.visit_complete
+#print axioms A404152Lean.Cone.run_iff
+#print axioms A404152Lean.Cone.run_valid
+#print axioms A404152Lean.Cone.run_union
+#print axioms A404152Lean.Cone.run_empty
