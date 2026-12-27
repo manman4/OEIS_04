@@ -1,29 +1,29 @@
 /*
  * ============================================================================
- * Erdős Problem #789: h(1)..h(43) 完全自己完結・厳密計算プログラム（純標準 C11）
+ * Erdős Problem #789: h(1)..h(43) 数学的な上下界と有限探索（C11 + 拡張）
  * ============================================================================
  *
  * 【問題定義（Erdős Problem #789）】
  *   整数集合 B が「許容（admissible）」であるとは、空でない部分集合
  *   S, T ⊆ B が sum(S) = sum(T) を満たすならば必ず |S| = |T| となること。
- *   h(n) は、任意の n 元整数集合 A ⊆ Z が必ず大きさ h(n) 以上の許容部分集合
+ *   h(n) は、任意の n 元整数集合 A ⊆ Z が必ず大きさ m 以上の許容部分集合
  *   B ⊆ A を含むような最大の整数 m として定義される。
  *
  * 【本プログラムが確定・出力する結果】
- *   - h(1)..h(43)  : 全 43 項を単体実行・未確定なしで完全確定
+ *   - h(1)..h(43)  : 以下の証明と検査がすべて成立した場合の 43 項
  *       1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4,
  *       5, 5, 5, 5, 5, 5, 5, 5, 5, 5,
  *       6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6
  *
  * 【依存ライブラリ】
- *   なし（標準 C11 + POSIX threads + libm のみ）
+ *   Clang/GCC の __int128・組み込み関数、POSIX threads、clock_gettime、libm
  *
- * 【コンパイルと実行】
- *   cc -O3 -Wall -Wextra -std=c11 -pthread -o compute_h_1_43_complete_c compute_h_1_43_complete.c -lm
- *   ./compute_h_1_43_complete_c
+ * 【コンパイルと実行】（引数なし、n = 1..43 固定）
+ *   cc -O3 -Wall -Wextra -std=c11 -pthread 404152_01.c -o 404152_01 -lm
+ *   ./404152_01
  *
  * ============================================================================
- * 使用する数学的事実とその完全証明
+ * 使用する数学的事実、証明と有限検査の範囲
  * ============================================================================
  *
  * [命題 1: 単調性]
@@ -33,7 +33,7 @@
  *
  * [命題 2: 基本性質と正整数への帰着]
  *   (a) 許容性は全体の非零定数倍 c*B (c != 0) で不変である。
- *       特に -B や B/gcd(B) は B と同値に許容。
+ *       特に -B、および非零元がある場合の B/gcd(B) は B と同値に許容。
  *       (証明) sum(c*S) = sum(c*T) <=> c*sum(S) = c*sum(T) <=> sum(S) = sum(T)。□
  *   (b) 大きさ k >= 2 の許容集合 B は 0 を含まない。
  *       (証明) 0, x ∈ B (x != 0) とすると S={0,x}, T={x} は sum(S)=sum(T) かつ
@@ -52,7 +52,7 @@
  *       任意の 1 元集合 {a} は非空部分集合が {a} のみゆえ許容 (h(1) >= 1)。
  *       A = {0, 1} の 2 部分集合は 0 を含むので (b) より非許容 (h(2) <= 1)。
  *   (2) h(3) = h(4) = h(5) = 2:
- *       - 下界 h(3) >= 2: 任意の 3 元集合から 0 を除くと 2 個の非零元 {a, b} (a != b)
+ *       - 下界 h(3) >= 2: 任意の 3 元集合から 0 を除くと少なくとも 2 個の非零元 {a, b} (a != b)
  *         が残る。非空部分集合の和は size 1 が {a, b}、size 2 が {a+b} だが、
  *         a+b = a <=> b=0、a+b = b <=> a=0 でいずれも不可能。ゆえに {a, b} は許容。
  *       - 上界 h(5) <= 2: A_5 = {-2, -1, 0, 1, 2}。大きさ 3 の許容部分集合は
@@ -64,8 +64,8 @@
  *         ・Case 1 (正元が 4 個以上 0 < x_1 < x_2 < x_3 < x_4):
  *           正の 3 元集合 {u < v < w} が非許容 <=> u + v = w。
  *           {x_1, x_2, x_3} と {x_1, x_2, x_4} が共に非許容なら x_1+x_2 = x_3 = x_4 で矛盾。
- *         ・Case 2 (正元が 3 個 0 < a < b < c、負元が 2 個 -e < -d < 0、即ち 0 < d < e):
- *           {a, b, c} が非許容より c = a + b。
+ *         ・Case 2 (正元が 3 個 0 < a < b < c、負元から 2 個 -e < -d < 0 を選ぶ):
+ *           {a, b, c} が許容なら終了。非許容なら c = a + b。
  *           いま正数 x > 0 に対し {a, b, -x} が非許容となる条件を列挙する。
  *           ・|S|=2, |T|=1: a+b=-x (不可), a-x=b => x=a-b<0 (不可), b-x=a => x=b-a。
  *           ・|S|=3, |T|=1: a+b-x=a => x=b, a+b-x=b => x=a, a+b-x=-x => a+b=0 (不可)。
@@ -103,11 +103,13 @@
  *   ここで d_r > 0 より、係数ベクトル a が正負両成分を持たない式は不能（除外）。
  *   また各 x_i の偶奇が固定されているとき、sum_i eps_i x_i ≡ |supp(eps) ∩ O| (mod 2)
  *   より、|supp(eps) ∩ O| は必ず偶数でなければならない。
- *   選択された方程式系 A d = 0 が d > 0 に解を持たないことは、Farkas の補題
- *   (Gordan の定理) より、整数ベクトル y が存在して w = A^T y >= 0 かつ w != 0
- *   であることと同値（d > 0 なら 0 = y^T(A d) = w^T d > 0 で矛盾）。
- *   本プログラムは探索木の全 UNSAT 葉において __int128 厳密有理数演算で整数 y を
- *   構成し、w = A^T y >= 0 かつ w != 0 を直接検算して証明の完全性を保証する。
+ *   選択した式を A d = 0 とする。整数ベクトル y に対し w = A^T y >= 0,
+ *   w != 0 を検算できれば d > 0 は不可能（0 = y^T A d = w^T d > 0）。
+ *   逆向きは使わない。Step 1〜3 の浮動小数点計算は証明書候補の探索と
+ *   分枝する条件の選択に用いる。どの K 元集合を選んでも、反例にはその集合内の
+ *   禁止方程式が少なくとも 1 本必要。既に選択された式を含む集合は分枝しない。
+ *   候補を順に試し、先の枝で調べた式を後の兄弟の枝から除いても漏れはない。
+ *   競合や兄弟除外で候補が尽きた枝も閉じる。未排除の葉があれば検証失敗とする。
  *   さらに 2 式 a^(u), a^(v) が a^(u) - a^(v) >= 0 (≠0) または <= 0 (≠0) なら
  *   (a^(u)-a^(v))^T d = 0 が d > 0 に矛盾するため同時に成立できない。
  *
@@ -118,20 +120,20 @@
  *     y_1 + y_2 + y_3 = y_4 のみ。5 個目の奇数 y_5 > y_4 に対し {y_1, y_2, y_3, y_5} も
  *     非許容なら y_1 + y_2 + y_3 = y_5 となり y_4 = y_5 に矛盾。
  *   - 残るは (|E|, |O|) ∈ {(3, 3), (2, 4)} の計 C(6,3)+C(6,4) = 35 配置のみ。
- *     本プログラム [Step 1] で全 35 配置が厳密 Farkas UNSAT と確定 => h(12) >= 4。□
+ *     本プログラム [Step 1] で全 35 配置が分枝と厳密検算で UNSAT と確定 => h(12) >= 4。□
  *
  * [命題 7: h(20) >= 5（N=10, K=5 の証明）]
  *   任意の 10 個の正整数 P を gcd(P) で割って |O| >= 1 とし P = E ⊔ O と分ける。
  *   - |E| >= 6: 命題 6 (N_pos(4) <= 6) より E は許容 4 部分集合を持ち、命題 4 より許容 5 部分集合を得る。
- *   - |O| >= 6: 本プログラム [Step 2a] により正の奇数 6 個 (N=6, K=5) が厳密 Farkas UNSAT。
+ *   - |O| >= 6: 本プログラム [Step 2a] により正の奇数 6 個 (N=6, K=5) が分枝と厳密検算で UNSAT。
  *   - 残るは |E| = 5, |O| = 5 の全 C(10,5) = 252 配置のみ。
- *     本プログラム [Step 2b] で全 252 配置が厳密 Farkas UNSAT と確定 => h(20) >= 5。□
+ *     本プログラム [Step 2b] で全 252 配置が分枝と厳密検算で UNSAT と確定 => h(20) >= 5。□
  *
  * [命題 8: h(36) >= 6（N=18, K=6 の証明）]
  *   任意の 18 個の正整数 P を gcd(P) で割って |O| >= 1 とし P = E ⊔ O と分ける。
  *   - |E| >= 10: 命題 7 (N_pos(5) <= 10) より E は許容 5 部分集合を持ち、命題 4 より許容 6 部分集合を得る。
- *   - |O| >= 9: 本プログラム [Step 3] により正の奇数 9 個 (N=9, K=6) が厳密 Farkas UNSAT。
- *   - よって許容 6 部分集合を持たない正整数集合は |E| <= 9 かつ |O| <= 8 => |P| <= 17。
+ *   - |O| >= 9: 本プログラム [Step 3] により正の奇数 9 個 (N=9, K=6) が分枝と厳密検算で UNSAT。
+ *   - よって許容 6 部分集合を持たない原始正整数集合は |E| <= 9 かつ |O| <= 8 => |P| <= 17。
  *     したがって任意の 18 個の正整数は許容 6 部分集合を持ち、命題 2(d) より h(36) >= 6。□
  *
  * [命題 9: 奇数長関係式補題による上界 h(19) <= 4, h(29) <= 5, h(43) <= 6]
@@ -156,29 +158,66 @@
  *
  * [命題 10: h(30) >= 6 の証明（正の 15 元反例全分類＋有限閉じ込め）]
  *   許容な 6 元部分集合を持たない 30 元整数集合 A が存在すると仮定する。
- *   0 を除いた非零 29 元を全体の gcd で割って gcd = 1 とし、必要なら全体を -1 倍して
+ *   非零元は少なくとも 29 個ある。そのうち任意の 29 個を選び、それらの gcd で割る。
+ *   この 29 元集合は原始で、依然として許容 6 元を持たない。必要なら符号を反転し、
  *   少なくとも 15 個の正整数を確保し、その 15 元集合を m*P（P は原始正整数集合）とおく。
  *   P = E ⊔ O（偶数・奇数分割）に対し：
- *   - [Step 2b] より正の 10 元は許容 5 部分集合を持つため、命題 4 より |E| <= 9。
+ *   - 命題 7 の正整数の場合より正の 10 元は許容 5 部分集合を持つため、命題 4 より |E| <= 9。
  *   - [Step 3]  より正の奇数 9 元は許容 6 部分集合を持つため、|O| <= 8。
  *   よって (|E|, |O|) ∈ {(9, 6), (8, 7), (7, 8)} の 3 通りのみ調べればよい。
- *   本プログラム [Step 4a] は 3 ケースすべてを斉次線形等式系と厳密 __int128 Farkas
- *   証明書（fallback = 0）で全分類し、高次元解空間が 0 個、原始 15 元候補が
- *   計 9 個（(9,6): 1, (8,7): 5, (7,8): 3）のみであることを証明する。
- *   次に各候補 P の許容 5 元部分集合 U ⊂ P を取る。母集合中の任意の非零元 x ∉ mU に
+ *   [Step 4a] 以下の分類で得る原始 15 元集合は順に 1, 5, 3 個。
+ *   原始とは全要素の最大公約数が 1 であることをいう。
+ *   (i) (9,6),(8,7) では E は許容 5 元を持てない（命題 4）。E 自身を gcd で
+ *   割ると奇数は 1 個以上、偶数も奇数も 5 個以下（命題 7 の場合分け）。
+ *   (7,8) では O の全 6 元が非許容。これらの必要条件を命題 5 で分枝し、
+ *   選択した式の有理解空間を行簡約する。正の差を持ち得る葉の次元 q が
+ *   1〜3 に収まることは実行時に検査する。各葉で正の差を与えるパラメータを
+ *   調べる。行ベクトル R_i に対し R_i t > 0 が必要なとき、非負で非零の
+ *   重み y で Σ y_i R_i = 0 なら不可能。これは上の内積と同じ矛盾である。
+ *   (ii) E から O を復元する。任意の許容 4 元 U ⊆ E と奇数 x < y に対し、
+ *   U ∪ {x,y} の禁止関係は偶奇性から x,y の両方を使う。差 y-x または和 x+y は
+ *   Σ ε_u u (u ∈ U) で、係数和は差なら 0、和なら 2 と異なる。全 U に共通の
+ *   差・和の候補を D,S とする。どちらも共通でない対は、最初の U で一方を選び、
+ *   それを許さない U で他方を選ぶと両端が決まる。これを孤立対と呼ぶ。
+ *   孤立対があればその端点を起点に、他の全点を差・和・孤立対から列挙できる。
+ *   なければ各対に D または S の印を一つ付ける。三角形に S が 3 本なら
+ *   二つの和を足して残りを引くと頂点の 2 倍。S が 1 本ならその和を s、
+ *   他の差を d,e として (s ± (d-e))/2 の少なくとも一方が頂点になる
+ *   （差の共通端が他の 2 点の間なら共通端、外なら他の 2 点）。これも起点になる。
+ *   全三角形で S が偶数本なら 1 点からの印で二分し、同組内は D、組間は S。
+ *   大きい組の最小値 t をとれば同組は t+d (d=0 または d ∈ D)、他組は s-t
+ *   (s ∈ S)。6 元の禁止式から t を解くか、t の係数が 0 なら残る等式を課す。
+ *   起点の場合、gcd(E) = 2g とすれば和・差は 2g の倍数、起点は g の倍数。
+ *   他の全奇数も g の倍数なので gcd(P) = 1 より g = 1。
+ *   二分の場合は t の分母を払って全体の gcd で割り、偶奇と全 6 元を検査する。
+ *   (iii) O から E を復元する場合、許容 5 元 U ⊆ O が存在する（Step 2a）。
+ *   偶数 x を加えた禁止式は x と U の 2 個または 4 個を使う。従って x は
+ *   その符号付き和。全 U の候補の共通部分から 7 個を選ぶ。gcd(O) は全 x を
+ *   割るため 1。途中で検査する 6 元に許容なものがあればその組合せは不要。
+ *   (iv) q > 1 では点をパラメータの一次式で扱う。恒等的な一致のほか、
+ *   特殊な値での一致は差が 0 になる超平面に制限して再帰する。例えば U が
+ *   非許容になる場合、候補の共通部分や対の条件が特殊化で新たに成立する場合、
+ *   孤立対の端点同士が一致する場合、二分で差同士の和が差、差と和の和が和に
+ *   なる場合を含む。非零の式を追加すると次元が 1 下がる。未解決の族が残れば
+ *   成功としない。q=1 では正の方向を原始整数比に直して上記の有限検査を行う。
+ *   次に各候補 P の許容 5 元部分集合 U ⊂ P を取る。正規化後の 29 元中の任意の元 x ∉ mU に
  *   対し mU ∪ {x} は非許容なので、等和関係 S, T から共通元を消去した S', T' に必ず
  *   x が残る（残らなければ正集合 mU 内の非空反例となり U の許容性に反する）。
  *   よって（x < 0 で片辺が空になる場合も含め）
  *     x = m * sum_{u ∈ U} eps_u * u   (eps_u ∈ {-1, 0, 1})
  *   が成り立つ。したがって m は非零 29 元すべてを割り m = 1 かつ |x| <= sum_{u ∈ U} u。
  *   本プログラム [Step 4b] は全 9 候補で min_U sum(U) = 31 を確認し、[-31, 31] \ {0}
- *   内で同時に追加できる非零元の最大個数が 23 (< 29) であることを厳密確認する。
+ *   内で元の 15 個を含む非零元の総数が最大 23 (< 29)、追加分は最大 8 個と確認する。
+ *   追加 1 個・2 個を含む許容 6 元の有無で頂点・辺を絞り、3 個以上を含む場合は
+ *   最後の追加時に調べる。許容集合の部分集合は許容なので、この除外で漏れはない。
  *   以上より 30 元反例は存在せず h(30) >= 6。命題 9 の h(43) <= 6 と単調性より
  *     h(30) = h(31) = ... = h(43) = 6
  *   が確定する。□
  * ============================================================================
  */
 
+#define _POSIX_C_SOURCE 200809L
+#include <limits.h>
 #include <math.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -193,14 +232,77 @@
  * 1. __int128 厳密有理数演算（Farkas 証明書抽出用）
  * ============================================================================ */
 
+static _Noreturn void fail(const char *why) {
+    fprintf(stderr, "FATAL: %s\n", why);
+    exit(EXIT_FAILURE);
+}
+
+static void check_thread(int rc, const char *operation) {
+    if (rc != 0) {
+        fprintf(stderr, "FATAL: %s failed (%d)\n", operation, rc);
+        exit(EXIT_FAILURE);
+    }
+}
+
+/* 配列長は INT_MAX 以下、要素サイズは最大でも sizeof(SubKey) 以下。
+ * 隣接行列だけは二次のサイズなので calloc に二つの寸法を渡す。 */
+_Static_assert(SIZE_MAX >= UINT64_MAX && INT_MAX == 2147483647, "requires 64-bit size_t and 32-bit int");
+static void *checked_malloc(size_t bytes) {
+    void *p = malloc(bytes);
+    if (!p) fail("malloc failed");
+    return p;
+}
+static void *checked_calloc(size_t n, size_t size) {
+    if (size && n > SIZE_MAX / size) fail("allocation size overflow");
+    void *p = calloc(n, size);
+    if (!p) fail("calloc failed");
+    return p;
+}
+static void *checked_realloc(void *old, size_t bytes) {
+    void *p = realloc(old, bytes);
+    if (!p) fail("realloc failed");
+    return p;
+}
+static int grow_capacity(int cap) {
+    if (cap > INT_MAX / 2) fail("capacity overflow");
+    return cap ? 2 * cap : 32;
+}
+
 typedef __int128 i128;
+
+static inline i128 mul128(i128 a, i128 b) {
+    i128 v;
+    if (__builtin_mul_overflow(a, b, &v)) fail("128-bit multiplication overflow");
+    return v;
+}
+static inline i128 add128(i128 a, i128 b) {
+    i128 v;
+    if (__builtin_add_overflow(a, b, &v)) fail("128-bit addition overflow");
+    return v;
+}
+static inline i128 sub128(i128 a, i128 b) {
+    i128 v;
+    if (__builtin_sub_overflow(a, b, &v)) fail("128-bit subtraction overflow");
+    return v;
+}
+
+/* 差座標の計算上の安全限界。超過時は反例を除外せず実行を停止する。
+ * |d| <= L のとき累積和の 2 倍までの座標は X = 18L 以下。和・差候補は
+ * 4X、起点は 6X、隣接候補は 10X 以下。二分で分母を払っても各点は
+ * 6*4X + 6*4X = 48X 以下。拡張範囲は 5*48X、6 項和は 1440X 以下。
+ * 2 次元からの代入は積を含むので 128 ビットで計算して再検査する。 */
+static inline int64_t checked_gap(i128 x) {
+    const int64_t limit = INT64_C(1000000000000);
+    if (x < -limit || x > limit) fail("gap coordinate out of range");
+    return (int64_t)x;
+}
 
 typedef struct {
     i128 num;
     i128 den;
 } Frac;
 
-static inline i128 i128_abs(i128 x) { return x < 0 ? -x : x; }
+static inline i128 i128_abs(i128 x) { return x < 0 ? sub128(0, x) : x; }
 
 static inline i128 i128_gcd(i128 a, i128 b) {
     a = i128_abs(a);
@@ -214,7 +316,8 @@ static inline i128 i128_gcd(i128 a, i128 b) {
 }
 
 static inline Frac frac_make(i128 n, i128 d) {
-    if (d < 0) { n = -n; d = -d; }
+    if (!d) fail("zero denominator");
+    if (d < 0) { n = sub128(0, n); d = sub128(0, d); }
     if (n == 0) { Frac f = {0, 1}; return f; }
     i128 g = i128_gcd(n, d);
     Frac f = {n / g, d / g};
@@ -223,27 +326,28 @@ static inline Frac frac_make(i128 n, i128 d) {
 
 static inline Frac frac_add(Frac a, Frac b) {
     i128 g = i128_gcd(a.den, b.den);
-    return frac_make(a.num * (b.den / g) + b.num * (a.den / g), (a.den / g) * b.den);
+    return frac_make(add128(mul128(a.num, b.den / g), mul128(b.num, a.den / g)), mul128(a.den / g, b.den));
 }
 
 static inline Frac frac_sub(Frac a, Frac b) {
     i128 g = i128_gcd(a.den, b.den);
-    return frac_make(a.num * (b.den / g) - b.num * (a.den / g), (a.den / g) * b.den);
+    return frac_make(sub128(mul128(a.num, b.den / g), mul128(b.num, a.den / g)), mul128(a.den / g, b.den));
 }
 
 static inline Frac frac_mul(Frac a, Frac b) {
     i128 g1 = i128_gcd(a.num, b.den);
     i128 g2 = i128_gcd(b.num, a.den);
-    return frac_make((a.num / g1) * (b.num / g2), (a.den / g2) * (b.den / g1));
+    return frac_make(mul128(a.num / g1, b.num / g2), mul128(a.den / g2, b.den / g1));
 }
 
 static inline Frac frac_div(Frac a, Frac b) {
+    if (!b.num) fail("division by zero");
     i128 g1 = i128_gcd(a.num, b.num);
     i128 g2 = i128_gcd(b.den, a.den);
-    return frac_make((a.num / g1) * (b.den / g2), (a.den / g2) * (b.num / g1));
+    return frac_make(mul128(a.num / g1, b.den / g2), mul128(a.den / g2, b.num / g1));
 }
 
-static inline bool frac_lt(Frac a, Frac b) { return a.num * b.den < b.num * a.den; }
+static inline bool frac_lt(Frac a, Frac b) { return mul128(a.num, b.den) < mul128(b.num, a.den); }
 static inline bool frac_eq(Frac a, Frac b) { return a.num == b.num && a.den == b.den; }
 static inline bool frac_zero(Frac a) { return a.num == 0; }
 
@@ -370,7 +474,7 @@ static void instance_build(Instance *inst, int N, int K, uint32_t odd_mask) {
     }
 
     /* 2 パスで pair_conf をフラット配列に構築 */
-    inst->pconf_off = (int *)calloc((size_t)(E + 1), sizeof(int));
+    inst->pconf_off = (int *)checked_calloc((size_t)(E + 1), sizeof(int));
     for (int a = 0; a < E; a++) {
         int c = 0;
         for (int b = 0; b < E; b++) {
@@ -378,7 +482,7 @@ static void instance_build(Instance *inst, int N, int K, uint32_t odd_mask) {
         }
         inst->pconf_off[a + 1] = inst->pconf_off[a] + c;
     }
-    inst->pconf_data = (int *)malloc((size_t)(inst->pconf_off[E] + 1) * sizeof(int));
+    inst->pconf_data = (int *)checked_malloc((size_t)(inst->pconf_off[E] + 1) * sizeof(int));
     for (int a = 0; a < E; a++) {
         int pos = inst->pconf_off[a];
         for (int b = 0; b < E; b++) {
@@ -455,14 +559,14 @@ static bool solve_y_from_w(const Instance *inst, const int *eq_ids, int m,
             y_fr[y_cnt] = mat[r][m];
             y_cnt++;
             i128 g = i128_gcd(lcm_den, mat[r][m].den);
-            lcm_den = (lcm_den / g) * mat[r][m].den;
+            lcm_den = mul128(lcm_den / g, mat[r][m].den);
         }
     }
     if (y_cnt == 0) return false;
 
     i128 y_raw[MAX_N], g_all = 0;
     for (int i = 0; i < y_cnt; i++) {
-        y_raw[i] = y_fr[i].num * (lcm_den / y_fr[i].den);
+        y_raw[i] = mul128(y_fr[i].num, lcm_den / y_fr[i].den);
         g_all = i128_gcd(g_all, y_raw[i]);
     }
     int64_t y_int[MAX_N];
@@ -726,7 +830,7 @@ static bool check_lp_fp(const Instance *inst, const int *eq_ids, int m,
         for (int i = 0; i < M; i++) {
             if (tab[i][enter] > 1e-9) {
                 double rat = tab[i][V] / tab[i][enter];
-                if (rat < mr - 1e-12 ||
+                if (leave < 0 || rat < mr - 1e-12 ||
                     (fabs(rat - mr) <= 1e-12 && basis[i] < basis[leave])) {
                     mr = rat;
                     leave = i;
@@ -817,7 +921,7 @@ static bool dfs_solve(const Instance *inst, DfsState *st) {
             if (best_cnt == 0) break;
         }
     }
-    if (num_unsat == 0) return true; /* SAT 発見 */
+    if (num_unsat == 0) return true; /* 未排除。実際の整数解を構成したとは限らない。 */
 
     int r_cands[MAX_SEQS], r_cnt = 0;
     for (int i = 0; i < inst->sub_eq_cnt[best_s]; i++) {
@@ -877,6 +981,7 @@ typedef struct {
     const uint32_t *masks;
     int num_masks;
     atomic_int *next_idx;
+    atomic_int *completed;
     atomic_llong *tot_nodes;
     atomic_llong *tot_farkas;
     atomic_int *sat_cnt;
@@ -884,8 +989,8 @@ typedef struct {
 
 static void *parity_worker(void *arg) {
     ParityJob *job = (ParityJob *)arg;
-    Instance *inst = (Instance *)malloc(sizeof(Instance));
-    DfsState *st = (DfsState *)malloc(sizeof(DfsState));
+    Instance *inst = (Instance *)checked_malloc(sizeof(Instance));
+    DfsState *st = (DfsState *)checked_malloc(sizeof(DfsState));
     while (true) {
         int idx = atomic_fetch_add(job->next_idx, 1);
         if (idx >= job->num_masks) break;
@@ -894,6 +999,7 @@ static void *parity_worker(void *arg) {
         bool sat = dfs_solve(inst, st);
         atomic_fetch_add(job->tot_nodes, st->nodes);
         atomic_fetch_add(job->tot_farkas, st->farkas);
+        atomic_fetch_add(job->completed, 1);
         if (sat) atomic_fetch_add(job->sat_cnt, 1);
         instance_free(inst);
     }
@@ -907,6 +1013,7 @@ typedef struct {
     const int *root_cands;
     int num_cands;
     atomic_int *next_idx;
+    atomic_int *completed;
     atomic_llong *tot_nodes;
     atomic_llong *tot_farkas;
     atomic_bool *found_sat;
@@ -915,7 +1022,7 @@ typedef struct {
 static void *odd9_worker(void *arg) {
     Odd9Job *job = (Odd9Job *)arg;
     const Instance *inst = job->inst;
-    DfsState *st = (DfsState *)malloc(sizeof(DfsState));
+    DfsState *st = (DfsState *)checked_malloc(sizeof(DfsState));
     while (true) {
         if (atomic_load_explicit(job->found_sat, memory_order_relaxed)) break;
         int idx = atomic_fetch_add(job->next_idx, 1);
@@ -930,6 +1037,7 @@ static void *odd9_worker(void *arg) {
         bool sat = dfs_solve(inst, st);
         atomic_fetch_add(job->tot_nodes, st->nodes);
         atomic_fetch_add(job->tot_farkas, st->farkas);
+        atomic_fetch_add(job->completed, 1);
         if (sat) atomic_store(job->found_sat, true);
     }
     free(st);
@@ -981,10 +1089,9 @@ static inline bool has_odd_relation_3_or_5(const int *s, int k, const uint8_t in
 
 static inline bool is_admissible_signed(const int *b, int k) {
     /* k <= 7, max |sum| <= 7*30 = 210 -> オフセット 256 で 512 配列に収まる */
-    int sums[128];
-    uint8_t sizes[128];
-    sums[0] = 0;
-    sizes[0] = 0;
+    if (k < 1 || k > 7) fail("invalid signed set size");
+    int sums[128] = {0};
+    uint8_t sizes[128] = {0};
     for (int i = 0; i < k; i++) {
         int step = 1 << i;
         int x = b[i];
@@ -1014,6 +1121,7 @@ typedef struct {
 static void check_upper_rec(const int *P, int m, int k, int start, int depth,
                             int cur[8], uint8_t in_sub[64], UpperRes *res) {
     if (depth == k) {
+        if (k < 5 || k > 7) fail("invalid subset size");
         res->total_subsets++;
         if (!has_odd_relation_3_or_5(cur, k, in_sub)) {
             res->surviving_cands++;
@@ -1038,6 +1146,9 @@ static void check_upper_rec(const int *P, int m, int k, int start, int depth,
 }
 
 static UpperRes verify_upper_bound(const int *P, int m, int k) {
+    if (k < 5 || k > 7 || m < k || m > 21) fail("invalid upper bound dimensions");
+    for (int i = 0; i < m; i++)
+        if (P[i] <= 0 || P[i] > 30 || (i && P[i-1] >= P[i])) fail("invalid witness");
     UpperRes res = {0, 0, 0};
     int cur[8] = {0};
     uint8_t in_sub[64] = {0};
@@ -1047,13 +1158,13 @@ static UpperRes verify_upper_bound(const int *P, int m, int k) {
 
 static double now_sec(void) {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) fail("clock_gettime failed");
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
 
 /* ============================================================================
- * 5. Step 4: h(30) >= 6 厳密 __int128 Farkas 分類・有限閉じ込め（純標準 C11）
+ * 5. Step 4: h(30) >= 6 厳密 __int128 Farkas 分類・有限閉じ込め
  * ============================================================================ */
 
 static atomic_llong g_h30_farkas_certs = 0;
@@ -1098,8 +1209,8 @@ static void v3l_init(Vec3List *l) { l->a = NULL; l->n = 0; l->cap = 0; }
 static void v3l_free(Vec3List *l) { free(l->a); l->a = NULL; l->n = l->cap = 0; }
 static void v3l_push(Vec3List *l, Vec3 x) {
     if (l->n == l->cap) {
-        l->cap = l->cap ? l->cap * 2 : 32;
-        l->a = (Vec3 *)realloc(l->a, (size_t)l->cap * sizeof(Vec3));
+        l->cap = grow_capacity(l->cap);
+        l->a = (Vec3 *)checked_realloc(l->a, (size_t)l->cap * sizeof(Vec3));
     }
     l->a[l->n++] = x;
 }
@@ -1131,8 +1242,8 @@ static void i64l_init(I64List *l) { l->a = NULL; l->n = 0; l->cap = 0; }
 static void i64l_free(I64List *l) { free(l->a); l->a = NULL; l->n = l->cap = 0; }
 static void i64l_push(I64List *l, int64_t x) {
     if (l->n == l->cap) {
-        l->cap = l->cap ? l->cap * 2 : 32;
-        l->a = (int64_t *)realloc(l->a, (size_t)l->cap * sizeof(int64_t));
+        l->cap = grow_capacity(l->cap);
+        l->a = (int64_t *)checked_realloc(l->a, (size_t)l->cap * sizeof(int64_t));
     }
     l->a[l->n++] = x;
 }
@@ -1164,8 +1275,8 @@ static void i64pl_init(I64PairList *l) { l->a = NULL; l->n = l->cap = 0; }
 static void i64pl_free(I64PairList *l) { free(l->a); l->a = NULL; l->n = l->cap = 0; }
 static void i64pl_push(I64PairList *l, int64_t x, int64_t y) {
     if (l->n == l->cap) {
-        l->cap = l->cap ? l->cap * 2 : 32;
-        l->a = (I64Pair *)realloc(l->a, (size_t)l->cap * sizeof(I64Pair));
+        l->cap = grow_capacity(l->cap);
+        l->a = (I64Pair *)checked_realloc(l->a, (size_t)l->cap * sizeof(I64Pair));
     }
     l->a[l->n].a = x; l->a[l->n].b = y; l->n++;
 }
@@ -1189,8 +1300,8 @@ static void v3pl_init(Vec3PairList *l) { l->a = NULL; l->n = l->cap = 0; }
 static void v3pl_free(Vec3PairList *l) { free(l->a); l->a = NULL; l->n = l->cap = 0; }
 static void v3pl_push(Vec3PairList *l, Vec3 x, Vec3 y) {
     if (l->n == l->cap) {
-        l->cap = l->cap ? l->cap * 2 : 32;
-        l->a = (Vec3Pair *)realloc(l->a, (size_t)l->cap * sizeof(Vec3Pair));
+        l->cap = grow_capacity(l->cap);
+        l->a = (Vec3Pair *)checked_realloc(l->a, (size_t)l->cap * sizeof(Vec3Pair));
     }
     l->a[l->n].a = x; l->a[l->n].b = y; l->n++;
 }
@@ -1219,7 +1330,9 @@ typedef struct {
     int rk, N;
     Frac m[9][9];
 } SubKey;
+_Static_assert(sizeof(SubKey) <= SIZE_MAX / INT_MAX, "array byte size overflow");
 
+/* ハッシュのみ 2^64 を法とする。衝突時はキー全体を照合する。 */
 static inline uint64_t mix64(uint64_t x) {
     x += 0x9e3779b97f4a7c15ULL;
     x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
@@ -1255,19 +1368,19 @@ typedef struct {
 
 static void sks_init(SubKeySet *s, int init_cap) {
     s->cap = init_cap; s->count = 0;
-    s->keys = (SubKey *)calloc((size_t)init_cap, sizeof(SubKey));
-    s->used = (uint8_t *)calloc((size_t)init_cap, 1);
+    s->keys = (SubKey *)checked_calloc((size_t)init_cap, sizeof(SubKey));
+    s->used = (uint8_t *)checked_calloc((size_t)init_cap, 1);
     s->list_cap = init_cap / 2;
-    s->list = (SubKey *)malloc((size_t)s->list_cap * sizeof(SubKey));
+    s->list = (SubKey *)checked_malloc((size_t)s->list_cap * sizeof(SubKey));
 }
 static void sks_free(SubKeySet *s) {
     free(s->keys); free(s->used); free(s->list);
     s->keys = NULL; s->used = NULL; s->list = NULL; s->cap = s->count = 0;
 }
 static void sks_grow(SubKeySet *s) {
-    int ncap = s->cap * 2;
-    SubKey *nk = (SubKey *)calloc((size_t)ncap, sizeof(SubKey));
-    uint8_t *nu = (uint8_t *)calloc((size_t)ncap, 1);
+    int ncap = grow_capacity(s->cap);
+    SubKey *nk = (SubKey *)checked_calloc((size_t)ncap, sizeof(SubKey));
+    uint8_t *nu = (uint8_t *)checked_calloc((size_t)ncap, 1);
     int mask = ncap - 1;
     for (int i = 0; i < s->cap; i++) {
         if (!s->used[i]) continue;
@@ -1279,7 +1392,7 @@ static void sks_grow(SubKeySet *s) {
     s->keys = nk; s->used = nu; s->cap = ncap;
 }
 static bool sks_insert(SubKeySet *s, const SubKey *k) {
-    if (s->count * 2 >= s->cap) sks_grow(s);
+    if (s->count >= s->cap / 2) sks_grow(s);
     int mask = s->cap - 1;
     int pos = (int)(subkey_hash(k) & (uint64_t)mask);
     while (s->used[pos]) {
@@ -1288,8 +1401,8 @@ static bool sks_insert(SubKeySet *s, const SubKey *k) {
     }
     s->keys[pos] = *k; s->used[pos] = 1;
     if (s->count == s->list_cap) {
-        s->list_cap *= 2;
-        s->list = (SubKey *)realloc(s->list, (size_t)s->list_cap * sizeof(SubKey));
+        s->list_cap = grow_capacity(s->list_cap);
+        s->list = (SubKey *)checked_realloc(s->list, (size_t)s->list_cap * sizeof(SubKey));
     }
     s->list[s->count++] = *k;
     return true;
@@ -1313,14 +1426,14 @@ typedef struct {
 } RaySet;
 static void rays_init(RaySet *s, int init_cap) {
     s->cap = init_cap; s->count = 0;
-    s->keys = (RayKey *)calloc((size_t)init_cap, sizeof(RayKey));
-    s->used = (uint8_t *)calloc((size_t)init_cap, 1);
+    s->keys = (RayKey *)checked_calloc((size_t)init_cap, sizeof(RayKey));
+    s->used = (uint8_t *)checked_calloc((size_t)init_cap, 1);
 }
 static void rays_free(RaySet *s) { free(s->keys); free(s->used); s->keys = NULL; s->used = NULL; }
 static void rays_grow(RaySet *s) {
-    int ncap = s->cap * 2;
-    RayKey *nk = (RayKey *)calloc((size_t)ncap, sizeof(RayKey));
-    uint8_t *nu = (uint8_t *)calloc((size_t)ncap, 1);
+    int ncap = grow_capacity(s->cap);
+    RayKey *nk = (RayKey *)checked_calloc((size_t)ncap, sizeof(RayKey));
+    uint8_t *nu = (uint8_t *)checked_calloc((size_t)ncap, 1);
     int mask = ncap - 1;
     for (int i = 0; i < s->cap; i++) {
         if (!s->used[i]) continue;
@@ -1332,7 +1445,7 @@ static void rays_grow(RaySet *s) {
     s->keys = nk; s->used = nu; s->cap = ncap;
 }
 static bool rays_insert(RaySet *s, const RayKey *k) {
-    if (s->count * 2 >= s->cap) rays_grow(s);
+    if (s->count >= s->cap / 2) rays_grow(s);
     int mask = s->cap - 1;
     int pos = (int)(ray_hash(k) & (uint64_t)mask);
     while (s->used[pos]) {
@@ -1349,7 +1462,8 @@ static void sol15_add(Sol15Set *s, const int64_t v[15]) {
     for (int i = 0; i < s->count; i++) {
         if (memcmp(s->sols[i].v, v, 15 * sizeof(int64_t)) == 0) return;
     }
-    if (s->count < 64) { memcpy(s->sols[s->count].v, v, 15 * sizeof(int64_t)); s->count++; }
+    if (s->count >= 64) fail("too many primitive sets");
+    memcpy(s->sols[s->count++].v, v, 15 * sizeof(int64_t));
 }
 
 /* Admissibility checks */
@@ -1381,9 +1495,8 @@ static inline bool is_adm_i64(const int64_t *b, int k) {
 }
 
 static bool is_gen_inadm_c(const Vec3 *f, int k, int q, uint32_t odd_mask, bool check_parity) {
-    Vec3 sums[64]; uint8_t sz[64];
+    Vec3 sums[64]; uint8_t sz[64] = {0};
     memset(sums, 0, sizeof(sums));
-    sz[0] = 0;
     for (int i = 0; i < k; i++) {
         int step = 1 << i;
         for (int m = 0; m < step; m++) {
@@ -1404,11 +1517,11 @@ static bool is_gen_inadm_c(const Vec3 *f, int k, int q, uint32_t odd_mask, bool 
 /* Exact __int128 Farkas cone feasibility verifier (never prunes without exact proof!) */
 static bool verify_cone_cert_int(const int64_t rows[][12], int q, const int *S, int k, const i128 *yi) {
     i128 sumy = 0;
-    for (int j = 0; j < k; j++) { if (yi[j] < 0) return false; sumy += yi[j]; }
+    for (int j = 0; j < k; j++) { if (yi[j] < 0) return false; sumy = add128(sumy, yi[j]); }
     if (sumy <= 0) return false;
     for (int b = 0; b < q; b++) {
         i128 acc = 0;
-        for (int j = 0; j < k; j++) acc += yi[j] * (i128)rows[S[j]][b];
+        for (int j = 0; j < k; j++) acc = add128(acc, mul128(yi[j], rows[S[j]][b]));
         if (acc != 0) return false;
     }
     return true;
@@ -1448,10 +1561,10 @@ static bool try_cone_basis(const int64_t rows[][12], int q, const int *S, int k)
     for (int j = 0; j < k; j++) {
         y[j] = (pcol[j] >= 0) ? A[pcol[j]][k] : frac_make(0, 1);
         if (y[j].num < 0) return false;
-        lcm = (lcm / i128_gcd(lcm, y[j].den)) * y[j].den;
+        lcm = mul128(lcm / i128_gcd(lcm, y[j].den), y[j].den);
     }
     i128 yi[12];
-    for (int j = 0; j < k; j++) yi[j] = y[j].num * (lcm / y[j].den);
+    for (int j = 0; j < k; j++) yi[j] = mul128(y[j].num, lcm / y[j].den);
     return verify_cone_cert_int(rows, q, S, k, yi);
 }
 
@@ -1495,7 +1608,7 @@ static bool certify_cone_infeasible_exact(const int64_t rows[][12], int R, int q
 }
 
 static bool check_pos_cone_exact_c(const int64_t rows[][12], int R, int q) {
-    if (q == 0 || R == 0) return false;
+    if (q <= 0 || q > 9 || R <= 0 || R > 15) fail("invalid cone dimensions");
     if (q == 1) {
         bool hp = false, hn = false;
         for (int i = 0; i < R; i++) {
@@ -1529,7 +1642,7 @@ static bool check_pos_cone_exact_c(const int64_t rows[][12], int R, int q) {
         int lv = -1; double mr = 1e100;
         for (int i = 0; i < M; i++) if (tab[i][ent] > 1e-9) {
             double rat = tab[i][V] / tab[i][ent];
-            if (rat < mr - 1e-12 || (fabs(rat - mr) <= 1e-12 && bas[i] < bas[lv])) { mr = rat; lv = i; }
+            if (lv < 0 || rat < mr - 1e-12 || (fabs(rat - mr) <= 1e-12 && bas[i] < bas[lv])) { mr = rat; lv = i; }
         }
         if (lv == -1) break;
         double piv = tab[lv][ent];
@@ -1596,9 +1709,11 @@ typedef struct {
     RaySet visited_q1;
     Sol15Set found_sols;
     int highdim_families;
+    bool completed;
 } EvenSolverC;
 
 static void es_init(EvenSolverC *es, int N, int b_need) {
+    es->completed = false;
     es->N = N; es->b_need = b_need; es->highdim_families = 0;
     for (int q = 1; q <= 3; q++) sks_init(&es->visited_sub[q], 1024);
     rays_init(&es->visited_q1, 4096);
@@ -1611,6 +1726,7 @@ static void es_free(EvenSolverC *es) {
 
 static void es_check_and_add_concrete(EvenSolverC *es, const int64_t *E_sc, const int64_t *O_sc) {
     int N = es->N, bn = es->b_need;
+    if ((N != 8 && N != 9) || bn != 15 - N) fail("invalid even/odd sizes");
     int64_t P[15], g = 0;
     for (int i = 0; i < N; i++) { P[i] = E_sc[i]; g = i64_gcd(g, P[i]); }
     for (int i = 0; i < bn; i++) {
@@ -1662,12 +1778,12 @@ static void q1_anchor_bt(Q1AnchorCtx *ctx, int sz, const int *pool, int pn) {
         if (ok) es_check_and_add_concrete(ctx->es, ctx->E, O);
         return;
     }
-    int *npool = (int *)malloc((size_t)(pn > 0 ? pn : 1) * sizeof(int));
+    int *npool = (int *)checked_malloc((size_t)(pn > 0 ? pn : 1) * sizeof(int));
     for (int pi = 0; pi < pn; pi++) {
         if (sz + (pn - pi) < need) break;
         int v = pool[pi], npn = 0;
         for (int pj = pi + 1; pj < pn; pj++)
-            if (ctx->adj[v * ctx->M + pool[pj]]) npool[npn++] = pool[pj];
+            if (ctx->adj[(size_t)v * (size_t)ctx->M + (size_t)pool[pj]]) npool[npn++] = pool[pj];
         ctx->clq[sz] = v;
         q1_anchor_bt(ctx, sz + 1, npool, npn);
     }
@@ -1818,10 +1934,10 @@ static void es_solve_q1(EvenSolverC *es, const int64_t *E_raw) {
         for (int i = 0; i < N; i++) if ((m >> i) & 1) u[k++] = E[i];
         if (is_adm_i64(u, 4)) { memcpy(adm4[nadm4++], u, sizeof(u)); }
     }
-    if (nadm4 == 0) return;
+    if (nadm4 == 0) fail("missing admissible even 4-set");
 
-    I64List *dsets = (I64List *)calloc((size_t)nadm4, sizeof(I64List));
-    I64List *ssets = (I64List *)calloc((size_t)nadm4, sizeof(I64List));
+    I64List *dsets = (I64List *)checked_calloc((size_t)nadm4, sizeof(I64List));
+    I64List *ssets = (I64List *)checked_calloc((size_t)nadm4, sizeof(I64List));
     for (int ui = 0; ui < nadm4; ui++) {
         for (int p = 0; p < 81; p++) {
             int tmp = p, se = 0; int64_t val = 0;
@@ -1899,12 +2015,12 @@ static void es_solve_q1(EvenSolverC *es, const int64_t *E_raw) {
         i64l_sort_uniq(&nbrs);
         int M = nbrs.n;
         if (M >= es->b_need - 1) {
-            uint8_t *adj = (uint8_t *)calloc((size_t)(M * M), 1);
+            uint8_t *adj = (uint8_t *)checked_calloc((size_t)M, (size_t)M);
             for (int i = 0; i < M; i++)
                 for (int j = i + 1; j < M; j++)
                     if (q1_pair_ok(dsets, ssets, nadm4, nbrs.a[i], nbrs.a[j]))
-                        adj[i * M + j] = adj[j * M + i] = 1;
-            int *pool = (int *)malloc((size_t)M * sizeof(int));
+                        adj[(size_t)i * (size_t)M + (size_t)j] = adj[(size_t)j * (size_t)M + (size_t)i] = 1;
+            int *pool = (int *)checked_malloc((size_t)M * sizeof(int));
             for (int i = 0; i < M; i++) pool[i] = i;
             Q1AnchorCtx actx = {es, E, x0, nbrs.a, adj, M, {0}};
             q1_anchor_bt(&actx, 0, pool, M);
@@ -1925,6 +2041,7 @@ static void es_solve_q1(EvenSolverC *es, const int64_t *E_raw) {
 
 static void es_check_q1_ray(EvenSolverC *es, const int64_t *dv_in) {
     int N = es->N;
+    if (N != 8 && N != 9) fail("invalid even ray dimension");
     int64_t dv[9], xv[9];
     for (int c = 0; c < N; c++) dv[c] = dv_in[c];
     if (dv[0] < 0) for (int c = 0; c < N; c++) dv[c] = -dv[c];
@@ -1972,8 +2089,9 @@ static void sc_test_symbolic_O(const SymConeCtx *sc, const Vec3 *O_forms) {
             if (v3_eq(O_forms[i], O_forms[j])) return;
     for (int m = 0; m < (1 << bn); m++) {
         if (__builtin_popcount((uint32_t)m) != 6) continue;
-        Vec3 b6[6]; int k = 0;
+        Vec3 b6[6] = {0}; int k = 0;
         for (int i = 0; i < bn; i++) if ((m >> i) & 1) b6[k++] = O_forms[i];
+        if (k != 6) fail("invalid odd subset size");
         if (!is_gen_inadm_c(b6, 6, q, 63u, true)) {
             for (int m1 = 1; m1 < 64; m1++) for (int m2 = m1 + 1; m2 < 64; m2++) {
                 if ((m1 & m2) || __builtin_popcount((uint32_t)m1) == __builtin_popcount((uint32_t)m2)) continue;
@@ -2032,12 +2150,12 @@ static void sym_anchor_bt(SymAnchorCtx *ctx, int sz, const int *pool, int pn) {
         sc_test_symbolic_O(ctx->sc, O_f);
         return;
     }
-    int *npool = (int *)malloc((size_t)(pn > 0 ? pn : 1) * sizeof(int));
+    int *npool = (int *)checked_malloc((size_t)(pn > 0 ? pn : 1) * sizeof(int));
     for (int pi = 0; pi < pn; pi++) {
         if (sz + (pn - pi) < need) break;
         int v = pool[pi], npn = 0;
         for (int pj = pi + 1; pj < pn; pj++)
-            if (ctx->adj[v * ctx->M + pool[pj]]) npool[npn++] = pool[pj];
+            if (ctx->adj[(size_t)v * (size_t)ctx->M + (size_t)pool[pj]]) npool[npn++] = pool[pj];
         ctx->clq[sz] = v;
         sym_anchor_bt(ctx, sz + 1, npool, npn);
     }
@@ -2183,14 +2301,18 @@ static void sym_gen_a(SymGenACtx *ctx, int sz, int start) {
 
 static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
     int N = es->N, rk = key->rk, q = N - rk;
-    if (q <= 0 || q > 3) return;
+    if (q <= 0 || q > 3) fail("unexpected dimension in cone search");
     if (!sks_insert(&es->visited_sub[q], key)) return;
 
-    int pc[9]; bool isp[9] = {false};
+    int pc[9] = {0}; bool isp[9] = {false};
     for (int r = 0; r < rk; r++)
         for (int c = 0; c < N; c++) if (!frac_zero(key->m[r][c])) { pc[r] = c; isp[c] = true; break; }
     int fcols[3], fc = 0;
-    for (int c = 0; c < N; c++) if (!isp[c]) fcols[fc++] = c;
+    for (int c = 0; c < N; c++) if (!isp[c]) {
+        if (fc >= q) fail("invalid pivot count");
+        fcols[fc++] = c;
+    }
+    if (fc != q) fail("missing free column");
 
     Vec3 D[9], X[9];
     memset(D, 0, sizeof(D)); memset(X, 0, sizeof(X));
@@ -2202,16 +2324,16 @@ static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
         d[fcols[b]] = frac_make(1, 1);
         for (int r = 0; r < rk; r++) d[pc[r]] = frac_sub(frac_make(0, 1), key->m[r][fcols[b]]);
         i128 lcm = 1;
-        for (int c = 0; c < N; c++) lcm = (lcm / i128_gcd(lcm, d[c].den)) * d[c].den;
+        for (int c = 0; c < N; c++) lcm = mul128(lcm / i128_gcd(lcm, d[c].den), d[c].den);
         int64_t run = 0;
         for (int c = 0; c < N; c++) {
-            int64_t dv = (int64_t)(d[c].num * (lcm / d[c].den));
+            int64_t dv = checked_gap(mul128(d[c].num, lcm / d[c].den));
             D[c].v[b] = dv; drows[c][b] = dv;
             run += dv; X[c].v[b] = 2 * run;
         }
     }
     if (q == 1) {
-        int64_t dv[9];
+        int64_t dv[9] = {0};
         for (int c = 0; c < N; c++) dv[c] = D[c].v[0];
         es_check_q1_ray(es, dv);
         return;
@@ -2237,9 +2359,10 @@ static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
             }
         }
     }
-    if (nadm4 > 0) {
-        Vec3List *dsets = (Vec3List *)calloc((size_t)nadm4, sizeof(Vec3List));
-        Vec3List *ssets = (Vec3List *)calloc((size_t)nadm4, sizeof(Vec3List));
+    if (!nadm4) fail("missing symbolic 4-set");
+    {
+        Vec3List *dsets = (Vec3List *)checked_calloc((size_t)nadm4, sizeof(Vec3List));
+        Vec3List *ssets = (Vec3List *)checked_calloc((size_t)nadm4, sizeof(Vec3List));
         for (int ui = 0; ui < nadm4; ui++) {
             for (int p = 0; p < 81; p++) {
                 int tmp = p, se = 0; Vec3 v = {{0,0,0}};
@@ -2315,6 +2438,22 @@ static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
         }
         v3pl_sort_uniq(&iso_pairs);
 
+        /* 恒等式の比較だけでは見えない特殊化を先に別の枝へ送る。
+         * 孤立対が端点を共有する条件と、二分した組内・組間の整合条件。 */
+        for (int i = 0; i < iso_pairs.n; i++) for (int j = i + 1; j < iso_pairs.n; j++) {
+            Vec3Pair x = iso_pairs.a[i], y = iso_pairs.a[j];
+            add_cut_v3(&local_cuts, v3_sub(x.a, y.a, q), q);
+            add_cut_v3(&local_cuts, v3_sub(x.a, y.b, q), q);
+            add_cut_v3(&local_cuts, v3_sub(x.b, y.a, q), q);
+            add_cut_v3(&local_cuts, v3_sub(x.b, y.b, q), q);
+        }
+        for (int i = 0; i < dpos.n; i++) {
+            for (int j = i; j < dpos.n; j++) for (int k = 0; k < dpos.n; k++)
+                add_cut_v3(&local_cuts, v3_sub(v3_add(dpos.a[i], dpos.a[j], q), dpos.a[k], q), q);
+            for (int j = 0; j < spos.n; j++) for (int k = 0; k < spos.n; k++)
+                add_cut_v3(&local_cuts, v3_sub(v3_add(dpos.a[i], spos.a[j], q), spos.a[k], q), q);
+        }
+
         /* Case 1: Symbolic anchors */
         Vec3List anchors; v3l_init(&anchors);
         for (int i = 0; i < iso_pairs.n; i++) { v3l_push(&anchors, iso_pairs.a[i].a); v3l_push(&anchors, iso_pairs.a[i].b); }
@@ -2360,7 +2499,7 @@ static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
             v3l_sort_uniq(&nbrs);
             int M = nbrs.n;
             if (M >= es->b_need - 1) {
-                uint8_t *adj = (uint8_t *)calloc((size_t)(M * M), 1);
+                uint8_t *adj = (uint8_t *)checked_calloc((size_t)M, (size_t)M);
                 for (int i = 0; i < M; i++)
                     for (int j = i + 1; j < M; j++) {
                         Vec3 a = nbrs.a[i], b = nbrs.a[j];
@@ -2381,9 +2520,9 @@ static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
                                 }
                             }
                         }
-                        if (ok) adj[i * M + j] = adj[j * M + i] = 1;
+                        if (ok) adj[(size_t)i * (size_t)M + (size_t)j] = adj[(size_t)j * (size_t)M + (size_t)i] = 1;
                     }
-                int *pool = (int *)malloc((size_t)M * sizeof(int));
+                int *pool = (int *)checked_malloc((size_t)M * sizeof(int));
                 for (int i = 0; i < M; i++) pool[i] = i;
                 SymAnchorCtx actx = {&sc, x0, nbrs.a, adj, M, {0}};
                 sym_anchor_bt(&actx, 0, pool, M);
@@ -2406,7 +2545,7 @@ static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
     if (q == 2) {
         for (int i = 0; i < local_cuts.n; i++) {
             int64_t t0 = -local_cuts.a[i].v[1], t1 = local_cuts.a[i].v[0], dv[9];
-            for (int c = 0; c < N; c++) dv[c] = D[c].v[0] * t0 + D[c].v[1] * t1;
+            for (int c = 0; c < N; c++) dv[c] = checked_gap((i128)D[c].v[0] * t0 + (i128)D[c].v[1] * t1);
             es_check_q1_ray(es, dv);
         }
     } else {
@@ -2418,7 +2557,8 @@ static void es_prove_cone(EvenSolverC *es, const SubKey *key) {
             for (int b = 0; b < q; b++)
                 if (local_cuts.a[i].v[b] != 0) mat[rk][fcols[b]] = frac_make(local_cuts.a[i].v[b], D[fcols[b]].v[b]);
             SubKey nkey = rref_subkey(mat, rk + 1, N);
-            if (nkey.rk == rk + 1) es_prove_cone(es, &nkey);
+            if (nkey.rk != rk + 1) fail("cut did not lower dimension");
+            es_prove_cone(es, &nkey);
         }
     }
     v3l_free(&local_cuts);
@@ -2444,11 +2584,15 @@ static void es_dfs_init(EsDfsCtx *ctx) {
     int rk = key.rk, q = N - rk;
     if (q == 0) return;
 
-    int pc[9]; bool isp[9] = {false};
+    int pc[9] = {0}; bool isp[9] = {false};
     for (int r = 0; r < rk; r++)
         for (int c = 0; c < N; c++) if (!frac_zero(key.m[r][c])) { pc[r] = c; isp[c] = true; break; }
     int fcols[9], fc = 0;
-    for (int c = 0; c < N; c++) if (!isp[c]) fcols[fc++] = c;
+    for (int c = 0; c < N; c++) if (!isp[c]) {
+        if (fc >= q) fail("invalid pivot count");
+        fcols[fc++] = c;
+    }
+    if (fc != q) fail("missing free column");
     int64_t drows[9][12];
     memset(drows, 0, sizeof(drows));
     for (int b = 0; b < q; b++) {
@@ -2457,8 +2601,8 @@ static void es_dfs_init(EsDfsCtx *ctx) {
         d[fcols[b]] = frac_make(1, 1);
         for (int r = 0; r < rk; r++) d[pc[r]] = frac_sub(frac_make(0, 1), key.m[r][fcols[b]]);
         i128 lcm = 1;
-        for (int c = 0; c < N; c++) lcm = (lcm / i128_gcd(lcm, d[c].den)) * d[c].den;
-        for (int c = 0; c < N; c++) drows[c][b] = (int64_t)(d[c].num * (lcm / d[c].den));
+        for (int c = 0; c < N; c++) lcm = mul128(lcm / i128_gcd(lcm, d[c].den), d[c].den);
+        for (int c = 0; c < N; c++) drows[c][b] = checked_gap(mul128(d[c].num, lcm / d[c].den));
     }
     if (!check_pos_cone_exact_c(drows, N, q)) return;
 
@@ -2488,7 +2632,8 @@ static void es_dfs_init(EsDfsCtx *ctx) {
         if (cnt < best_cnt) { best_cnt = cnt; best_s = s; if (!cnt) break; }
     }
     if (!unsat) {
-        if (q >= 1 && q <= 3) sks_insert(&ctx->init_sub[q], &key);
+        if (q > 3) fail("unhandled initial dimension above 3");
+        sks_insert(&ctx->init_sub[q], &key);
         return;
     }
     int cands[MAX_SEQS], cn = 0;
@@ -2504,6 +2649,7 @@ static void es_dfs_init(EsDfsCtx *ctx) {
     int added[MAX_SEQS], an = 0;
     for (int i = 0; i < cn; i++) {
         int eid = cands[i];
+        if (ctx->cur_len >= N) fail("dependent initial branch");
         ctx->cur[ctx->cur_len++] = eid;
         int p0 = ctx->inst->pconf_off[eid], p1 = ctx->inst->pconf_off[eid + 1];
         for (int p = p0; p < p1; p++) ctx->pex[ctx->inst->pconf_data[p]]++;
@@ -2521,8 +2667,8 @@ static void *es_run_thread(void *arg) {
     int N = es->N;
     SubKeySet init_sub[4];
     for (int q = 1; q <= 3; q++) sks_init(&init_sub[q], 256);
-    Instance *inst = (Instance *)malloc(sizeof(Instance));
-    EsDfsCtx *dctx = (EsDfsCtx *)malloc(sizeof(EsDfsCtx));
+    Instance *inst = (Instance *)checked_malloc(sizeof(Instance));
+    EsDfsCtx *dctx = (EsDfsCtx *)checked_malloc(sizeof(EsDfsCtx));
     for (uint32_t pm = 0; pm < (1u << N); pm++) {
         int no = __builtin_popcount(pm), ne = N - no;
         if (no == 0 || no > 5 || ne > 5) continue;
@@ -2536,7 +2682,8 @@ static void *es_run_thread(void *arg) {
     for (int q = 3; q >= 1; q--)
         for (int i = 0; i < init_sub[q].count; i++) es_prove_cone(es, &init_sub[q].list[i]);
     for (int q = 1; q <= 3; q++) sks_free(&init_sub[q]);
-    printf("  Case (%d, %d) EXACT COMPLETE in %.3fs | visited(q3=%d,q2=%d,q1=%d) | highdim=%d | sols=%d\n",
+    es->completed = true;
+    printf("  Case (%d, %d) searched in %.3fs | visited(q3=%d,q2=%d,q1=%d) | highdim=%d | sols=%d\n",
            N, es->b_need, now_sec() - t0,
            es->visited_sub[3].count, es->visited_sub[2].count, es->visited_q1.count,
            es->highdim_families, es->found_sols.count);
@@ -2553,12 +2700,14 @@ typedef struct {
     RaySet visited_q1;
     Sol15Set found_sols;
     int highdim_families;
+    bool completed;
 } Odd78SolverC;
 
 static void o78_init(Odd78SolverC *s) {
     for (int q = 1; q <= 3; q++) sks_init(&s->visited_sub[q], 1024);
     rays_init(&s->visited_q1, 4096);
     s->found_sols.count = 0;
+    s->completed = false;
     s->highdim_families = 0;
 }
 static void o78_free(Odd78SolverC *s) {
@@ -2611,7 +2760,7 @@ static void o78_collect_evens_7(Odd78SolverC *s, const int64_t O[8]) {
         for (int i = 0; i < 8; i++) if ((m >> i) & 1) b[k++] = O[i];
         if (is_adm_i64(b, 5)) memcpy(adm5[nadm5++], b, sizeof(b));
     }
-    if (nadm5 == 0) return;
+    if (nadm5 == 0) fail("missing admissible odd 5-set");
 
     I64List common; i64l_init(&common);
     for (int ui = 0; ui < nadm5; ui++) {
@@ -2642,7 +2791,10 @@ static void o78_collect_evens_7(Odd78SolverC *s, const int64_t O[8]) {
     }
 
     int64_t ev[64]; int M = 0;
-    for (int i = 0; i < common.n && M < 64; i++) if ((common.a[i] & 1) == 0) ev[M++] = common.a[i];
+    for (int i = 0; i < common.n; i++) if ((common.a[i] & 1) == 0) {
+        if (M >= 64) fail("too many even candidates");
+        ev[M++] = common.a[i];
+    }
     i64l_free(&common);
     if (M < 7) return;
 
@@ -2771,14 +2923,18 @@ static void o78_sym_bt(O78SymBtCtx *ctx, int sz, uint32_t cand) {
 
 static void o78_prove_cone(Odd78SolverC *s, const SubKey *key) {
     int rk = key->rk, q = 8 - rk;
-    if (q <= 0 || q > 3) return;
+    if (q <= 0 || q > 3) fail("unexpected dimension in cone search");
     if (!sks_insert(&s->visited_sub[q], key)) return;
 
-    int pc[8]; bool isp[8] = {false};
+    int pc[8] = {0}; bool isp[8] = {false};
     for (int r = 0; r < rk; r++)
         for (int c = 0; c < 8; c++) if (!frac_zero(key->m[r][c])) { pc[r] = c; isp[c] = true; break; }
     int fcols[3], fc = 0;
-    for (int c = 0; c < 8; c++) if (!isp[c]) fcols[fc++] = c;
+    for (int c = 0; c < 8; c++) if (!isp[c]) {
+        if (fc >= q) fail("invalid pivot count");
+        fcols[fc++] = c;
+    }
+    if (fc != q) fail("missing free column");
 
     Vec3 D[8], X[8];
     memset(D, 0, sizeof(D)); memset(X, 0, sizeof(X));
@@ -2790,16 +2946,16 @@ static void o78_prove_cone(Odd78SolverC *s, const SubKey *key) {
         d[fcols[b]] = frac_make(1, 1);
         for (int r = 0; r < rk; r++) d[pc[r]] = frac_sub(frac_make(0, 1), key->m[r][fcols[b]]);
         i128 lcm = 1;
-        for (int c = 0; c < 8; c++) lcm = (lcm / i128_gcd(lcm, d[c].den)) * d[c].den;
+        for (int c = 0; c < 8; c++) lcm = mul128(lcm / i128_gcd(lcm, d[c].den), d[c].den);
         int64_t run = 0;
         for (int c = 0; c < 8; c++) {
-            int64_t dv = (int64_t)(d[c].num * (lcm / d[c].den));
+            int64_t dv = checked_gap(mul128(d[c].num, lcm / d[c].den));
             D[c].v[b] = dv; drows[c][b] = dv;
             run += dv; X[c].v[b] = run;
         }
     }
     if (q == 1) {
-        int64_t dv[8];
+        int64_t dv[8] = {0};
         for (int c = 0; c < 8; c++) dv[c] = D[c].v[0];
         o78_check_q1_ray(s, dv);
         return;
@@ -2852,7 +3008,8 @@ static void o78_prove_cone(Odd78SolverC *s, const SubKey *key) {
         nb5++;
     }
 
-    if (nb5 > 0) {
+    if (!nb5) fail("missing symbolic 5-set");
+    {
         Vec3List lsym; v3l_init(&lsym);
         for (int i = 0; i < b5s[0].n; i++) {
             Vec3 v = b5s[0].a[i]; bool ok = true;
@@ -2867,12 +3024,15 @@ static void o78_prove_cone(Odd78SolverC *s, const SubKey *key) {
             for (int j = 0; j < b5s[u1].n; j++) add_cut_v3(&local_cuts, v3_sub(l0, b5s[u1].a[j], q), q);
         }
         Vec3 pos_forms[32]; int M = 0;
-        for (int i = 0; i < lsym.n && M < 32; i++) {
+        for (int i = 0; i < lsym.n; i++) {
             int64_t rows[12][12];
             memcpy(rows, drows, 8 * sizeof(rows[0]));
             memset(rows[8], 0, sizeof(rows[0]));
             for (int b = 0; b < q; b++) rows[8][b] = lsym.a[i].v[b];
-            if (check_pos_cone_exact_c(rows, 9, q)) pos_forms[M++] = lsym.a[i];
+            if (check_pos_cone_exact_c(rows, 9, q)) {
+                if (M >= 32) fail("too many symbolic even candidates");
+                pos_forms[M++] = lsym.a[i];
+            }
         }
         v3l_free(&lsym);
 
@@ -2928,7 +3088,7 @@ static void o78_prove_cone(Odd78SolverC *s, const SubKey *key) {
     if (q == 2) {
         for (int i = 0; i < local_cuts.n; i++) {
             int64_t t0 = -local_cuts.a[i].v[1], t1 = local_cuts.a[i].v[0], dv[8];
-            for (int c = 0; c < 8; c++) dv[c] = D[c].v[0] * t0 + D[c].v[1] * t1;
+            for (int c = 0; c < 8; c++) dv[c] = checked_gap((i128)D[c].v[0] * t0 + (i128)D[c].v[1] * t1);
             o78_check_q1_ray(s, dv);
         }
     } else {
@@ -2940,7 +3100,8 @@ static void o78_prove_cone(Odd78SolverC *s, const SubKey *key) {
             for (int b = 0; b < q; b++)
                 if (local_cuts.a[i].v[b] != 0) mat[rk][fcols[b]] = frac_make(local_cuts.a[i].v[b], D[fcols[b]].v[b]);
             SubKey nkey = rref_subkey(mat, rk + 1, 8);
-            if (nkey.rk == rk + 1) o78_prove_cone(s, &nkey);
+            if (nkey.rk != rk + 1) fail("cut did not lower dimension");
+            o78_prove_cone(s, &nkey);
         }
     }
     v3l_free(&local_cuts);
@@ -2951,8 +3112,8 @@ static void *o78_run_thread(void *arg) {
     double t0 = now_sec();
     SubKeySet init_sub[4];
     for (int q = 1; q <= 3; q++) sks_init(&init_sub[q], 256);
-    Instance *inst = (Instance *)malloc(sizeof(Instance));
-    EsDfsCtx *dctx = (EsDfsCtx *)malloc(sizeof(EsDfsCtx));
+    Instance *inst = (Instance *)checked_malloc(sizeof(Instance));
+    EsDfsCtx *dctx = (EsDfsCtx *)checked_malloc(sizeof(EsDfsCtx));
     instance_build(inst, 8, 6, 0xFFu);
     memset(dctx, 0, sizeof(*dctx));
     dctx->N = 8; dctx->inst = inst; dctx->init_sub = init_sub;
@@ -2963,7 +3124,8 @@ static void *o78_run_thread(void *arg) {
     for (int q = 3; q >= 1; q--)
         for (int i = 0; i < init_sub[q].count; i++) o78_prove_cone(s, &init_sub[q].list[i]);
     for (int q = 1; q <= 3; q++) sks_free(&init_sub[q]);
-    printf("  Case (7, 8) EXACT COMPLETE in %.3fs | visited(q3=%d,q2=%d,q1=%d) | highdim=%d | sols=%d\n",
+    s->completed = true;
+    printf("  Case (7, 8) searched in %.3fs | visited(q3=%d,q2=%d,q1=%d) | highdim=%d | sols=%d\n",
            now_sec() - t0,
            s->visited_sub[3].count, s->visited_sub[2].count, s->visited_q1.count,
            s->highdim_families, s->found_sols.count);
@@ -3028,7 +3190,7 @@ static int verify_h30_extensions(const char **tags, const Sol15 *cands, int ncan
     int global_max_nz = 0;
     for (int ci = 0; ci < ncands; ci++) {
         const int64_t *P = cands[ci].v;
-        int64_t (*adm5)[5] = (int64_t (*)[5])malloc(3003 * sizeof(*adm5));
+        int64_t (*adm5)[5] = (int64_t (*)[5])checked_malloc(3003 * sizeof(*adm5));
         int nadm5 = 0;
         int64_t min_sum = (1LL << 60), best_U[5] = {0};
         for (int i0=0;i0<15;i0++) for (int i1=i0+1;i1<15;i1++) for (int i2=i1+1;i2<15;i2++)
@@ -3040,6 +3202,7 @@ static int verify_h30_extensions(const char **tags, const Sol15 *cands, int ncan
                 if (s < min_sum) { min_sum = s; memcpy(best_U, u, sizeof(u)); }
             }
           }
+        if (nadm5 == 0) fail("missing admissible 5-set");
         int64_t ext[64]; int M = 0;
         for (int64_t x = -min_sum; x <= min_sum; x++) {
             if (x == 0) continue;
@@ -3052,13 +3215,13 @@ static int verify_h30_extensions(const char **tags, const Sol15 *cands, int ncan
                 if (is_adm_i64(b6, 6)) { ok = false; break; }
             }
             if (ok) {
-                if (M >= 64) { free(adm5); return 999; }
+                if (M >= 64) fail("too many signed extensions");
                 ext[M++] = x;
             }
         }
         free(adm5);
 
-        int64_t (*adm4)[4] = (int64_t (*)[4])malloc(1365 * sizeof(*adm4));
+        int64_t (*adm4)[4] = (int64_t (*)[4])checked_malloc(1365 * sizeof(*adm4));
         int nadm4 = 0;
         for (int i0=0;i0<15;i0++) for (int i1=i0+1;i1<15;i1++) for (int i2=i1+1;i2<15;i2++)
           for (int i3=i2+1;i3<15;i3++) {
@@ -3094,13 +3257,15 @@ static int verify_h30_extensions(const char **tags, const Sol15 *cands, int ncan
 
 
 /* ============================================================================
- * 6. メイン関数: 全定理の厳密検証と h(1)..h(43) の確定出力（純標準 C11）
+ * 6. メイン関数: 有限検査と h(1)..h(43) の確定出力
  * ============================================================================ */
 
-int main(void) {
+int main(int argc, char **argv) {
+    (void)argv;
+    if (argc != 1) fail("no arguments expected: fixed range n=1..43");
     double t_all = now_sec();
 
-    printf("=== Erdős Problem #789: h(1)..h(43) 完全自己完結・厳密計算 (C11) ===\n\n");
+    printf("=== Erdős Problem #789: h(1)..h(43) 上下界と有限探索 (C11 + 拡張) ===\n\n");
     fflush(stdout);
 
     /* [Step 1] h(12) >= 4 (N=6, K=4, (|E|,|O|) in {(3,3),(2,4)}) */
@@ -3112,8 +3277,8 @@ int main(void) {
             int o = __builtin_popcount(m);
             if (o == 3 || o == 4) masks[nm++] = m;
         }
-        Instance *inst = (Instance *)malloc(sizeof(Instance));
-        DfsState *st = (DfsState *)malloc(sizeof(DfsState));
+        Instance *inst = (Instance *)checked_malloc(sizeof(Instance));
+        DfsState *st = (DfsState *)checked_malloc(sizeof(DfsState));
         long long nodes = 0, farkas = 0;
         int sat_cnt = 0;
         for (int i = 0; i < nm; i++) {
@@ -3125,6 +3290,7 @@ int main(void) {
             instance_free(inst);
         }
         free(st); free(inst);
+        if (nm != 35) fail("incomplete Step 1");
         printf("[Step 1]  h(12) >= 4 (N=6, K=4, 全%d偶奇配置): %s | nodes=%lld, farkas=%lld [%.4fs]\n",
                nm, sat_cnt == 0 ? "全UNSAT (PROVED)" : "FAILED!", nodes, farkas, now_sec() - t0);
         if (sat_cnt != 0) return 1;
@@ -3133,8 +3299,8 @@ int main(void) {
     /* [Step 2a] 正の奇数 6 個 (N=6, K=5) */
     {
         double t0 = now_sec();
-        Instance *inst = (Instance *)malloc(sizeof(Instance));
-        DfsState *st = (DfsState *)malloc(sizeof(DfsState));
+        Instance *inst = (Instance *)checked_malloc(sizeof(Instance));
+        DfsState *st = (DfsState *)checked_malloc(sizeof(DfsState));
         instance_build(inst, 6, 5, 0x3Fu);
         memset(st, 0, sizeof(*st));
         bool sat = dfs_solve(inst, st);
@@ -3153,12 +3319,13 @@ int main(void) {
         for (uint32_t m = 0; m < (1u << 10); m++) {
             if (__builtin_popcount(m) == 5) masks[nm++] = m;
         }
-        atomic_int next_idx = 0, sat_cnt = 0;
+        atomic_int completed = 0, next_idx = 0, sat_cnt = 0;
         atomic_llong tot_nodes = 0, tot_farkas = 0;
-        ParityJob job = {10, 5, masks, nm, &next_idx, &tot_nodes, &tot_farkas, &sat_cnt};
+        ParityJob job = {10, 5, masks, nm, &next_idx, &completed, &tot_nodes, &tot_farkas, &sat_cnt};
         pthread_t ths[NUM_THREADS];
-        for (int t = 0; t < NUM_THREADS; t++) pthread_create(&ths[t], NULL, parity_worker, &job);
-        for (int t = 0; t < NUM_THREADS; t++) pthread_join(ths[t], NULL);
+        for (int t = 0; t < NUM_THREADS; t++) check_thread(pthread_create(&ths[t], NULL, parity_worker, &job), "pthread_create");
+        for (int t = 0; t < NUM_THREADS; t++) check_thread(pthread_join(ths[t], NULL), "pthread_join");
+        if (nm != 252 || atomic_load(&completed) != nm) fail("incomplete parity search");
         int sc = atomic_load(&sat_cnt);
         printf("[Step 2b] h(20) >= 5 & |E|<=9 (N=10, K=5, 偶5奇5 全%d配置): %s | nodes=%lld, farkas=%lld [%.4fs]\n",
                nm, sc == 0 ? "全UNSAT (PROVED)" : "FAILED!",
@@ -3169,7 +3336,7 @@ int main(void) {
     /* [Step 3] 正の奇数 9 個 (N=9, K=6) => |O| <= 8 */
     {
         double t0 = now_sec();
-        Instance *inst = (Instance *)malloc(sizeof(Instance));
+        Instance *inst = (Instance *)checked_malloc(sizeof(Instance));
         instance_build(inst, 9, 6, 0x1FFu);
         int root_cands[MAX_SEQS];
         int rc = inst->sub_eq_cnt[0];
@@ -3182,14 +3349,15 @@ int main(void) {
             }
             root_cands[j + 1] = key;
         }
-        atomic_int next_idx = 0;
+        atomic_int completed = 0, next_idx = 0;
         atomic_llong tot_nodes = 0, tot_farkas = 0;
         atomic_bool found_sat = false;
-        Odd9Job job = {inst, root_cands, rc, &next_idx, &tot_nodes, &tot_farkas, &found_sat};
+        Odd9Job job = {inst, root_cands, rc, &next_idx, &completed, &tot_nodes, &tot_farkas, &found_sat};
         pthread_t ths[NUM_THREADS];
-        for (int t = 0; t < NUM_THREADS; t++) pthread_create(&ths[t], NULL, odd9_worker, &job);
-        for (int t = 0; t < NUM_THREADS; t++) pthread_join(ths[t], NULL);
+        for (int t = 0; t < NUM_THREADS; t++) check_thread(pthread_create(&ths[t], NULL, odd9_worker, &job), "pthread_create");
+        for (int t = 0; t < NUM_THREADS; t++) check_thread(pthread_join(ths[t], NULL), "pthread_join");
         bool sat = atomic_load(&found_sat);
+        if (!sat && (rc <= 0 || atomic_load(&completed) != rc)) fail("incomplete odd search");
         printf("[Step 3]  奇数9個補題 |O|<=8 (N=9, K=6): %s | eqs=%d, nodes=%lld, farkas=%lld [%.4fs]\n",
                !sat ? "UNSAT (PROVED)" : "FAILED!", inst->num_eqs,
                atomic_load(&tot_nodes), atomic_load(&tot_farkas), now_sec() - t0);
@@ -3209,16 +3377,23 @@ int main(void) {
         o78_init(&s78);
 
         pthread_attr_t attr;
-        pthread_attr_init(&attr);
-        pthread_attr_setstacksize(&attr, 16 * 1024 * 1024);
+        check_thread(pthread_attr_init(&attr), "pthread_attr_init");
+        check_thread(pthread_attr_setstacksize(&attr, 16 * 1024 * 1024), "pthread_attr_setstacksize");
         pthread_t t96, t87, t78;
-        pthread_create(&t96, &attr, es_run_thread, &s96);
-        pthread_create(&t87, &attr, es_run_thread, &s87);
-        pthread_create(&t78, &attr, o78_run_thread, &s78);
-        pthread_attr_destroy(&attr);
-        pthread_join(t96, NULL);
-        pthread_join(t87, NULL);
-        pthread_join(t78, NULL);
+        check_thread(pthread_create(&t96, &attr, es_run_thread, &s96), "pthread_create");
+        check_thread(pthread_create(&t87, &attr, es_run_thread, &s87), "pthread_create");
+        check_thread(pthread_create(&t78, &attr, o78_run_thread, &s78), "pthread_create");
+        check_thread(pthread_attr_destroy(&attr), "pthread_attr_destroy");
+        check_thread(pthread_join(t96, NULL), "pthread_join");
+        check_thread(pthread_join(t87, NULL), "pthread_join");
+        check_thread(pthread_join(t78, NULL), "pthread_join");
+
+        if (!s96.completed || !s87.completed || !s78.completed) fail("incomplete 15-set search");
+        if (s96.highdim_families || s87.highdim_families || s78.highdim_families ||
+            atomic_load(&g_h30_farkas_fallbacks)) fail("unresolved cones in Step 4");
+        /* 分類結果の回帰検査。件数は探索には使わない。 */
+        if (s96.found_sols.count != 1 || s87.found_sols.count != 5 || s78.found_sols.count != 3)
+            fail("unexpected primitive set counts");
 
         const char *tags[192];
         Sol15 all_cands[192];
@@ -3233,12 +3408,9 @@ int main(void) {
         int hd96 = s96.highdim_families, hd87 = s87.highdim_families, hd78 = s78.highdim_families;
         es_free(&s96); es_free(&s87); o78_free(&s78);
 
+        if (global_max_nz >= 29) fail("Step 4: extension to 29 not excluded");
         printf("[Step 4]  完了 [%.3fs] | exact Farkas=%lld, fallbacks=%lld, highdim=(%d,%d,%d), 原始15元=%d, 最大非零元=%d (< 29)\n",
                now_sec() - t0, certs, fb, hd96, hd87, hd78, nc, global_max_nz);
-        if (fb != 0 || hd96 != 0 || hd87 != 0 || hd78 != 0 || global_max_nz >= 29) {
-            fprintf(stderr, "FATAL: Step 4 (h(30) >= 6) verification failed!\n");
-            return 1;
-        }
     }
 
     /* [Step 5] 上界の厳密検証（命題 9: P_9, P_14, P_21） */
@@ -3251,6 +3423,8 @@ int main(void) {
         UpperRes r9  = verify_upper_bound(P9,  9,  5);
         UpperRes r14 = verify_upper_bound(P14, 14, 6);
         UpperRes r21 = verify_upper_bound(P21, 21, 7);
+        if (r9.total_subsets != 126 || r14.total_subsets != 3003 || r21.total_subsets != 116280)
+            fail("incomplete upper bound search");
         double dt = now_sec() - t0;
 
         printf("\n[Step 5]  上界検証 (奇数長関係式補題 + 部分和DP) [%.4fs]:\n", dt);
