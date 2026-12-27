@@ -1,0 +1,53 @@
+import A404152Lean
+
+open A404152Lean
+
+#print axioms A404152Lean.Good.subset
+#print axioms A404152Lean.good_empty
+#print axioms A404152Lean.Has.mono
+#print axioms A404152Lean.Has.shrink
+#print axioms A404152Lean.guaranteed_zero
+#print axioms A404152Lean.guaranteed_bound
+#print axioms A404152Lean.h_spec
+#print axioms A404152Lean.le_h
+#print axioms A404152Lean.h_le
+#print axioms A404152Lean.witness_bound
+#print axioms A404152Lean.h_mono
+#print axioms A404152Lean.h_step
+#print axioms A404152Lean.test_eleven
+#print axioms A404152Lean.h_eleven
+#print axioms A404152Lean.initial_segment
+#print axioms A404152Lean.eleven_terms
+#print axioms A404152Lean.remaining_upper
+#print axioms A404152Lean.scale_card
+#print axioms A404152Lean.scale_sum
+#print axioms A404152Lean.scale_sub
+#print axioms A404152Lean.scale_good
+#print axioms A404152Lean.scale_has
+#print axioms A404152Lean.nonzero_part
+#print axioms A404152Lean.orient
+#print axioms A404152Lean.positive_reduction
+#print axioms A404152Lean.good_one
+#print axioms A404152Lean.good_pair
+#print axioms A404152Lean.good_three
+#print axioms A404152Lean.h_one
+#print axioms A404152Lean.h_two
+#print axioms A404152Lean.h_three
+#print axioms A404152Lean.positive_triple
+#print axioms A404152Lean.forced_negative
+#print axioms A404152Lean.zero_sum_three
+#print axioms A404152Lean.four_positive
+#print axioms A404152Lean.five_oriented
+#print axioms A404152Lean.h_six
+#print axioms A404152Lean.witness_card
+#print axioms A404152Lean.Good.no_zero
+#print axioms A404152Lean.Good.no_pair
+#print axioms A404152Lean.Good.abs_inj
+#print axioms A404152Lean.Good.abs_subset
+#print axioms A404152Lean.sign_abs
+#print axioms A404152Lean.sign_inj
+#print axioms A404152Lean.Good.signs
+#print axioms A404152Lean.Good.reflect
+#print axioms A404152Lean.odd_cut_sound
+#print axioms A404152Lean.upper_sound
+#print axioms A404152Lean.h_five
