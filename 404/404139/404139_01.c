@@ -6,7 +6,7 @@
  * 【定義】
  *   n >= 1 に対し、
  *     h(n) = min { omega(G) : |V(G)| = n, alpha_tri(G) <= 6 }
- *   と定める。ここで omega(G) は G の最大クリークサイズ、alpha_tri(G) は
+ *   と定める。対象は有限単純無向グラフ。omega(G) は G の最大クリークサイズ、alpha_tri(G) は
  *   G の三角形 (K_3) を含まない誘導部分グラフの最大頂点数である。
  *   すなわち「任意の 7 頂点部分集合が K_3 を含む n 頂点グラフ」の
  *   クリーク数の最小値が h(n) である。
@@ -14,7 +14,13 @@
  *     f(k) = max { n : |V(G)| = n, omega(G) <= k, alpha_tri(G) <= 6 なる G が存在 }
  *   と定める。
  *
- * 【本プログラムで用いる数学的事実とその完全証明】
+ *   f_5(k) は上式の 6 を 5 に替えたもの。いずれも 1 頂点で実現でき、
+ *   十分大きなグラフは Ramsey の定理により K_{k+1} または独立な 7 点を
+ *   含むので有限である。以下の具体的な上界には一般の Ramsey 数は不要。
+ *
+ * 【数学的な帰着と有限検査の根拠】
+ *   計算機援用証明。非存在の結論には全対象の列挙と CaDiCaL の UNSAT 判定を
+ *   用いる。SAT ソルバーの証明書を別途検証する機能はない。
  *
  * ----------------------------------------------------------------------------
  * [命題 1] 単調性: 任意の n >= 1 に対し h(n) <= h(n + 1).
@@ -47,8 +53,8 @@
  *   (1) R(3,3) <= 6:
  *       6 頂点グラフ G の任意の 1 頂点 v をとる。残り 5 頂点は N(v) と非近傍に
  *       分かれるので、鳩の巣原理より |N(v)| >= 3 または |非近傍| >= 3。
- *       |N(v)| >= 3 のとき、N(v) 内に辺があれば v と合わせて K_3、なければ N(v) が I_3。
- *       |非近傍| >= 3 のとき、非近傍内に非辺があれば v と合わせて I_3、なければ非近傍が K_3。
+ *       |N(v)| >= 3 のとき、N(v) 内に辺があれば v と合わせて K_3、なければ N(v) が I_3 を含む。
+ *       |非近傍| >= 3 のとき、非近傍内に非辺があれば v と合わせて I_3、なければ非近傍が K_3 を含む。
  *   (2) R(3,4) <= 9:
  *       9 頂点グラフ G が K_3-free かつ I_4-free と仮定する。
  *       任意の頂点 v に対し、N(v) は辺を含まない（含むと K_3）ので独立集合であり、
@@ -69,12 +75,15 @@
  * ----------------------------------------------------------------------------
  * (証明)
  *   (4a) まず f_5(3) <= 9（n = 10, K_4-free, alpha_tri(G) <= 5 のグラフは非存在）を示す。
- *        そのようなグラフ G が存在すると仮定する。任意の頂点 v の近傍 N(v) は
- *        K_4 を含まないため K_3-free であり、alpha_tri(G) <= 5 より deg(v) = |N(v)| <= 5。
+ *        そのようなグラフ G が存在すると仮定する。G は K_4-free なので、任意の頂点 v の
+ *        近傍 N(v) に三角形があれば v と合わせて K_4 となり矛盾する。
+ *        よって N(v) は K_3-free であり、alpha_tri(G) <= 5 より deg(v) = |N(v)| <= 5。
  *        最小次数 d_0 = delta(G) in {0, 1, 2, 3, 4, 5} をとる頂点 0 を固定すると、
  *        G[N(0)] は d_0 頂点の K_3-free グラフであり、全頂点 u について d_0 <= deg(u) <= 5。
  *        d_0 = 0..5 の K_3-free グラフの全同型類（28 類）に対し SAT (CaDiCaL) で
  *        UNSAT を示せば f_5(3) <= 9 が従う。
+ *        三角形なしの条件は頂点削除で保たれる。小さい代表に対し新頂点の
+ *        隣接先として全独立集合を試せば、頂点を 1 個削った操作の逆を尽くせる。
  *   (4b) 次に n = 13, K_4-free, alpha_tri(G) <= 6 のグラフ G が存在すると仮定する。
  *        任意の頂点 v の近傍 N(v) は K_3-free なので alpha_tri(G) <= 6 より deg(v) <= 6。
  *        また非近傍 U = V \ ({v} U N(v)) は K_4-free かつ alpha_tri(G[U]) <= 5 である
@@ -109,14 +118,17 @@
  *        - H の 3 条件（K_4-free, I_4-free, alpha_tri <= 6）はすべて誘導部分グラフに
  *          遺伝するため、d = 1 から 1 頂点拡張＋nauty 正準化を繰り返すことで
  *          d = 4..12 の全同型類（20,151 類）を漏れなく列挙できる。
+ *          実際、最後の頂点を削ったグラフを前段の代表に写し、その写像で
+ *          隣接先も移せる。全ての隣接先を試し、新頂点を含む違反だけを除けばよい。
  *        - 対称性除去の健全性: 頂点 0 および H = {1..d} の辺を固定したとき、
  *          R = {d+1..17} の任意の頂点置換は 0 との非隣接および H 内部の辺を保つ。
  *          よって各 w in R の H への隣接ベクトル (e(w,1), ..., e(w,d)) が辞書式降順に
  *          並ぶように番号付けを制限しても一般性を失わない。
- *        - SAT + CEGAR の健全性: 符号化する全節（K_5-free, I_4-free, 最大次数 <= d,
+ *        - SAT + CEGAR の健全性: グラフに課す条件（K_5-free, I_4-free, 最大次数 <= d,
  *          H 内の三角形なし 6 集合 S_6 と w in R の組 S_6 U {w} が三角形を含む条件、
  *          および反例モデルから抽出した三角形なし 7 集合に三角形を要求する遅延節）は
- *          すべて G が満たすべき必要条件である。よって全 20,151 類が UNSAT ならば
+ *          すべて必要条件であり、対称性の条件を満たすように頂点を並べ替えられる。
+ *          補助変数への拡張は各符号化のコメントに示す。全 20,151 類が UNSAT ならば
  *          n = 18 のグラフは存在せず、f(4) <= 17 すなわち h(18) >= 5 が従う。     (Q.E.D.)
  *
  * ----------------------------------------------------------------------------
@@ -134,7 +146,10 @@
  *         ・特殊頂点 x と通常頂点 Y_i: 大文字化した文字が異なる (upper(x) != Y)
  *         ・特殊頂点同士: ab, cd の 2 辺のみ
  *       全 C(24,6)=134596 組に K_6 なし、全 C(24,7)=346104 組に K_3 あり。
- *   以上をすべてプログラム内で直接総当たり検証する。
+ *       各通常点の次数は同文字 2、同側異文字 3、異側 8、特殊点 3 の計 16。
+ *       各特殊点の次数も 15 + 1 = 16 なので、辺は 24 * 16 / 2 = 192 本。
+ *   全ての (k+1) 点集合と 7 点集合を直接検査する。より大きなクリークも
+ *   K_{k+1} を含むので、K_{k+1} がなければ omega <= k である。
  *
  * ----------------------------------------------------------------------------
  * [結論] 命題 1, 2, 4, 5, 6 より:
@@ -145,12 +160,15 @@
  * ============================================================================
  *
  * 【コンパイル方法 (macOS / Homebrew の nauty & CaDiCaL を使用)】
- *   cc -O3 -Wall -Wextra -I/opt/homebrew/include -o compute_h_1_24 compute_h_1_24.c \
- *      /opt/homebrew/lib/libnautyTL1.a /opt/homebrew/lib/libcadical.a -lc++ -lpthread -lm
+ *   /usr/bin/xcrun --sdk macosx clang -std=c17 -O3 -Wall -Wextra -Wpedantic \
+ *     -Wconversion -Wshadow -Werror -isystem /opt/homebrew/include 404139_01.c \
+ *     /opt/homebrew/lib/libnautyTL1.a /opt/homebrew/lib/libcadical.a \
+ *     -lc++ -pthread -lm -o 404139_01
  *
- * 【実行方法】
- *   ./compute_h_1_24 [threads]          # 全証明を最初から実行し h(1)..h(24) を出力 (8スレッドで約10分)
- *   ./compute_h_1_24 --quick [threads]  # W12/W17/W24 総当たり + f(3)<=12 完全証明 + n=18 近傍列挙・一部検証 (約15秒)
+ * 【実行方法】threads は 1..32 の整数（省略時 8）。
+ *   ./404139_01 [threads]          全検査が成功した場合のみ h(1)..h(24) を出力。
+ *   ./404139_01 --quick [threads]  上界と h(1)..h(17) を検証。18 頂点のうち
+ *       d=8..11 の SAT 判定を省くため、18..24 は上下界だけを表示する。
  */
 
 #include <stdio.h>
@@ -161,17 +179,58 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <time.h>
+#include <errno.h>
+#include <limits.h>
 
 #define MAXN 16
 #include <nauty/nauty.h>
 #include <ccadical.h>
 
 #define MAX_V 28
+#define MAX_THREADS 32
+#define MAX_H 12
+#define MAX_H_EDGES (MAX_H * (MAX_H - 1) / 2)
+
+_Static_assert(UINT_MAX >= 0xffffffffu, "need at least 32-bit unsigned int");
+_Static_assert(MAX_H + 1 <= MAXN && MAXN <= 16, "neighborhood mask size");
+
+/* 異常時は証明未完了。特に join 失敗時は実行中のワーカーが共有領域を
+ * 参照し得るので、呼出元に戻ったりメモリを解放したりせずプロセスを終了する。 */
+static _Noreturn void fail(const char *message) {
+    fprintf(stderr, "ERROR: %s\n", message);
+    fflush(stderr);
+    _Exit(EXIT_FAILURE);
+}
+
+static void *checked_calloc(size_t count, size_t width) {
+    if (!width || !count || count > SIZE_MAX / width) fail("invalid allocation size");
+    void *p = calloc(count, width);
+    if (!p) fail("calloc failed");
+    return p;
+}
+
+static size_t doubled(size_t n) {
+    if (!n || n > SIZE_MAX / 2) fail("capacity overflow");
+    return 2 * n;
+}
+
+static void run_workers(int nt, void *(*worker)(void *), void *shared) {
+    if (nt < 1 || nt > MAX_THREADS) fail("invalid worker count");
+    pthread_t th[MAX_THREADS];
+    for (int i = 0; i < nt; ++i)
+        if (pthread_create(&th[i], NULL, worker, shared) != 0)
+            fail("pthread_create failed");
+    for (int i = 0; i < nt; ++i) {
+        void *result = NULL;
+        if (pthread_join(th[i], &result) != 0 || result != NULL)
+            fail("worker did not finish normally");
+    }
+}
 
 static double now_sec(void) {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ts.tv_sec + ts.tv_nsec * 1e-9;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) fail("clock_gettime failed");
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
 /* ============================================================================
@@ -182,14 +241,22 @@ static bool brute_verify_witness(int n, const uint32_t *adj, int k_max,
                                  long long *out_edges, long long *out_kclique,
                                  long long *out_kplus1, long long *out_tf7,
                                  long long *out_total7) {
+    if (n < 7 || n > 24 || k_max < 1 || k_max > 5) fail("witness range");
     long long edges = 0;
-    for (int i = 0; i < n; i++) edges += __builtin_popcount(adj[i]);
+    for (int i = 0; i < n; i++) {
+        if ((adj[i] >> n) || (adj[i] & (1u << i))) fail("invalid adjacency mask");
+        for (int j = 0; j < i; ++j)
+            if (((adj[i] >> j) & 1u) != ((adj[j] >> i) & 1u)) fail("asymmetric edge");
+        edges += __builtin_popcount(adj[i]);
+    }
     edges /= 2;
 
     /* 全 (k_max+1)-部分集合および k_max-部分集合のクリーク数を総当たり計測 */
     long long ck = 0, ck1 = 0;
     int comb[8];
-    /* 汎用再帰で全 r-部分集合を列挙してクリーク判定 */
+    /* 増加列の右端から繰り上げ可能な位置を探し、後続を最小に戻す。
+     * これで全 r-部分集合を辞書順に 1 回ずつ列挙する。r <= 7、各個数は
+     * 高々 C(24,7) = 346104。三角形は最小の 2 頂点と共通近傍で検出できる。 */
     /* r = k_max + 1 */
     {
         int r = k_max + 1;
@@ -291,7 +358,8 @@ static bool verify_all_witnesses(void) {
         adj12[v] |= (1u << u);
     }
     long long e, ck, ck1, tf7, tot7;
-    if (!brute_verify_witness(12, adj12, 3, &e, &ck, &ck1, &tf7, &tot7)) {
+    if (!brute_verify_witness(12, adj12, 3, &e, &ck, &ck1, &tf7, &tot7) ||
+        e != 33 || ck == 0 || tot7 != 792) {
         fprintf(stderr, "ERROR: W_12 verification failed!\n");
         return false;
     }
@@ -322,7 +390,8 @@ static bool verify_all_witnesses(void) {
         adj17[u] |= (1u << v);
         adj17[v] |= (1u << u);
     }
-    if (!brute_verify_witness(17, adj17, 4, &e, &ck, &ck1, &tf7, &tot7)) {
+    if (!brute_verify_witness(17, adj17, 4, &e, &ck, &ck1, &tf7, &tot7) ||
+        e != 84 || ck == 0 || tot7 != 19448) {
         fprintf(stderr, "ERROR: W_17 verification failed!\n");
         return false;
     }
@@ -364,7 +433,10 @@ static bool verify_all_witnesses(void) {
             }
         }
     }
-    if (!brute_verify_witness(24, adj24, 5, &e, &ck, &ck1, &tf7, &tot7)) {
+    for (int u = 0; u < 24; ++u)
+        if (__builtin_popcount(adj24[u]) != 16) fail("W_24 degree mismatch");
+    if (!brute_verify_witness(24, adj24, 5, &e, &ck, &ck1, &tf7, &tot7) ||
+        e != 192 || ck == 0 || tot7 != 346104) {
         fprintf(stderr, "ERROR: W_24 verification failed!\n");
         return false;
     }
@@ -385,18 +457,28 @@ typedef struct {
     uint16_t adj[16];
 } SmallGraph;
 
+static void grow_graphs(SmallGraph **array, size_t *cap) {
+    size_t larger = doubled(*cap);
+    if (larger > SIZE_MAX / sizeof(SmallGraph)) fail("graph array too large");
+    SmallGraph *p = realloc(*array, larger * sizeof(SmallGraph));
+    if (!p) fail("realloc failed");
+    *array = p;
+    *cap = larger;
+}
+
 typedef struct {
     uint64_t lo;
     uint64_t hi;
 } CanonKey;
 
 static CanonKey canonical_key(int n, const uint16_t *adj, uint16_t *canon_adj_out) {
+    if (n < 1 || n > MAX_H + 1) fail("canonical graph range");
     int m = SETWORDSNEEDED(n);
     graph g[MAXN * MAXM];
     graph cg[MAXN * MAXM];
     int lab[MAXN], ptn[MAXN], orbits[MAXN];
     DEFAULTOPTIONS_GRAPH(options);
-    statsblk stats;
+    statsblk stats = {0};
     options.getcanon = TRUE;
 
     EMPTYGRAPH(g, m, n);
@@ -407,6 +489,9 @@ static CanonKey canonical_key(int n, const uint16_t *adj, uint16_t *canon_adj_ou
     }
     densenauty(g, lab, ptn, orbits, &options, &stats, m, n, cg);
 
+    if (stats.errstatus != 0) fail("nauty canonicalization failed");
+    /* 同じ頂点数の中で比較する。上三角は高々 C(13,2)=78 ビットで、
+     * 2 語に全て保存し、ハッシュが一致しても必ず両方の語を比較する。 */
     uint16_t cadj[16] = {0};
     CanonKey k = {0, 0};
     int bpos = 0;
@@ -434,20 +519,20 @@ typedef struct {
 } KeySet;
 
 static uint64_t hash_key(CanonKey k) {
-    uint64_t h = k.lo ^ (k.hi * 0x9E3779B97F4A7C15ULL);
-    h ^= h >> 30;
-    h *= 0xBF58476D1CE4E5B9ULL;
-    h ^= h >> 27;
-    h *= 0x94D049BB133111EBULL;
-    h ^= h >> 31;
+    /* 32 ビットに折り畳んでから 64 ビットで乗算し、各積の下位 32 ビットを使う。
+     * 各因子は 2^32 未満なので乗算はオーバーフローしない。 */
+    uint64_t h = (k.lo ^ (k.lo >> 32) ^ k.hi) & UINT32_MAX;
+    h = ((h ^ (h >> 16)) * UINT64_C(0x7feb352d)) & UINT32_MAX;
+    h = ((h ^ (h >> 15)) * UINT64_C(0x846ca68b)) & UINT32_MAX;
+    h ^= h >> 16;
     return h;
 }
 
 static void ks_init(KeySet *ks, size_t cap) {
     ks->cap = cap;
     ks->size = 0;
-    ks->keys = (CanonKey *)calloc(cap, sizeof(CanonKey));
-    ks->used = (bool *)calloc(cap, sizeof(bool));
+    ks->keys = checked_calloc(cap, sizeof(CanonKey));
+    ks->used = checked_calloc(cap, sizeof(bool));
 }
 
 static void ks_free(KeySet *ks) {
@@ -456,10 +541,10 @@ static void ks_free(KeySet *ks) {
 }
 
 static bool ks_insert(KeySet *ks, CanonKey k) {
-    if (ks->size * 2 >= ks->cap) {
-        size_t ncap = ks->cap * 2;
-        CanonKey *nkeys = (CanonKey *)calloc(ncap, sizeof(CanonKey));
-        bool *nused = (bool *)calloc(ncap, sizeof(bool));
+    if (ks->size >= ks->cap / 2) {
+        size_t ncap = doubled(ks->cap);
+        CanonKey *nkeys = checked_calloc(ncap, sizeof(CanonKey));
+        bool *nused = checked_calloc(ncap, sizeof(bool));
         for (size_t i = 0; i < ks->cap; i++) {
             if (ks->used[i]) {
                 size_t idx = hash_key(ks->keys[i]) & (ncap - 1);
@@ -525,6 +610,10 @@ static bool has_i3_u16(const uint16_t *adj, uint16_t mask) {
     return false;
 }
 
+/* 三角形なしの選択済み集合 cur_mask に単独で加えられる点を cand とする。
+ * x を加えたとき新たに除くのは、x と隣接し、かつ x と cur_mask に共通の
+ * 隣接先を持つ点だけ。残りを昇順に選ぶので漏れも重複もない。
+ * collect_tf6_H_rec と collect_tf7_rec も同じ更新を使う。 */
 static bool has_tf7_with_v_rec(const uint16_t *adj, uint16_t cur_mask, uint16_t cand, int need) {
     if (need == 1) return cand != 0;
     if (__builtin_popcount(cand) < need) return false;
@@ -539,22 +628,23 @@ static bool has_tf7_with_v_rec(const uint16_t *adj, uint16_t cur_mask, uint16_t 
             kill |= adj[z];
         }
         uint16_t next_cand = cand & ~(adj[x] & kill);
-        if (has_tf7_with_v_rec(adj, cur_mask | (1u << x), next_cand, need - 1)) return true;
+        if (has_tf7_with_v_rec(adj, (uint16_t)(cur_mask | (1u << x)), next_cand, need - 1)) return true;
     }
     return false;
 }
 
 static bool has_tf7_with_v(int n, const uint16_t *adj, int v) {
     if (n < 7) return false;
-    uint16_t cur_mask = (1u << v);
+    uint16_t cur_mask = (uint16_t)(1u << v);
     uint16_t cand = ((1u << n) - 1u) & ~cur_mask;
     return has_tf7_with_v_rec(adj, cur_mask, cand, 6);
 }
 
 /* K_3-free グラフを min_d..max_d で列挙 (命題 4 用) */
 static SmallGraph *enumerate_triangle_free(int min_d, int max_d, size_t *out_cnt) {
+    if (min_d < 0 || min_d > max_d || max_d > 6) fail("triangle-free range");
     size_t res_cap = 256, res_cnt = 0;
-    SmallGraph *res = (SmallGraph *)malloc(res_cap * sizeof(SmallGraph));
+    SmallGraph *res = checked_calloc(res_cap, sizeof(SmallGraph));
 
     if (min_d == 0) {
         SmallGraph g;
@@ -563,7 +653,7 @@ static SmallGraph *enumerate_triangle_free(int min_d, int max_d, size_t *out_cnt
         res[res_cnt++] = g;
     }
 
-    SmallGraph *cur = (SmallGraph *)calloc(1, sizeof(SmallGraph));
+    SmallGraph *cur = checked_calloc(1, sizeof(SmallGraph));
     cur[0].n = 1;
     size_t cur_cnt = 1;
     if (min_d <= 1 && max_d >= 1) {
@@ -574,9 +664,9 @@ static SmallGraph *enumerate_triangle_free(int min_d, int max_d, size_t *out_cnt
         KeySet ks;
         ks_init(&ks, 1 << 10);
         size_t nxt_cap = 256, nxt_cnt = 0;
-        SmallGraph *nxt = (SmallGraph *)malloc(nxt_cap * sizeof(SmallGraph));
+        SmallGraph *nxt = checked_calloc(nxt_cap, sizeof(SmallGraph));
         int prev_n = d - 1;
-        uint16_t full_prev = (1u << prev_n) - 1u;
+        uint16_t full_prev = (uint16_t)((1u << prev_n) - 1u);
 
         for (size_t gi = 0; gi < cur_cnt; gi++) {
             for (uint16_t S = 0; S <= full_prev; S++) {
@@ -594,10 +684,7 @@ static SmallGraph *enumerate_triangle_free(int min_d, int max_d, size_t *out_cnt
                 uint16_t cadj[16];
                 CanonKey key = canonical_key(d, nadj, cadj);
                 if (ks_insert(&ks, key)) {
-                    if (nxt_cnt == nxt_cap) {
-                        nxt_cap *= 2;
-                        nxt = (SmallGraph *)realloc(nxt, nxt_cap * sizeof(SmallGraph));
-                    }
+                    if (nxt_cnt == nxt_cap) grow_graphs(&nxt, &nxt_cap);
                     nxt[nxt_cnt].n = d;
                     memcpy(nxt[nxt_cnt].adj, cadj, sizeof(cadj));
                     nxt_cnt++;
@@ -605,10 +692,7 @@ static SmallGraph *enumerate_triangle_free(int min_d, int max_d, size_t *out_cnt
             }
         }
         if (d >= min_d) {
-            while (res_cnt + nxt_cnt > res_cap) {
-                res_cap *= 2;
-                res = (SmallGraph *)realloc(res, res_cap * sizeof(SmallGraph));
-            }
+            while (nxt_cnt > res_cap - res_cnt) grow_graphs(&res, &res_cap);
             memcpy(res + res_cnt, nxt, nxt_cnt * sizeof(SmallGraph));
             res_cnt += nxt_cnt;
         }
@@ -626,9 +710,9 @@ static SmallGraph *enumerate_triangle_free(int min_d, int max_d, size_t *out_cnt
 static SmallGraph *enumerate_n18_nbhds(size_t *out_cnt, size_t counts_by_d[16]) {
     memset(counts_by_d, 0, 16 * sizeof(size_t));
     size_t res_cap = 25000, res_cnt = 0;
-    SmallGraph *res = (SmallGraph *)malloc(res_cap * sizeof(SmallGraph));
+    SmallGraph *res = checked_calloc(res_cap, sizeof(SmallGraph));
 
-    SmallGraph *cur = (SmallGraph *)calloc(1, sizeof(SmallGraph));
+    SmallGraph *cur = checked_calloc(1, sizeof(SmallGraph));
     cur[0].n = 1;
     size_t cur_cnt = 1;
 
@@ -636,9 +720,9 @@ static SmallGraph *enumerate_n18_nbhds(size_t *out_cnt, size_t counts_by_d[16]) 
         KeySet ks;
         ks_init(&ks, 1 << 14);
         size_t nxt_cap = 1024, nxt_cnt = 0;
-        SmallGraph *nxt = (SmallGraph *)malloc(nxt_cap * sizeof(SmallGraph));
+        SmallGraph *nxt = checked_calloc(nxt_cap, sizeof(SmallGraph));
         int prev_n = d - 1;
-        uint16_t full_prev = (1u << prev_n) - 1u;
+        uint16_t full_prev = (uint16_t)((1u << prev_n) - 1u);
 
         for (size_t gi = 0; gi < cur_cnt; gi++) {
             const SmallGraph *g = &cur[gi];
@@ -659,10 +743,7 @@ static SmallGraph *enumerate_n18_nbhds(size_t *out_cnt, size_t counts_by_d[16]) 
                 uint16_t cadj[16];
                 CanonKey key = canonical_key(d, nadj, cadj);
                 if (ks_insert(&ks, key)) {
-                    if (nxt_cnt == nxt_cap) {
-                        nxt_cap *= 2;
-                        nxt = (SmallGraph *)realloc(nxt, nxt_cap * sizeof(SmallGraph));
-                    }
+                    if (nxt_cnt == nxt_cap) grow_graphs(&nxt, &nxt_cap);
                     nxt[nxt_cnt].n = d;
                     memcpy(nxt[nxt_cnt].adj, cadj, sizeof(cadj));
                     nxt_cnt++;
@@ -671,10 +752,7 @@ static SmallGraph *enumerate_n18_nbhds(size_t *out_cnt, size_t counts_by_d[16]) 
         }
         counts_by_d[d] = nxt_cnt;
         if (d >= 4 && d <= 12) {
-            while (res_cnt + nxt_cnt > res_cap) {
-                res_cap *= 2;
-                res = (SmallGraph *)realloc(res, res_cap * sizeof(SmallGraph));
-            }
+            while (nxt_cnt > res_cap - res_cnt) grow_graphs(&res, &res_cap);
             memcpy(res + res_cnt, nxt, nxt_cnt * sizeof(SmallGraph));
             res_cnt += nxt_cnt;
         }
@@ -692,6 +770,30 @@ static SmallGraph *enumerate_n18_nbhds(size_t *out_cnt, size_t counts_by_d[16]) 
  * 3. SAT 補助関数 (CaDiCaL)
  * ============================================================================ */
 
+/* SAT の頂点は最大 18 個。変数は辺 153、三角形 816、各頂点の次数用に
+ * 高々 2*17*17 個ずつ、pvar は 13*66 個、辞書順用に 13*12 個を
+ * 見込んでも合計 13000 未満で int に収まる。遅延節の件数は 1 類あたり
+ * 18 点で高々 C(18,7)=31824、13 点以下では 2^13 以下。合計も long long に収まる。 */
+static CCaDiCaL *new_solver(void) {
+    CCaDiCaL *s = ccadical_init();
+    if (!s) fail("CaDiCaL initialization failed");
+    return s;
+}
+
+/* UNKNOWN (0) や想定外の応答ではモデルを読まずに停止する。 */
+static bool is_unsat(CCaDiCaL *s) {
+    int result = ccadical_solve(s);
+    if (result == 20) return true;
+    if (result == 10) return false;
+    fail(result == 0 ? "CaDiCaL returned UNKNOWN" : "invalid CaDiCaL result");
+}
+
+static bool edge_value(CCaDiCaL *s, int var) {
+    int value = ccadical_val(s, var);
+    if (value != var && value != -var) fail("invalid edge assignment");
+    return value > 0;
+}
+
 static inline void add1(CCaDiCaL *s, int a) {
     ccadical_add(s, a); ccadical_add(s, 0);
 }
@@ -702,7 +804,12 @@ static inline void add3(CCaDiCaL *s, int a, int b, int c) {
     ccadical_add(s, a); ccadical_add(s, b); ccadical_add(s, c); ccadical_add(s, 0);
 }
 
-/* Sinz の逐次カウンタ符号化: lits[0..m-1] のうち真となるものが cap 個以下 */
+/* 真のリテラル数を cap 以下にする。cap=0 は全否定、1 は全対の同時成立を禁止。
+ * cap>=2 では Sinz の逐次カウンタを使う。先頭 i+1 個に真が j+1 個以上あれば
+ * sv[i][j] が強制される。直前の個数の引き継ぎと、今回の真による 1 増加から
+ * 帰納的に従う。直前までに cap 個あれば次の真を禁止するので超過できない。
+ * 逆に cap 以下なら、各 sv をこの個数条件の真偽通りにすれば全節を満たす。
+ * 負のリテラルを数えれば次数の下限も同様に表せる。 */
 static void add_at_most_k(CCaDiCaL *s, const int *lits, int m, int cap, int *next_var) {
     if (cap >= m) return;
     if (cap < 0) { ccadical_add(s, 0); return; }
@@ -734,7 +841,9 @@ static void add_at_most_k(CCaDiCaL *s, const int *lits, int m, int cap, int *nex
     add2(s, -lits[m - 1], -sv[m - 2][cap - 1]);
 }
 
-/* 辞書式順序制約: ビット列 a[0..len-1] >=_lex b[0..len-1] */
+/* 辞書式降順 a >= b。先頭から等しい間は節が cur_eq を真に強制する。
+ * よって最初の相違が (0,1) なら拒否される。逆に a >= b なら cur_eq を
+ * そこまでの接頭辞が等しいときだけ真にすれば全節を満たす。同じ行も許す。 */
 static void add_lex_geq(CCaDiCaL *s, const int *a, const int *b, int len, int *next_var) {
     if (len <= 0) return;
     int prev_eq = 0;
@@ -759,6 +868,14 @@ static void add_lex_geq(CCaDiCaL *s, const int *a, const int *b, int len, int *n
  * 4. 命題 4 の証明: f_5(3) <= 9 (n=10, no tf-6) および f(3) <= 12 (n=13, no tf-7)
  * ============================================================================ */
 
+/* 遅延節の妥当性（両方の SAT 探索に共通）。
+ * 三角形変数 t には t => 3 辺が存在、という片方向だけを課す。
+ * 対象集合の t の論理和が真なら実際に三角形がある。逆に条件を満たすグラフは
+ * 各 t を三角形の有無通りに設定できる。従って逆向きの節は不要。
+ * 違反集合への追加節は現在の辺配置を排除し、正しいグラフは一つも除かない。
+ * 同じ違反集合は再び選ばれず、対象集合は有限なのでこの反復は有限である。
+ * find_tf_dfs は既選択点の中で新点の隣接先が辺を持たないときだけ追加する。
+ * 三角形のない集合はどの部分集合も三角形がないので、昇順の探索で全てを網羅する。 */
 static bool find_tf_dfs(int n, const uint32_t *adj, int start, int target,
                         int *cur, int cur_len, uint32_t cur_mask) {
     if (cur_len == target) return true;
@@ -786,6 +903,7 @@ typedef struct {
     const SmallGraph *cases;
     size_t num_cases;
     atomic_size_t next_idx;
+    atomic_size_t done;
     atomic_int sat_found;
     atomic_llong total_cuts;
 } F3Shared;
@@ -805,7 +923,7 @@ static int solve_f3_case(int n, int tf, int max_deg, const SmallGraph *H, long l
             for (int c = b + 1; c < n; c++)
                 tvar[a][b][c] = ++nv;
 
-    CCaDiCaL *s = ccadical_init();
+    CCaDiCaL *s = new_solver();
     int next_var = nv + 1;
 
     for (int a = 0; a < n; a++)
@@ -847,8 +965,7 @@ static int solve_f3_case(int n, int tf, int max_deg, const SmallGraph *H, long l
 
     long long cuts = 0;
     while (1) {
-        int res = ccadical_solve(s);
-        if (res == 20) {
+        if (is_unsat(s)) {
             ccadical_release(s);
             *out_cuts = cuts;
             return 0; /* UNSAT */
@@ -856,7 +973,7 @@ static int solve_f3_case(int n, int tf, int max_deg, const SmallGraph *H, long l
         uint32_t adj[MAX_V] = {0};
         for (int i = 0; i < n; i++)
             for (int j = i + 1; j < n; j++)
-                if (ccadical_val(s, evar[i][j]) > 0) {
+                if (edge_value(s, evar[i][j])) {
                     adj[i] |= (1u << j);
                     adj[j] |= (1u << i);
                 }
@@ -897,6 +1014,7 @@ static void *f3_worker(void *arg) {
             break;
         }
         atomic_fetch_add(&sh->total_cuts, cuts);
+        atomic_fetch_add(&sh->done, 1);
     }
     return NULL;
 }
@@ -906,18 +1024,19 @@ static bool prove_k4_free_unsat(int n, int tf_forbid, int min_d0, int threads) {
     size_t num_cases = 0;
     SmallGraph *cases = enumerate_triangle_free(min_d0, tf_forbid - 1, &num_cases);
 
+    /* 件数は列挙漏れを検知するための照合値。判定は全代表について実行する。 */
+    if (!((n == 10 && tf_forbid == 6 && min_d0 == 0 && num_cases == 28) ||
+          (n == 13 && tf_forbid == 7 && min_d0 == 3 && num_cases == 62)))
+        fail("unexpected triangle-free neighborhood count");
     F3Shared sh = {
         .n = n, .tf_forbid = tf_forbid, .max_deg = tf_forbid - 1,
         .cases = cases, .num_cases = num_cases,
-        .next_idx = 0, .sat_found = 0, .total_cuts = 0
+        .next_idx = 0, .done = 0, .sat_found = 0, .total_cuts = 0
     };
-    int nt = (threads < (int)num_cases) ? threads : (int)num_cases;
-    if (nt > 32) nt = 32;
-    pthread_t th[32];
-    for (int i = 0; i < nt; i++) pthread_create(&th[i], NULL, f3_worker, &sh);
-    for (int i = 0; i < nt; i++) pthread_join(th[i], NULL);
-
-    bool ok = (atomic_load(&sh.sat_found) == 0);
+    int nt = threads < (int)num_cases ? threads : (int)num_cases;
+    run_workers(nt, f3_worker, &sh);
+    bool ok = atomic_load(&sh.sat_found) == 0;
+    if (ok && atomic_load(&sh.done) != num_cases) fail("incomplete K4-free search");
     printf("  n=%d, K_4-free, alpha_tri<=%d (d0=%d..%d, %zu 類): %s (cuts=%lld, %.2fs)\n",
            n, tf_forbid - 1, min_d0, tf_forbid - 1, num_cases,
            ok ? "全件 UNSAT" : "SAT (反例発見!)",
@@ -938,7 +1057,7 @@ static void collect_tf6_H_rec(const uint16_t *adj, uint16_t cur_mask, uint16_t c
         while (cand && *cnt < max_out) {
             int x = __builtin_ctz(cand);
             cand &= cand - 1;
-            out[(*cnt)++] = cur_mask | (1u << x);
+            out[(*cnt)++] = (uint16_t)(cur_mask | (1u << x));
         }
         return;
     }
@@ -953,7 +1072,7 @@ static void collect_tf6_H_rec(const uint16_t *adj, uint16_t cur_mask, uint16_t c
             nb &= nb - 1;
             kill |= adj[z];
         }
-        collect_tf6_H_rec(adj, cur_mask | (1u << x), cand & ~(adj[x] & kill), need - 1, out, cnt, max_out);
+        collect_tf6_H_rec(adj, (uint16_t)(cur_mask | (1u << x)), cand & ~(adj[x] & kill), need - 1, out, cnt, max_out);
     }
 }
 
@@ -988,6 +1107,7 @@ static void collect_tf7_rec(const uint32_t *adj, uint32_t cur_mask, uint32_t can
 
 static int solve_n18_case(int n, const SmallGraph *H, long long *out_cuts) {
     int d = H->n;
+    if ((n != 17 && n != 18) || d < 4 || d > MAX_H) fail("neighborhood size");
     int r = n - 1 - d;
 
     int evar[MAX_V][MAX_V];
@@ -997,14 +1117,14 @@ static int solve_n18_case(int n, const SmallGraph *H, long long *out_cuts) {
         for (int j = i + 1; j < n; j++)
             evar[i][j] = evar[j][i] = ++nv;
 
-    CCaDiCaL *s = ccadical_init();
+    CCaDiCaL *s = new_solver();
     int next_var = nv + 1;
 
     /* 頂点 0 の近傍 H = {1..d}、非近傍 R = {d+1..n-1} を固定 */
     for (int u = 1; u <= d; u++) add1(s, evar[0][u]);
     for (int w = d + 1; w < n; w++) add1(s, -evar[0][w]);
 
-    int hedg_u[64], hedg_v[64], n_hedg = 0;
+    int hedg_u[MAX_H_EDGES], hedg_v[MAX_H_EDGES], n_hedg = 0;
     for (int i = 0; i < d; i++) {
         for (int j = i + 1; j < d; j++) {
             if ((H->adj[i] >> j) & 1u) {
@@ -1041,7 +1161,8 @@ static int solve_n18_case(int n, const SmallGraph *H, long long *out_cuts) {
                     ccadical_add(s, evar[w1][w2]);    ccadical_add(s, 0);
                 }
 
-    /* K_5-free: H U R にまたがる全 4 パターン (3+2, 2+3, 1+4, 0+5) */
+    /* H は K_4-free なので K_5 は中心を含めず、H からは高々 3 点。
+     * H と R からの個数 (3+2, 2+3, 1+4, 0+5) ごとに全辺の同時成立を禁じる。 */
     for (int a = 0; a < d; a++)
         for (int b = a + 1; b < d; b++) if ((H->adj[a] >> b) & 1u)
             for (int c = b + 1; c < d; c++) if (((H->adj[a] >> c) & 1u) && ((H->adj[b] >> c) & 1u))
@@ -1086,13 +1207,15 @@ static int solve_n18_case(int n, const SmallGraph *H, long long *out_cuts) {
                         ccadical_add(s, 0);
                     }
 
-    /* H 内の三角形なし 6 集合 S_6 と各 w in R の組 S_6 U {w} に三角形を静的強制 */
+    /* H 内の三角形なし 6 点 S と w in R が三角形を持つには、S 内のある辺の
+     * 両端を w が見ることが必要十分。pvar はその 2 辺を要求する片方向の
+     * 含意で十分（t と同じ理由）。S は高々 C(12,6)=924 個、辺は各々高々 15 本。 */
     if (d >= 6) {
         uint16_t tf6s[1024];
         int n_tf6 = 0;
-        collect_tf6_H_rec(H->adj, 0, (1u << d) - 1u, 6, tf6s, &n_tf6, 1024);
+        collect_tf6_H_rec(H->adj, 0, (uint16_t)((1u << d) - 1u), 6, tf6s, &n_tf6, 1024);
         if (n_tf6 > 0) {
-            int pvar[16][64];
+            int pvar[16][MAX_H_EDGES];
             for (int wi = 0; wi < r; wi++) {
                 int w = d + 1 + wi;
                 for (int e = 0; e < n_hedg; e++) {
@@ -1145,8 +1268,7 @@ static int solve_n18_case(int n, const SmallGraph *H, long long *out_cuts) {
     long long cuts = 0;
 
     while (1) {
-        int res = ccadical_solve(s);
-        if (res == 20) {
+        if (is_unsat(s)) {
             ccadical_release(s);
             *out_cuts = cuts;
             return 0; /* UNSAT */
@@ -1154,10 +1276,12 @@ static int solve_n18_case(int n, const SmallGraph *H, long long *out_cuts) {
         uint32_t adj[MAX_V] = {0};
         for (int i = 0; i < n; i++)
             for (int j = i + 1; j < n; j++)
-                if (ccadical_val(s, evar[i][j]) > 0) {
+                if (edge_value(s, evar[i][j])) {
                     adj[i] |= (1u << j);
                     adj[j] |= (1u << i);
                 }
+        /* 16 は 1 回に追加する件数の上限。違反が 1 件でもあれば再度解く。
+         * 0 件のときだけ全探索が終わり、最初の 16 件で検証を打ち切ることはない。 */
         int tfs[16][7], cur[7], ntf = 0;
         collect_tf7_rec(adj, 0, (1u << n) - 1u, 7, cur, 0, tfs, &ntf, 16);
         if (ntf > 0) {
@@ -1226,7 +1350,8 @@ static void *n18_worker(void *arg) {
 }
 
 static bool prove_f4_n18(int threads, bool quick_mode) {
-    printf("[Step 3] f(4) <= 17 (n=18, K_5-free, alpha_tri<=6 の非存在証明: 命題 5)\n");
+    printf("[Step 3] n=18 の近傍別 SAT 検査（命題 5、%s）\n",
+           quick_mode ? "部分検査" : "全件検査");
     double t0 = now_sec();
     size_t total_nbhds = 0;
     size_t counts[16];
@@ -1237,22 +1362,24 @@ static bool prove_f4_n18(int threads, bool quick_mode) {
     printf("\n");
     fflush(stdout);
 
-    if (counts[13] != 0) {
-        fprintf(stderr, "ERROR: unexpected d=13 neighborhood class!\n");
-        free(nbhds);
-        return false;
-    }
+    /* 別実装で照合した各次数の件数を実行時にも確認する。
+     * この表は結果の代用には使わず、実際の列挙との不一致を検出する。 */
+    static const size_t expected[] = {9, 24, 84, 353, 1829, 8753, 8688, 403, 8, 0};
+    for (int d = 4; d <= 13; ++d)
+        if (counts[d] != expected[d - 4]) fail("unexpected neighborhood count by degree");
+    if (total_nbhds != 20151) fail("incomplete neighborhood enumeration");
 
     SmallGraph *run_list = nbhds;
     size_t run_cnt = total_nbhds;
     SmallGraph *subset = NULL;
     if (quick_mode) {
         /* --quick 時は d=4..7 (470類) と d=12 (8類) のみ実行して動作検証 */
-        subset = (SmallGraph *)malloc(total_nbhds * sizeof(SmallGraph));
+        subset = checked_calloc(total_nbhds, sizeof(SmallGraph));
         run_cnt = 0;
         for (size_t i = 0; i < total_nbhds; i++) {
             if (nbhds[i].n <= 7 || nbhds[i].n == 12) subset[run_cnt++] = nbhds[i];
         }
+        if (run_cnt != 478) fail("unexpected quick sample size");
         run_list = subset;
         printf("  [--quick モード] d=4..7 および d=12 (%zu 類) のみ検証します\n", run_cnt);
         fflush(stdout);
@@ -1263,15 +1390,16 @@ static bool prove_f4_n18(int threads, bool quick_mode) {
         .next_idx = 0, .done = 0, .sat_found = 0, .total_cuts = 0,
         .t0 = now_sec()
     };
-    int nt = (threads > 32) ? 32 : threads;
-    pthread_t th[32];
-    for (int i = 0; i < nt; i++) pthread_create(&th[i], NULL, n18_worker, &sh);
-    for (int i = 0; i < nt; i++) pthread_join(th[i], NULL);
-
-    bool ok = (atomic_load(&sh.sat_found) == 0);
-    printf("  結果: %s (%zu 類, total_cuts=%lld, %.2fs)\n\n",
-           ok ? "全件 UNSAT -> f(4) <= 17 (h(18) >= 5)" : "SAT (反例発見!)",
-           run_cnt, (long long)atomic_load(&sh.total_cuts), now_sec() - sh.t0);
+    run_workers(threads, n18_worker, &sh);
+    bool ok = atomic_load(&sh.sat_found) == 0;
+    size_t done = atomic_load(&sh.done);
+    if (ok && done != run_cnt) fail("incomplete n=18 search");
+    const char *status;
+    if (!ok) status = "SAT (反例発見!)";
+    else if (quick_mode) status = "部分検査のみ。h(18) の下界 5 は未検証";
+    else status = "全件 UNSAT -> f(4) <= 17 (h(18) >= 5)";
+    printf("  結果: %s (%zu / %zu 類 UNSAT, total_cuts=%lld, %.2fs)\n\n",
+           status, done, total_nbhds, (long long)atomic_load(&sh.total_cuts), now_sec() - sh.t0);
     fflush(stdout);
     free(subset);
     free(nbhds);
@@ -1279,22 +1407,37 @@ static bool prove_f4_n18(int threads, bool quick_mode) {
 }
 
 /* ============================================================================
- * 6. メイン関数: 全ステップを統合し h(1)..h(24) を出力
+ * 6. メイン関数: 検証できた範囲に限り確定値を出力
  * ============================================================================ */
 
+static int parse_threads(const char *s) {
+    if (!*s || strspn(s, "0123456789") != strlen(s)) return 0;
+    char *end;
+    errno = 0;
+    long value = strtol(s, &end, 10);
+    if (errno || *end || value < 1 || value > MAX_THREADS) return 0;
+    return (int)value;
+}
+
 int main(int argc, char **argv) {
-    bool quick_mode = false;
+    bool quick_mode = false, have_threads = false;
     int threads = 8;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--quick") == 0) quick_mode = true;
-        else threads = atoi(argv[i]);
+        if (!quick_mode && strcmp(argv[i], "--quick") == 0) {
+            quick_mode = true;
+        } else if (!have_threads && (threads = parse_threads(argv[i])) != 0) {
+            have_threads = true;
+        } else {
+            fprintf(stderr, "Usage: %s [--quick] [threads: 1..%d]\n", argv[0], MAX_THREADS);
+            return EXIT_FAILURE;
+        }
     }
-    if (threads < 1) threads = 1;
+    nauty_check(WORDSIZE, SETWORDSNEEDED(MAX_H + 1), MAX_H + 1, NAUTYVERSIONID);
     double t_all = now_sec();
 
     printf("================================================================\n");
-    printf("Erdős Problem #813: h(1)..h(24) 厳密計算 (threads=%d%s)\n",
-           threads, quick_mode ? ", --quick" : "");
+    printf("Erdős Problem #813: %s (threads=%d)\n",
+           quick_mode ? "--quick 部分検査" : "h(1)..h(24) 厳密計算", threads);
     printf("================================================================\n\n");
 
     /* Step 1: 証人 W_12, W_17, W_24 の全数総当たり検証 (命題 6) */
@@ -1306,27 +1449,30 @@ int main(int argc, char **argv) {
     if (!prove_k4_free_unsat(13, 7, 3, threads)) return 1;
     printf("  -> f(3) = 12 (h(13) >= 4) 確定\n\n");
 
-    /* Step 3: f(4) <= 17 の SAT 証明 (命題 5) */
+    /* Step 3: 全件モードのみ f(4) <= 17 を証明 (命題 5) */
     if (!prove_f4_n18(threads, quick_mode)) return 1;
 
-    /* Step 4: 命題 1, 2, 4, 5, 6 より h(1)..h(24) を確定して出力 */
-    int h[25];
-    for (int n = 1; n <= 6; n++)   h[n] = 1; /* 命題 2 */
-    for (int n = 7; n <= 12; n++)  h[n] = 3; /* 命題 1, 2, 6 (W_12) */
-    for (int n = 13; n <= 17; n++) h[n] = 4; /* 命題 1, 4, 6 (W_17) */
-    for (int n = 18; n <= 24; n++) h[n] = 5; /* 命題 1, 5, 6 (W_24) */
+    /* 単調性で区間の左端の下界と右端の上界を伝播する。
+     * 部分検査では命題 5 の結論を一切使用しない。 */
+    const int last = quick_mode ? 17 : 24;
+    int h[25] = {0};
+    for (int n = 1; n <= last; ++n) {
+        int lo = n >= 18 ? 5 : n >= 13 ? 4 : n >= 7 ? 3 : 1;
+        int hi = n <= 6 ? 1 : n <= 12 ? 3 : n <= 17 ? 4 : 5;
+        if (lo != hi) fail("bounds do not agree");
+        h[n] = lo;
+    }
 
     printf("================================================================\n");
-    printf("確定結果%s (総所要時間 %.2fs)\n",
-           quick_mode ? "（※--quick のため n=18 の d=8..11 は省略）" : "",
-           now_sec() - t_all);
-    for (int n = 1; n <= 24; n++) {
-        printf("  h(%2d) = %d\n", n, h[n]);
-    }
-    printf("\nOEIS DATA (n=1..24):\n");
-    for (int n = 1; n <= 24; n++) {
-        printf("%d%s", h[n], (n == 24) ? "\n" : ", ");
+    printf("確定結果 h(1)..h(%d) (総所要時間 %.2fs)\n", last, now_sec() - t_all);
+    for (int n = 1; n <= last; n++) printf("  h(%2d) = %d\n", n, h[n]);
+    if (quick_mode) {
+        printf("18 <= n <= 24 では 4 <= h(n) <= 5（d=8..11 の SAT 検査を省略）\n");
+    } else {
+        printf("\nOEIS DATA (n=1..24):\n");
+        for (int n = 1; n <= last; n++) printf("%d%s", h[n], n == last ? "\n" : ", ");
     }
     printf("================================================================\n");
+    if (fflush(stdout) != 0 || ferror(stdout)) fail("output failed");
     return 0;
 }
