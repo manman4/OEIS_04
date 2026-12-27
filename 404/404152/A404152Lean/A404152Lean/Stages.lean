@@ -5,13 +5,28 @@ entry of the other parity is the new minimum of the second group. -/
 namespace A404152Lean.Cone
 open Finset
 
-abbrev Policy := (ι : Type) → Normalizer ι
+abbrev Policy := ∀ (ι : Type) [Fintype ι], (ι → Row ι) → Normalizer ι
+
+/-- In gap coordinates every integer tuple can be read, without positivity. -/
+def FullRead {ι : Type} (f : ι → Row ι) := ∀ v : ι → ℤ, ∃ x, Reads f x v
+
+theorem full_extend {ι : Type} [DecidableEq ι] {f : ι → Row ι}
+    (h : FullRead f) (a : Option ι) : FullRead (extendRead a f) := by
+  intro v
+  obtain ⟨x,r⟩ := h (fun i => v (some i))
+  refine ⟨appendGap a x (v none),?_⟩
+  have t := append_reads r a (v none)
+  rintro (_ | i)
+  · exact t none
+  · exact t (some i)
 
 structure Stage where
   I : Type
   [idx : Fintype I]
   [dec : DecidableEq I]
   read : I → Row I
+  pos : I → ℕ
+  full : FullRead read
   ones : ReadsOnes read
   anchor : Option I
   last : ∀ i, anchor = some i → ∀ x, read i x = x i
@@ -55,11 +70,13 @@ def startSize (o : Bool) : ℕ := if o then 6 else 5
 noncomputable def start (N : Policy) (n : ℕ) (o : Bool) : Stage where
   I := Fin n
   read := cumulative
+  pos := Fin.val
+  full := fun v => ⟨_,cumulative_reads v⟩
   ones := cumulative_ones
   anchor := none
   last := by simp
   odd := fun _ => o = true
-  output := single (N (Fin n)) (filterFor cumulative (fun _ => o = true))
+  output := single (N (Fin n) cumulative) (filterFor cumulative (fun _ => o = true))
     (maskOf (fun _ => o = true)) (startSize o)
   valid := by
     intro R i
@@ -75,6 +92,8 @@ noncomputable def added (ι : Type) [Fintype ι] [DecidableEq ι] (o : Bool)
 noncomputable def more (N : Policy) (o : Bool) (D : Stage) : Stage where
   I := Option D.I
   read := extendRead D.anchor D.read
+  pos := prepend (Fintype.card D.I) D.pos
+  full := full_extend D.full D.anchor
   ones := extend_ones D.ones D.last
   anchor := some none
   last := by
@@ -86,7 +105,9 @@ noncomputable def more (N : Policy) (o : Bool) (D : Stage) : Stage where
     let f := extendRead D.anchor D.read
     let odd := prepend (o = false) D.odd
     let m := maskOf odd
-    run (N _) (filterFor f odd) (encode f m (added D.I o m)) (expand D.anchor D.output)
+    run (N _ f) (filterFor f odd)
+      (ordered (prepend (Fintype.card D.I) D.pos) false f m (added D.I o m))
+      (expand D.anchor D.output)
   valid := by
     intro R i
     apply run_valid _ i
@@ -97,5 +118,41 @@ noncomputable def more (N : Policy) (o : Bool) (D : Stage) : Stage where
 noncomputable def series (N : Policy) (n : ℕ) (o : Bool) : ℕ → Stage
   | 0 => start N n o
   | k+1 => more N o (series N n o k)
+
+/-- A single coordinate separates the sides even when their sizes agree. -/
+theorem disjoint_equation (D : Stage) {a b : Finset D.I} (ha : a.Nonempty)
+    (h : Disjoint a b) : equation D.read a b ≠ 0 := by
+  obtain ⟨i,hi⟩ := ha
+  have bi := disjoint_left.mp h hi
+  obtain ⟨x,r⟩ := D.full (fun j => if j = i then 1 else 0)
+  intro z
+  have e : equation D.read a b x = 0 := by rw [z]; rfl
+  unfold Reads at r
+  simp [equation_apply,r,hi,bi] at e
+
+theorem positive_equation (D : Stage) {a b : Finset D.I} (ha : a.Nonempty)
+    (h : Disjoint a b) (w : ∀ i, 0 ≤ equation D.read a b (unit i)) :
+    (∃ i, 0 < equation D.read a b (unit i)) ∧
+    ∀ x, Interior x → 0 < equation D.read a b x := by
+  let L := equation D.read a b
+  have expand (x : Point D.I) : L x = ∑ i, x i * L (unit i) := by
+    have t : ∑ i : D.I, x i • unit i = x := by
+      ext j
+      simp [sum_apply,Pi.smul_apply,unit]
+    exact (congrArg L t).symm.trans (by simp [map_sum,map_smul])
+  have pos : ∃ i, 0 < L (unit i) := by
+    by_contra! no
+    apply disjoint_equation D ha h
+    apply LinearMap.ext
+    intro x
+    change L x = 0
+    rw [expand]
+    exact sum_eq_zero fun i _ => by rw [le_antisymm (no i) (w i),mul_zero]
+  refine ⟨pos,fun x p => ?_⟩
+  obtain ⟨i,t⟩ := pos
+  change 0 < L x
+  rw [expand]
+  exact sum_pos' (fun j _ => mul_nonneg (p j).le (w j))
+    ⟨i,mem_univ i,mul_pos (p i) t⟩
 
 end A404152Lean.Cone

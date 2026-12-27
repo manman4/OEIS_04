@@ -24,7 +24,7 @@ theorem start_placed (N : Policy) (card : A.card = n) (p : Positive A)
     fun i => pat _ (by rw [← e]; exact mem_image_of_mem v (mem_univ i))
   have r := cumulative_reads v
   refine ⟨gaps v,v,h,?_,r,j,u,by rw [union_empty]; exact e,?_⟩
-  · exact (single_iff (N _) (filterFor_allowed r u) h j (maskOf_pattern u)
+  · exact (single_iff (N _ cumulative) (filterFor_allowed r u) h j (maskOf_pattern u)
       (startSize o)).mpr (by rw [e]; exact cl)
   · intro i eq
     change (none : Option (Fin n)) = some i at eq
@@ -59,8 +59,8 @@ theorem more_placed (N : Policy) (old : Placed D A T)
     rw [← ew] at cl
     exact cl _ (mem_powersetCard.mpr ⟨image_mono w s,(card_image_of_injective _ jw).trans c⟩)
   refine ⟨y,w,py,?_,rw',jw,bw,?_,?_⟩
-  · exact (next_layer D.anchor D.valid (N _) _ _ (filterFor_allowed rw' bw) py).mpr
-      ⟨by simpa only [y,project_append] using rep,models⟩
+  · exact (next_layer D.anchor D.valid (N _ f) _ _ (filterFor_allowed rw' bw) py).mpr
+      ⟨by simpa only [y,project_append] using rep,(ordered_models _ false f m _ y).mpr models⟩
   · rw [union_insert]; exact ew
   · intro i hi
     have eq : (none : Option D.I) = i := Option.some.inj hi

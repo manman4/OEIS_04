@@ -71,6 +71,20 @@ theorem prefix_numbered (N : Policy) (n t : ℕ) (o : Bool) :
     obtain ⟨p,h⟩ := ih
     exact ⟨_,h.more_positions N⟩
 
+theorem series_numbered (N : Policy) (n t : ℕ) (o : Bool) :
+    Numbered (series N n o t) n t o (series N n o t).pos := by
+  induction t with
+  | zero => exact start_numbered N n o
+  | succ t ih =>
+    have e : Fintype.card (series N n o t).I = n+t := by
+      have z := congrArg Finset.card ih.full
+      rw [card_image_of_injective _ ih.inj,card_univ,card_range] at z
+      exact z
+    have r := ih.more_positions N
+    change Numbered (more N o (series N n o t)) n (t+1) o
+      (prepend (Fintype.card (series N n o t).I) (series N n o t).pos)
+    rwa [e]
+
 theorem Numbered.count (h : Numbered D n t o p) (s : Finset D.I) {m : ℕ}
     (e : bits m = s.image p) :
     (bits m).card = s.card ∧

@@ -1,5 +1,5 @@
 import A404152Lean.Ordered
-import A404152Lean.RowEncoding
+import A404152Lean.SearchOrder
 
 /-! Reduction of the three single-group bounds to empty output tests. -/
 namespace A404152Lean.Cone
@@ -20,13 +20,14 @@ theorem cumulative_coefficient (a b : Finset (Fin n)) (j : Fin n) :
 
 noncomputable def single (N : Normalizer (Fin n)) (F : FilterRule (Fin n))
     (mask : Finset (Fin n)) (k : ℕ) : Layer (Fin n) :=
-  run N F (allGroups cumulative mask k) {initial _}
+  run N F (ordered Fin.val true cumulative mask (univ.powersetCard k)) {initial _}
 
 theorem single_iff (N : Normalizer (Fin n)) {F : FilterRule (Fin n)}
     {mask : Finset (Fin n)} {v : Fin n → ℤ} (ok : F.allowed (gaps v))
     (p : Interior (gaps v)) (j : Function.Injective v) (m : Compatible mask v) (k : ℕ) :
     Represents (single N F mask k) (gaps v) ↔ Clauses (entries v) k := by
-  rw [single,initial_run N F _ ok p,allGroups_iff cumulative_ones p (cumulative_reads v) j m]
+  rw [single,initial_run N F _ ok p,ordered_models]
+  exact allGroups_iff cumulative_ones p (cumulative_reads v) j m k
 
 theorem bound_of_empty {N : Normalizer (Fin n)}
     (empty : single N (unrestricted _) ∅ k = ∅) : PositiveBound n k := by
