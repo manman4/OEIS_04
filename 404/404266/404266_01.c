@@ -6,6 +6,7 @@
  * Writes the b-file  b404266_01.txt  ("n a(n)" lines, n = 1..N).
  * (Another output name:  -DBFILE='"bxxx.txt"'.)
  *
+ * Requires a compiler with unsigned __int128 and a system with flock().
  * Build:  gcc -O2 -std=c17 -Wall -Wextra -o 404266_01 404266_01.c
  * Run:    ./404266_01 N        (1 <= N <= MAXN, default MAXN = 2000)
  *
@@ -42,18 +43,23 @@
  * Big numbers: counts are little-endian uint64 limbs.  One vertex step gives
  * each state at most 3 successors (choose 1 or 2 of <= 3 later neighbours),
  * so if all S counts are < 2^(64W) and S < 2^32, every new count (and the
- * answer) is < 3 * 2^32 * 2^(64W) < 2^(64(W+1)): W+1 limbs suffice.  Every
- * addition still checks its final carry and stops the program on overflow.
+ * answer) is < 3 * 2^32 * 2^(64W) < 2^(64(W+1)): W+1 limbs suffice.
+ * W is the maximum used width, not the allocated table stride. Ignore
+ * excess zero limbs and check the final carry on every addition.
  * The same "<= 3 choices per vertex" gives a(n) <= 3^(9n) < 10^(5n), which
- * is the range check for saved values.
+ * is the upper bound for saved values. For a path at every n, visit the
+ * nine (x,y) positions in snake order from (0,0) to (2,2), traversing
+ * each full z-column in alternating directions, starting at z=0.
  *
  * Saving / resuming:
- *   - lock file b404266_01.txt.lock (flock, LOCK_EX | LOCK_NB);
- *   - saved lines are read only if complete (end with '\n'), numbered
+ *   - writers must share the BFILE ".lock" file (flock, LOCK_EX | LOCK_NB);
+ *     the name, identity and contents are checked before replacement, but
+ *     only cooperating writers exclude changes between the check and rename;
+ *   - at most MAXN saved lines, all complete (end with '\n'), numbered
  *     1, 2, ... without gaps, and 1 <= a(n) < 10^(5n); otherwise the program
  *     stops and leaves the file unchanged;
- *   - saved values are recomputed from n = 1 and compared (resuming does not
- *     save time; it only checks the file);
+ *   - always recompute through max(N, number of saved rows) to verify every
+ *     saved value, even if the requested N is smaller. Print only new rows;
  *   - each new term rewrites the whole file through mkstemp + fsync + rename;
  *   - saved lines after N are kept.
  */
@@ -63,6 +69,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,6 +84,10 @@
 #endif
 #ifndef MAXN
 #define MAXN 2000
+#endif
+
+#if MAXN < 1 || MAXN > INT_MAX
+#error "MAXN must be a positive int"
 #endif
 
 typedef uint64_t u64;
@@ -112,8 +123,10 @@ static void *xcalloc(size_t n, size_t s) {
 
 /* ---------------------------------------------------------------- big numbers */
 
-/* d (Wd limbs) += s (Ws <= Wd limbs) */
+/* d += s. The input stride may include unused high limbs. */
 static void big_add(u64 *d, int Wd, const u64 *s, int Ws) {
+    while (Ws > Wd && s[Ws - 1] == 0) --Ws;
+    if (Ws > Wd) die("count overflow (input does not fit destination)");
     u64 c = 0;
     int i = 0;
     for (; i < Ws; i++) {
@@ -158,10 +171,11 @@ static char *big_dec(const u64 *x, int W) {
         ch[nch++] = rem;
         W = big_width(t, W);
     }
+    if (!nch) die("internal: missing decimal chunk");
     size_t len = nch * 19 + 1;
     char *s = xmalloc(len), *p = s;
     p += sprintf(p, "%" PRIu64, ch[nch - 1]);
-    for (size_t i = nch - 1; i-- > 0;) p += sprintf(p, "%019" PRIu64, ch[i]);
+    for (size_t i = nch - 1; i > 0; --i) p += sprintf(p, "%019" PRIu64, ch[i - 1]);
     free(t);
     free(ch);
     return s;
@@ -195,11 +209,12 @@ static void tab_free(Tab *t) {
     t->slot = NULL;
 }
 
+/* The hash uses the low 64 bits of each full-width product. */
 static size_t hash64(u64 x) {
     x ^= x >> 31;
-    x *= 0x7fb5d329728ea185ULL;
+    x = (u64)((u128)x * 0x7fb5d329728ea185ULL);
     x ^= x >> 27;
-    x *= 0x81dadef4bc2dd44dULL;
+    x = (u64)((u128)x * 0x81dadef4bc2dd44dULL);
     x ^= x >> 33;
     return (size_t)x;
 }
@@ -406,7 +421,7 @@ static int value_ok(const char *s, size_t len, size_t n) {
 }
 
 static void take_lock(void) {
-    int fd = open(BFILE ".lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0644);
+    int fd = open(BFILE ".lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, 0644);
     if (fd < 0) {
         perror(BFILE ".lock");
         die("cannot open the lock file");
@@ -422,8 +437,48 @@ static void take_lock(void) {
     /* fd stays open (and locked) until the program exits */
 }
 
-static void read_saved(Lines *L) {
-    int fd = open(BFILE, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+/* Keep the verified prefix for bytewise comparison and atomic rewrites.
+ * A missing file and an empty regular file are distinct snapshots. */
+typedef struct {
+    char *data;
+    size_t len;
+    dev_t dev;
+    ino_t ino;
+    int exists;
+} Snapshot;
+
+static int same_file(const Snapshot *old, const struct stat *st) {
+    return S_ISREG(st->st_mode) && st->st_nlink == 1 &&
+           st->st_dev == old->dev && st->st_ino == old->ino &&
+           st->st_size >= 0 && (uintmax_t)st->st_size == old->len;
+}
+
+/* No fatal exits here: the caller may need to remove a temporary file. */
+static int unchanged(const Snapshot *old) {
+    struct stat st;
+    if (!old->exists) return lstat(BFILE, &st) < 0 && errno == ENOENT;
+    int fd = open(BFILE, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return 0;
+    size_t pos = 0;
+    int ok = fstat(fd, &st) == 0 && same_file(old, &st);
+    while (ok && pos < old->len) {
+        char block[32768];
+        size_t n = old->len - pos;
+        if (n > sizeof block) n = sizeof block;
+        ssize_t r = read(fd, block, n);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0 || memcmp(block, old->data + pos, (size_t)r)) {
+            ok = 0;
+            break;
+        }
+        pos += (size_t)r;
+    }
+    if (close(fd) < 0) return 0;
+    return ok && lstat(BFILE, &st) == 0 && same_file(old, &st);
+}
+
+static void read_saved(Lines *L, Snapshot *old) {
+    int fd = open(BFILE, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0) {
         if (errno == ENOENT) return;
         perror(BFILE);
@@ -432,31 +487,37 @@ static void read_saved(Lines *L) {
     struct stat st;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1)
         die(BFILE " is not a regular file with one link");
-    if (st.st_size < 0 || (unsigned long long)st.st_size > (1ULL << 32)) die(BFILE " is too large");
+    /* At most 10 index digits, one space, 5*n digits and a newline. */
+    const u64 max_bytes = 12ULL * MAXN + 5ULL * ((u64)MAXN * (MAXN + 1ULL) / 2);
+    if (st.st_size < 0 || (uintmax_t)st.st_size > max_bytes ||
+        (uintmax_t)st.st_size >= SIZE_MAX) die(BFILE " is too large");
     size_t size = (size_t)st.st_size, got = 0;
     char *buf = xmalloc(size + 1);
     while (got < size) {
-        ssize_t r = read(fd, buf + got, size - got);
+        size_t chunk = size - got;
+        if (chunk > 65536) chunk = 65536;
+        ssize_t r = read(fd, buf + got, chunk);
         if (r < 0) {
             if (errno == EINTR) continue;
             perror(BFILE);
             die("read error");
         }
-        if (r == 0) break;
+        if (r == 0) die("unexpected end of " BFILE);
         got += (size_t)r;
     }
-    close(fd);
+    if (close(fd) < 0) die("close failed while reading " BFILE);
+    *old = (Snapshot){buf, size, st.st_dev, st.st_ino, 1};
+    if (!unchanged(old)) die(BFILE " changed while reading; refusing to continue");
     size_t p = 0;
     while (p < got) {
         char *nl = memchr(buf + p, '\n', got - p);
-        if (!nl) {
-            fprintf(stderr, "warning: ignoring an incomplete last line of " BFILE "\n");
-            break;
-        }
+        if (!nl) die("incomplete last line of " BFILE "; file left unchanged");
+        if (L->n >= MAXN) die("too many saved rows in " BFILE);
         size_t e = (size_t)(nl - buf), n = L->n + 1;
         char want[32];
         int wl = snprintf(want, sizeof want, "%zu ", n);
-        if (wl <= 0 || e - p < (size_t)wl || memcmp(buf + p, want, (size_t)wl) != 0) {
+        if (wl <= 0 || (size_t)wl >= sizeof want || e - p < (size_t)wl ||
+            memcmp(buf + p, want, (size_t)wl) != 0) {
             fprintf(stderr, "line %zu of " BFILE " does not start with \"%zu \"\n", n, n);
             die("saved file is invalid; it was not changed");
         }
@@ -471,18 +532,24 @@ static void read_saved(Lines *L) {
         lines_push(L, s);
         p = e + 1;
     }
-    free(buf);
 }
 
-static void save(const Lines *L) {
+/* Only one new row is appended per call. Until rename succeeds, old->len
+ * still describes exactly the bytes that should be present on disk. */
+static void save(Snapshot *old, size_t n, const char *value) {
+    char prefix[32];
+    int k = snprintf(prefix, sizeof prefix, "%zu ", n);
+    if (k < 1 || (size_t)k >= sizeof prefix) die("invalid index");
+    size_t digits = strlen(value);
+    if (digits > SIZE_MAX - (size_t)k - 1) die("row too long");
+    size_t row = (size_t)k + digits + 1;
+    if (old->len > SIZE_MAX - row) die("b-file too large");
+    size_t len = old->len + row;
+    old->data = xrealloc(old->data, len);
+    memcpy(old->data + old->len, prefix, (size_t)k);
+    memcpy(old->data + old->len + (size_t)k, value, digits);
+    old->data[len - 1] = '\n';
     struct stat st;
-    if (lstat(BFILE, &st) == 0) {
-        if (!S_ISREG(st.st_mode) || st.st_nlink != 1)
-            die("refusing to replace " BFILE " (not a regular file with one link)");
-    } else if (errno != ENOENT) {
-        perror(BFILE);
-        die("cannot stat " BFILE);
-    }
     char tmpl[] = BFILE ".tmpXXXXXX";
     int fd = mkstemp(tmpl);
     if (fd < 0) {
@@ -496,20 +563,25 @@ static void save(const Lines *L) {
         die("fdopen failed");
     }
     int ok = fchmod(fd, 0644) == 0;
-    for (size_t i = 0; ok && i < L->n; i++)
-        if (fprintf(f, "%zu %s\n", i + 1, L->v[i]) < 0) ok = 0;
+    if (ok && fwrite(old->data, 1, len, f) != len) ok = 0;
     if (ok && fflush(f)) ok = 0;
     if (ok && fsync(fileno(f))) ok = 0;
+    if (ok && (fstat(fd, &st) || st.st_size < 0 || (uintmax_t)st.st_size != len)) ok = 0;
     if (fclose(f)) ok = 0;
     if (!ok) {
         unlink(tmpl);
         die("writing the temporary file failed; " BFILE " was not changed");
+    }
+    if (!unchanged(old)) {
+        unlink(tmpl);
+        die(BFILE " changed or could not be verified; refusing to replace it");
     }
     if (rename(tmpl, BFILE)) {
         perror("rename");
         unlink(tmpl);
         die("rename failed; " BFILE " was not changed");
     }
+    *old = (Snapshot){old->data, len, st.st_dev, st.st_ino, 1};
     /* make the rename durable (best effort) */
     char dir[sizeof BFILE + 2];
     strcpy(dir, BFILE);
@@ -553,14 +625,16 @@ int main(int argc, char **argv) {
 
     take_lock();
     Lines L = {0};
-    read_saved(&L);
+    Snapshot old = {0};
+    read_saved(&L, &old);
+    const long last = (long)L.n > N ? (long)L.n : N;
     if (L.n) fprintf(stderr, "%zu saved terms; recomputing from n = 1 to check them\n", L.n);
 
     clock_t t0 = clock();
     Tab cur;
     tab_init(&cur, 1);
     *tab_get(&cur, 0) = 1; /* empty window before s */
-    for (long k = 0; k < N; k++) {
+    for (long k = 0; k < last; k++) {
         long n = k + 1;
         char *s = finish(&cur, (int)k);
         if (!value_ok(s, strlen(s), (size_t)n)) die("internal: computed value out of range");
@@ -572,13 +646,13 @@ int main(int argc, char **argv) {
             free(s);
             fprintf(stderr, "n = %ld: matches the saved value\n", n);
         } else {
-            lines_push(&L, s);
-            save(&L);
+            save(&old, (size_t)n, s);
             if (printf("%ld %s\n", n, s) < 0 || fflush(stdout)) die("writing to stdout failed");
+            free(s);
         }
         fprintf(stderr, "  [n = %ld: %zu states, %d limbs, %.1f s]\n", n, cur.n, cur.W,
                 (double)(clock() - t0) / CLOCKS_PER_SEC);
-        if (n == N) break;
+        if (n == last) break;
         for (int pos = 0; pos < 9; pos++) {
             Tab nt;
             tab_init(&nt, tab_used_width(&cur) + 1);
@@ -587,6 +661,8 @@ int main(int argc, char **argv) {
             cur = nt;
         }
     }
+    if (!unchanged(&old)) die(BFILE " changed or could not be verified at completion");
+    free(old.data);
     tab_free(&cur);
     for (size_t i = 0; i < L.n; i++) free(L.v[i]);
     free(L.v);
