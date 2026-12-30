@@ -1,6 +1,6 @@
 // A404266: Hamiltonian paths between two fixed opposite corners of
 // the 3 X 3 X n grid graph. Independently implemented frontier DP.
-// Build and run in this directory (C++17, POSIX):
+// Build and run in this directory (C++17 on macOS/Linux, using flock()):
 //   c++ -O3 -std=c++17 -Wall -Wextra -Wpedantic -Werror 404266_01.cpp -o 404266_01
 //   ./404266_01 [N]              Write b404266.txt, printing new rows.
 //   ./404266_01 --no-bfile [N]   Print all requested rows without file I/O.
