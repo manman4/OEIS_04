@@ -1,5 +1,5 @@
 /*
- * A404254: a(n) = f_{3,5}(n)（Erdős Problem #620 の Erdős–Rogers 関数）を n = 1..21 について求め、
+ * A404254: Erdős–Rogers 関数 a(n) = f_{3,5}(n) を n = 1..21 について求め、
  *          b404254_01.txt に "n a(n)" の形で書く（標準出力にも出す）。経過は標準エラーに出す。
  *
  * 定義: a(n) = K_5 を含まない n 頂点グラフ G 全体についての τ(G) の最小値。
@@ -19,8 +19,9 @@
  *  (1) a(n) = min{k : N_k >= n}。(t, k) 良いことは誘導部分グラフに引き継がれる（頂点を除いても K_t は
  *      できず、三角形を含まない集合は大きくならない）ので、「m 頂点の (t, k) 良いグラフがある」は m に
  *      ついて単調。
- *  (2) a 良い G1 と b 良い G2 の互いに素な和は (a+b) 良い（K_t も三角形も連結成分の中にしかなく、τ は
+ *  (2) (t, a) 良い G1 と (t, b) 良い G2 の互いに素な和は (t, a+b) 良い（K_t も三角形も連結成分の中にしかなく、τ は
  *      足し算）。よって N_k >= N_a + N_b（a+b = k）。孤立点を足して N_k >= N_{k-1} + 1。
+ *      t = 4 では同じ不等式が D について成り立つ。
  *  (3) (t, k) 良い n 頂点グラフ G の次数 d の頂点 v について:
  *      ・N(v) は K_{t-1} を含まず（含めば v と K_t）、N(v) の三角形を含まない集合は G でもそうなので、
  *        G[N(v)] は (t-1, k) 良い。t = 5 なら d <= D_k。t = 4 なら N(v) 自身が三角形を含まない（含めば K_4）
@@ -33,9 +34,10 @@
  *      よって α <= 2 のグラフの三角形を含まない集合は 5 点以下で、α <= 2 で K_5 を含まないグラフは (5, 5) 良い。
  *
  * ---------------- 第 1 部: 全探索で D_k（k <= 6）と N_k（k <= 5）を求める ----------------
- *  (5) N_k の求め方: 下界 L（(2) と見つけたグラフ）から m = L+1, L+2, ... の順に「m 頂点の (t, k) 良い
- *      グラフがあるか」を調べ、最初になかった m の 1 つ前が N_k（(1) の単調性）。(3) より
- *      N_k <= N_{k-1} + (次数の上限) + 1 なので、そこまでで必ず止まる。
+ *  (5) (t, k) 良いグラフの最大頂点数を B_k と書く（t = 4 なら D_k、t = 5 なら N_k）。
+ *      B_k の求め方: 下界 L（(2) と見つけたグラフ）から m = L+1, L+2, ... の順に「m 頂点の (t, k) 良い
+ *      グラフがあるか」を調べ、最初になかった m の 1 つ前が B_k（(1) の単調性）。(3) より
+ *      B_k <= B_{k-1} + (次数の上限) + 1 なので、そこまでで必ず止まる。
  *      t = 4 では次数の上限は k、t = 5 では D_k（先に t = 4 で求める）。
  *  (6) 生成（McKay の canonical augmentation）: グラフの親を「標準的な最小次数の頂点を除いたグラフ」とする
  *      （標準的な頂点は、最小次数の頂点のうち不変量 (inv1, 色) が最大のもの、その中で nauty の標準ラベルが
@@ -49,18 +51,18 @@
  *      色（color refinement）と inv1 は同型で保たれる量だけで決まるので、これらで比べても同型不変。
  *  (8) 足す頂点 v の近傍 S（|S| = d）の条件（親 P は (t, k) 良い）:
  *      ・K_t ができない ⇔ S が K_{t-1} を含まない。S は頂点を 1 個ずつ足して作り、u を足すときに
- *        「u と、S の K_{t-3} と、w が K_{t-1} をなす」点 w を以後の候補から除く（ban_add）。S の中の K_{t-1}
- *        は、その頂点のうち最後に足した点が足されたときに除かれるので、これで S は K_{t-1} を含まない。
+ *        「u と、S の K_{t-3} と、w が K_{t-1} をなす」点 w を以後の候補から除く（ban_add）。K_{t-1} ができるとすれば、
+ *        その最後の頂点は、最後から 2 番目の頂点を足した時点で候補から除かれるので矛盾。
  *      ・新しくできる三角形を含まない (k+1) 点集合は v を含み、その残りは P の三角形を含まない k 点集合 T で、
  *        v が三角形を作らない ⇔ S∩T に辺がない。よって「τ <= k のまま」⇔ P の三角形を含まない k 点集合
  *        T のどれについても S∩T が辺を含む。
  *      ・(3) の次数の上限: 次数が上限に達した頂点は S に入れない。|S| も上限以下。
  *      ・v は子の最小次数の頂点: 親での次数が d-1 の頂点は S に必ず入り、d-2 以下の頂点があれば不可能。
- *  (9) 最小次数による枝刈り: 目標 m の探索で、最後の m 頂点のグラフの最小次数は δ = m - 1 - N_{k-1} 以上
+ *  (9) 最小次数による枝刈り: 目標 m の探索で、最後の m 頂点のグラフの最小次数は δ = m - 1 - B_{k-1} 以上
  *      （(3)）。親は最小次数の頂点を除いたもので、頂点を 1 個除くと最小次数は高々 1 減るので、途中の
  *      j 頂点のグラフの最小次数は δ - (m-j) 以上。これに満たないグラフや子は除く。最後の段では同型判定を
  *      せず、見つかった時点で打ち切る。
- *  (10) 証拠のグラフ: 各 k について (t, k) 良い N_k 頂点のグラフを保存し（(2) の和か探索で見つけたもの）、
+ *  (10) 証拠のグラフ: 各 k について (t, k) 良い B_k 頂点のグラフを保存し（(2) の和か探索で見つけたもの）、
  *      生成とは別の素朴な判定（K_t の有無、三角形を含まない最大集合の分枝限定）で確かめる。
  *
  * ---------------- 第 2 部: (4, 6) 良く α <= 3 のグラフの同型類をすべて作る ----------------
@@ -116,8 +118,8 @@
  *        M の点が 1 個なら残りの 4 点は H の K_4 で (15) に反し、0 個なら H が K_4 を含まないことに反する。
  *      ・最後に、x を含む独立な 4 点がないことを素朴に確かめる。
  *      M をすべて足せたグラフは、全 5 点集合と全 7 点集合の素朴な判定で確かめ、本当に (5, 6) 良いものだけを
- *      数える（数えたら N_6 >= 18 なので止まる）。(15)〜(19) の条件はどれも上の証明により、本当の G を
- *      除くことはない。
+ *      数える。全探索の集計後、1 件でもあれば N_6 >= 18 なので異常終了する。
+ *      (15)〜(19) の条件はどれも上の証明により、本当の G を除くことはない。
  *  (20) 並列化: 同型類（H）を共有メモリの番号で 1 つずつ各プロセスに渡す。どの H も 1 つのプロセスが
  *      最後まで調べ、全プロセスが正常に終わったときだけ「ない」とする。
  *
@@ -338,6 +340,7 @@ static bool parent_group(int k, const u32 *adj) {
     collectDepth = k;
     densenauty(g, lab, ptn, orbits, &options, &stats, mwords, k, NULL);
     collectDepth = -1;
+    if (stats.errstatus != 0) fatal("densenauty failed in parent_group");
     return stats.grpsize2 == 0 && stats.grpsize1 <= GROUP_CAP;
 }
 
@@ -388,6 +391,7 @@ static bool canonical_child(int nv, const u32 *adj, const uint64_t *key, graph *
     build_nauty_graph(nv, adj, g);
     set_partition(nv, adj, lab, ptn);
     densenauty(g, lab, ptn, orbits, &options, &stats, mwords, nv, cg);
+    if (stats.errstatus != 0) fatal("densenauty failed in canonical_child");
     const int dv = pc(adj[nv - 1]);                     /* v は最小次数（(8)） */
     uint64_t maxkey = 0;
     for (int i = 0; i < nv; i++)
@@ -428,7 +432,7 @@ static int quick_test(int nv, const u32 *adj, uint64_t *key) {
 }
 
 /* (8): S（K_{t-1} を含まない）に u を足すとき、以後 S に入れてはいけない点 w の集合
- *      = 「w が u と S の K_{t-3} とで K_{t-1} をなす」点。t = 4 では u と S の 1 点に隣接する点、
+ *      = 「w が u と S の K_{t-3} とで K_{t-1} をなす」点。t = 4 では u と、S のうち u に隣接する 1 点の両方に隣接する点、
  *      t = 5 では u と S の辺 {a, b} の両端に隣接する点（a, b は u に隣接）。 */
 static u32 ban_add(const u32 *adj, u32 S, int u) {
     const u32 X = S & adj[u];
@@ -694,7 +698,7 @@ static Graph disjoint_union(const Graph *g1, const Graph *g2) {
     return g;
 }
 
-/* ======================= 第 1 部: N_k を求める ======================= */
+/* ======================= 第 1 部: D_k と N_k を求める ======================= */
 
 /* (Tcl, k) 良いグラフの最大頂点数 N[1..Kmax] を求める。cap[k] は (3) の次数の上限。 */
 static void solve(int t, int Kmax, const int *cap, int *N) {
@@ -973,6 +977,13 @@ static void run_jobs(const Job *jobs, long njobs, Shared *sh, Result *res) {
     res->rejects = extReject;
 }
 
+static bool wait_worker(pid_t pid, int *status) {
+    pid_t ret;
+    do { ret = waitpid(pid, status, 0); } while (ret < 0 && errno == EINTR);
+    if (ret < 0) perror("waitpid");
+    return ret == pid;
+}
+
 /* 18 頂点の (5, 6) 良いグラフを探す。見つかった数を返す（-1 はエラー） */
 static long long check_no_18(int dmin, int dmax, int P, Result *total) {
     static const int order[] = { 11, 10, 9, 8, 12, 7, 6, 5, 4, 13, 3, 2, 1, 0 };   /* 重い頂点数から */
@@ -987,66 +998,80 @@ static long long check_no_18(int dmin, int dmax, int P, Result *total) {
     }
     if (q != njobs) fatal("internal error: job list");
     Shared *sh = mmap(NULL, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-    if (sh == MAP_FAILED) { perror("mmap"); return -1; }
+    if (sh == MAP_FAILED) { perror("mmap"); free(jobs); return -1; }
     sh->next = 0;
     sh->done = 0;
     memset(total, 0, sizeof *total);
+    bool failed = false;
     if (P <= 1) {
         run_jobs(jobs, njobs, sh, total);
     } else {
-        pid_t *pids = xmalloc((size_t)P * sizeof(pid_t));
-        int *fds = xmalloc((size_t)P * sizeof(int));
+        pid_t pids[256];
+        struct pollfd pf[256];
+        int started = 0;
+        /* 子を明示的に回収できるよう、親から継承した SIGCHLD の無視を解除する。 */
+        if (signal(SIGCHLD, SIG_DFL) == SIG_ERR) { perror("signal"); failed = true; }
         fflush(stdout);
         fflush(stderr);
-        for (int w = 0; w < P; w++) {
+        for (int w = 0; w < P && !failed; w++) {
             int fd[2];
-            if (pipe(fd) != 0) { perror("pipe"); return -1; }
+            if (pipe(fd) != 0) { perror("pipe"); failed = true; break; }
             const pid_t pid = fork();
-            if (pid < 0) { perror("fork"); return -1; }
+            if (pid < 0) {
+                perror("fork");
+                close(fd[0]);
+                close(fd[1]);
+                failed = true;
+                break;
+            }
             if (pid == 0) {
                 close(fd[0]);
+                for (int i = 0; i < started; i++) close(pf[i].fd);
                 Result r;
                 run_jobs(jobs, njobs, sh, &r);
-                const bool ok = write(fd[1], &r, sizeof r) == (ssize_t)sizeof r;
+                ssize_t sent;
+                do { sent = write(fd[1], &r, sizeof r); } while (sent < 0 && errno == EINTR);
                 close(fd[1]);
-                _exit(ok ? 0 : 1);
+                _exit(sent == (ssize_t)sizeof r ? 0 : 1);
             }
             close(fd[1]);
-            fds[w] = fd[0];
+            pf[w] = (struct pollfd){ .fd = fd[0], .events = POLLIN };
             pids[w] = pid;
+            started++;
         }
-        bool failed = false;
-        char *done = xmalloc((size_t)P);
-        memset(done, 0, (size_t)P);
-        int remaining = P;
+        int remaining = started;
         double lastReport = elapsed();
-        while (remaining > 0) {
-            struct pollfd pf[256];
-            int who[256], np = 0;
-            for (int w = 0; w < P; w++) if (!done[w]) { pf[np].fd = fds[w]; pf[np].events = POLLIN; pf[np].revents = 0; who[np++] = w; }
-            const int pr = poll(pf, (nfds_t)np, 1000);
-            if (pr < 0) { if (errno == EINTR) continue; perror("poll"); return -1; }
+        while (!failed && remaining > 0) {
+            const int pr = poll(pf, (nfds_t)started, 1000);
+            if (pr < 0) {
+                if (errno == EINTR) continue;
+                perror("poll");
+                failed = true;
+                break;
+            }
             if (elapsed() - lastReport >= 10.0) {
                 lastReport = elapsed();
                 fprintf(stderr, "  %ld / %ld classes done  (%.1f s)\n", __atomic_load_n(&sh->done, __ATOMIC_RELAXED), njobs, elapsed());
             }
-            for (int i = 0; i < np; i++) {
-                if (!(pf[i].revents & (POLLIN | POLLHUP | POLLERR))) continue;
-                const int w = who[i];
+            for (int w = 0; w < started; w++) {
+                if (pf[w].fd < 0 || !pf[w].revents) continue;
+                if (pf[w].revents & POLLNVAL) { failed = true; break; }
                 Result r;
-                ssize_t got = 0;                        /* パイプは分割して届くことがあるので全部読む */
-                while (got < (ssize_t)sizeof r) {
-                    const ssize_t t = read(fds[w], (char *)&r + got, sizeof r - (size_t)got);
+                size_t got = 0;
+                while (got < sizeof r) {
+                    const ssize_t t = read(pf[w].fd, (char *)&r + got, sizeof r - got);
+                    if (t < 0 && errno == EINTR) continue;
                     if (t <= 0) break;
-                    got += t;
+                    got += (size_t)t;
                 }
-                close(fds[w]);
-                done[w] = 1;
+                if (got != sizeof r) { failed = true; break; }
+                close(pf[w].fd);
+                pf[w].fd = -1;                         /* 以後 poll の対象外 */
                 remaining--;
-                int status = 0;
-                if (got != (ssize_t)sizeof r || waitpid(pids[w], &status, 0) != pids[w] || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+                int status;
+                if (!wait_worker(pids[w], &status) || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
                     failed = true;
-                    continue;
+                    break;
                 }
                 total->nodes += r.nodes;
                 total->comps += r.comps;
@@ -1059,15 +1084,23 @@ static long long check_no_18(int dmin, int dmax, int P, Result *total) {
                 }
             }
         }
-        free(done);
-        free(fds);
-        free(pids);
-        if (failed) { fprintf(stderr, "\nA worker process failed.\n"); return -1; }
+        if (failed) {
+            /* 起動済みでまだ回収していない子だけを止め、短い読み込みの場合も必ず待つ。 */
+            for (int w = 0; w < started; w++) if (pf[w].fd >= 0) {
+                close(pf[w].fd);
+                if (kill(pids[w], SIGKILL) < 0 && errno != ESRCH) perror("kill");
+            }
+            for (int w = 0; w < started; w++) if (pf[w].fd >= 0) {
+                int status;
+                wait_worker(pids[w], &status);
+            }
+            fprintf(stderr, "Parallel check failed.\n");
+        }
     }
-    if (sh->done != njobs) { fprintf(stderr, "\nNot all classes were checked.\n"); return -1; }
+    if (!failed && sh->done != njobs) { fprintf(stderr, "Not all classes were checked.\n"); failed = true; }
     munmap(sh, sizeof(Shared));
     free(jobs);
-    return total->comps;
+    return failed ? -1 : total->comps;
 }
 
 /* ======================= 出力 ======================= */
