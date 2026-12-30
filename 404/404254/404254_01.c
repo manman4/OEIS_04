@@ -1,6 +1,7 @@
 /*
  * A404254: Erdős–Rogers 関数 a(n) = f_{3,5}(n) を n = 1..21 について求め、
- *          b404254_01.txt に "n a(n)" の形で書く（標準出力にも出す）。経過は標準エラーに出す。
+ *          b404254_01.txt に "n a(n)" の形で保存する（標準出力にも出す）。経過は標準エラーに出す。
+ *          既存ファイルは上書きしない。全 21 行の出力とバイト単位で一致する場合だけ正常終了する。
  *
  * 定義: a(n) = K_5 を含まない n 頂点グラフ G 全体についての τ(G) の最小値。
  *       τ(G) = 三角形を含まない誘導部分グラフの最大頂点数。
@@ -126,13 +127,15 @@
  * コンパイル（nauty のライブラリが必要。Debian/Ubuntu は libnauty-dev、macOS は brew install nauty）:
  *   gcc -O3 -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror 404254_01.c -o 404254_01 -lnauty
  *   （ヘッダやライブラリの場所が標準でなければ -I/-L を足す。例: -I$(brew --prefix)/include -L$(brew --prefix)/lib）
- * 実行: ./404254_01 [PROCS]（PROCS は並列のプロセス数、既定値は CPU 数）
+ * 実行: ./404254_01 [PROCS]（PROCS は並列プロセス数、1..256）
+ *       省略時はオンライン CPU 数が 1..256 ならその値、範囲外または取得失敗なら 1。
  */
 #define _DEFAULT_SOURCE
 #define _DARWIN_C_SOURCE
 #include <nauty/nauty.h>
 
 #include <errno.h>
+#include <fcntl.h>
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -1111,12 +1114,56 @@ static void emit(int m, int v) {
     if (printf("%d %d\n", m, v) < 0 || fflush(stdout) != 0) { perror("write standard output"); exit(1); }
 }
 
-/* b404254_01.txt を書く: 一時ファイルに書いて fsync し、rename で置き換える（リンクなどは置き換えない） */
-static bool write_bfile(void) {
+/* 開始前は行数を確認し、計算後は再度開いて各行を出力形式のまま照合する。 */
+enum FileState { FILE_MISSING, FILE_PRESENT, FILE_ERROR };
+static enum FileState check_bfile(bool compare) {
     struct stat st;
-    if (lstat(BFILE, &st) == 0 && (!S_ISREG(st.st_mode) || st.st_nlink != 1)) {
-        fprintf(stderr, "%s is not a regular file with one link; not replaced.\n", BFILE);
-        return false;
+    if (lstat(BFILE, &st) != 0) {
+        if (errno == ENOENT) return FILE_MISSING;
+        perror(BFILE);
+        return FILE_ERROR;
+    }
+    if (!S_ISREG(st.st_mode) || st.st_nlink != 1) {
+        fprintf(stderr, "%s is not a regular file with one link.\n", BFILE);
+        return FILE_ERROR;
+    }
+    const int fd = open(BFILE, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+    if (fd < 0) { perror(BFILE); return FILE_ERROR; }
+    struct stat opened;
+    if (fstat(fd, &opened) != 0 || opened.st_dev != st.st_dev || opened.st_ino != st.st_ino ||
+        opened.st_nlink != 1 || !S_ISREG(opened.st_mode)) {
+        fprintf(stderr, "Cannot verify %s.\n", BFILE);
+        close(fd);
+        return FILE_ERROR;
+    }
+    FILE *fp = fdopen(fd, "rb");
+    if (!fp) { perror(BFILE); close(fd); return FILE_ERROR; }
+    bool ok = true;
+    for (int m = 1; m <= NTERMS && ok; m++) {
+        char line[32], expected[32];
+        if (!fgets(line, sizeof line, fp) || !strchr(line, '\n')) { ok = false; break; }
+        if (compare) {
+            const int len = snprintf(expected, sizeof expected, "%d %d\n", m, aval[m]);
+            ok = len > 0 && (size_t)len < sizeof expected && strcmp(line, expected) == 0;
+        }
+    }
+    if (fgetc(fp) != EOF || ferror(fp)) ok = false;
+    if (fclose(fp) != 0) ok = false;
+    if (!ok) {
+        fprintf(stderr, "%s: %s; existing file left unchanged.\n", BFILE,
+                compare ? "cannot confirm an exact match" : "unexpected length or format");
+        return FILE_ERROR;
+    }
+    return FILE_PRESENT;
+}
+
+/* 完成した一時ファイルに link で出力名を付ける。検査後に他のプロセスが作ったファイルも置換しない。 */
+static bool write_bfile(void) {
+    const enum FileState state = check_bfile(true);
+    if (state == FILE_ERROR) return false;
+    if (state == FILE_PRESENT) {
+        fprintf(stderr, "verified existing %s (unchanged)  (%.1f s)\n", BFILE, elapsed());
+        return true;
     }
     char tmp[] = BFILE ".XXXXXX";
     const int fd = mkstemp(tmp);
@@ -1129,8 +1176,11 @@ static bool write_bfile(void) {
     if (ok && fsync(fileno(fp)) != 0) ok = false;
     if (fclose(fp) != 0) ok = false;
     if (ok && chmod(tmp, 0644) != 0) ok = false;
-    if (ok && rename(tmp, BFILE) != 0) ok = false;
-    if (!ok) { perror(BFILE); unlink(tmp); return false; }
+    if (ok && link(tmp, BFILE) != 0) ok = false;
+    if (!ok) perror(BFILE);
+    if (unlink(tmp) != 0) { perror(tmp); return false; }
+    if (!ok) return false;
+    fprintf(stderr, "wrote %s  (%.1f s)\n", BFILE, elapsed());
     return true;
 }
 
@@ -1149,20 +1199,14 @@ int main(int argc, char **argv) {
     const long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
     int P = (ncpu >= 1 && ncpu <= 256) ? (int)ncpu : 1;
     if (argc == 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
-        printf("Usage: %s [PROCS]  (computes a(1..%d) of A404254 and writes %s; PROCS in 1..256, default: number of CPUs)\n", argv[0], NTERMS, BFILE);
+        printf("Usage: %s [PROCS]  (computes a(1..%d) of A404254 and creates or verifies %s; PROCS in 1..256, default: online CPU count if in 1..256, otherwise 1)\n", argv[0], NTERMS, BFILE);
         return 0;
     }
     if (argc > 2 || (argc == 2 && !parse_int(argv[1], 1, 256, &P))) {
         fprintf(stderr, "Usage: %s [PROCS]  (PROCS in 1..256)\n", argv[0]);
         return 1;
     }
-    {                                                   /* 結果のファイルを置き換えられるか、先に確かめる */
-        struct stat st;
-        if (lstat(BFILE, &st) == 0 && (!S_ISREG(st.st_mode) || st.st_nlink != 1)) {
-            fprintf(stderr, "%s is not a regular file with one link; not replaced.\n", BFILE);
-            return 1;
-        }
-    }
+    if (check_bfile(false) == FILE_ERROR) return 1;
     t_start = now_sec();
     mwords = SETWORDSNEEDED(MAXV);
     if (mwords != 1) fatal("this program needs WORDSIZE >= 32 in nauty");
@@ -1246,7 +1290,5 @@ int main(int argc, char **argv) {
         return 2;
     }
     for (int m = NT; m <= W7.nv && m <= NTERMS; m++) emit(m, 7);   /* (1): N_6 = 17 < m <= 21 <= N_7 */
-    if (!write_bfile()) return 1;
-    fprintf(stderr, "wrote %s  (%.1f s)\n", BFILE, elapsed());
-    return 0;
+    return write_bfile() ? 0 : 1;
 }
