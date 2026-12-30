@@ -4,4 +4,5 @@ import A404254Lean.Direct21
 import A404254Lean.FillIntervals
 import A404254Lean.LowerEighteen
 import A404254Lean.MaskBounds
+import A404254Lean.SearchUndo
 import A404254Lean.TenComponents

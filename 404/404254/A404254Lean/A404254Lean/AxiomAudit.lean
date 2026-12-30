@@ -996,6 +996,15 @@ import A404254Lean
 #print axioms A404254Lean.Graph.Pages.sideBound
 #print axioms A404254Lean.Graph.Pages.oppositeEdge
 
+-- SearchUndo
+#print axioms A404254Lean.Graph.clearOutside.attach
+#print axioms A404254Lean.Graph.eq_of_same_adj
+#print axioms A404254Lean.Graph.clearOutside.restores
+#print axioms A404254Lean.Graph.rollback_all
+#print axioms A404254Lean.Candidate.level_clear
+#print axioms A404254Lean.Candidate.root_clear
+#print axioms A404254Lean.Candidate.root_rollback
+
 -- SideBound
 #print axioms A404254Lean.Graph.FarPair.restSixteen
 #print axioms A404254Lean.Graph.FarPair.missFloor
