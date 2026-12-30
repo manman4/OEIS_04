@@ -6,6 +6,8 @@
 //   ./404266_01 --no-bfile [N]   Print all requested rows without file I/O.
 // Range 1..476, default 476 (last term with at most 1000 decimal digits).
 // File mode recomputes and checks every saved row, even for a smaller N.
+// Recheck the b-file before replacing it. All writers must use the same
+// lock to exclude changes between that check and the atomic rename.
 // Run from the directory where the b-file is to be stored.
 
 #include <algorithm>
@@ -193,21 +195,29 @@ struct File {
     File& operator=(const File&) = delete;
     ~File() { if (fd >= 0) close(fd); }
 
-    void check() const {
+    struct stat check() const {
         struct stat st{};
         if (fstat(fd, &st) < 0) fail("stat");
         if (!S_ISREG(st.st_mode) || st.st_nlink != 1)
             throw std::runtime_error("expected a regular file with a single link");
+        return st;
     }
 };
 
-std::string saved_rows() {
+struct Snapshot {
+    bool exists = false;
+    dev_t device{};
+    ino_t inode{};
+    std::string text;
+};
+
+Snapshot saved_rows() {
     File in(open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK));
     if (in.fd < 0) {
         if (errno == ENOENT) return {};
         fail("open b-file");
     }
-    in.check();
+    const auto st = in.check();
     std::string text;
     char buf[8192];
     for (;;) {
@@ -220,11 +230,24 @@ std::string saved_rows() {
     }
     if (!text.empty() && text.back() != '\n')
         throw std::runtime_error("incomplete last row");
-    return text;
+    // A concurrent rename can leave the open descriptor on the old file.
+    struct stat current{};
+    if (lstat(path, &current) < 0) fail("recheck b-file");
+    if (current.st_dev != st.st_dev || current.st_ino != st.st_ino ||
+        current.st_nlink != 1 || current.st_size != static_cast<off_t>(text.size()))
+        throw std::runtime_error("b-file changed while reading");
+    return {true, st.st_dev, st.st_ino, std::move(text)};
+}
+
+void require_unchanged(const Snapshot& before) {
+    const auto now = saved_rows();
+    if (now.exists != before.exists || now.device != before.device ||
+        now.inode != before.inode || now.text != before.text)
+        throw std::runtime_error("b-file changed during computation; no data written");
 }
 
 // The temporary file and destination are in the same directory.
-void save(const std::string& text) {
+void save(const std::string& text, const Snapshot& before) {
     char tmp[] = "b404266.txt.tmp.XXXXXX";
     File f(mkstemp(tmp));
     if (f.fd < 0) fail("create temporary file");
@@ -238,6 +261,7 @@ void save(const std::string& text) {
         }
         if (fsync(f.fd) < 0) fail("fsync");
         if (close(std::exchange(f.fd, -1)) < 0) fail("close");
+        require_unchanged(before);
         if (rename(tmp, path) < 0) fail("rename");
     } catch (...) {
         unlink(tmp);
@@ -268,15 +292,18 @@ int main(int argc, char** argv) try {
         if (lock.fd < 0) fail("open lock");
         lock.check();
         if (flock(lock.fd, LOCK_EX | LOCK_NB) < 0) fail("lock");
-        const auto old = saved_rows();
+        const auto before = saved_rows();
+        const auto& old = before.text;
         const auto rows = std::count(old.begin(), old.end(), '\n');
         if (rows > limit) throw std::runtime_error("too many saved rows");
         const auto text = compute(std::max(n, static_cast<int>(rows)));
         if (text.compare(0, old.size(), old) != 0)
             throw std::runtime_error("existing b-file differs; left unchanged");
         if (text.size() != old.size()) {
-            save(text);
+            save(text, before);
             std::cout << text.substr(old.size());
+        } else {
+            require_unchanged(before);
         }
     } else {
         std::cout << compute(n);
