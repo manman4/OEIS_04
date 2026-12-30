@@ -1,4 +1,4 @@
-"""Check the lower bound for f_{3,5}(25). See 404254_a25_proof.md."""
+"""Check both bounds for f_{3,5}(25). See 404254_a25_proof.md."""
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from itertools import combinations
@@ -11,6 +11,15 @@ from time import monotonic
 
 HERE = Path(__file__).resolve().parent
 START = monotonic()
+# Upper-bound witness from the proof. Bit j of ADJ[i] denotes the edge ij.
+ADJ = (
+    19078892, 9276380, 15961683, 11073747, 12892078,
+    982865, 28747823, 17915675, 31398066, 6106295,
+    29016757, 1852399, 21225913, 31150712, 4045992,
+    23352446, 15102855, 26031461, 7588722, 26373930,
+    32272324, 22398029, 28685076, 5973342, 8041921,
+)
+
 # Expected counts are regression tests only, never stopping rules.
 ORDERS = (
     0,
@@ -43,6 +52,47 @@ TOTALS = {
 def require(ok, msg):
     if not ok:
         raise ValueError(msg)
+
+
+def check_upper_bound(adj):
+    """Count edges, 5-cliques and triangle-free subsets of sizes 8 and 9."""
+    n = len(adj)
+    if n != 25:
+        raise ValueError("wrong order")
+    for i, row in enumerate(adj):
+        if row < 0 or row >> n or (row >> i) & 1:
+            raise ValueError("invalid adjacency row")
+        for j in range(i):
+            if (row >> j) & 1 != (adj[j] >> i) & 1:
+                raise ValueError("asymmetric adjacency")
+
+    def count_subsets(size, cliques, chosen=(), pool=(1 << n) - 1):
+        if size == 0:
+            return 1
+        count = 0
+        while pool.bit_count() >= size:
+            bit = pool & -pool
+            pool ^= bit
+            i = bit.bit_length() - 1
+            if cliques:
+                rest = pool & adj[i]
+            else:
+                rest = pool
+                for j in chosen:
+                    if adj[i] & (1 << j):
+                        rest &= ~(adj[i] & adj[j])
+            count += count_subsets(size - 1, cliques, chosen + (i,), rest)
+        return count
+
+    counts = (
+        sum(row.bit_count() for row in adj) // 2,
+        count_subsets(5, True),
+        count_subsets(8, False),
+        count_subsets(9, False),
+    )
+    if counts != (168, 0, 841, 0):
+        raise ValueError(counts)
+    return counts
 
 
 def call(cmd, data):
@@ -543,8 +593,7 @@ def check_unavoidable(exe, rows):
     )
 
 
-def main():
-    require(len(sys.argv) == 1, "usage: python3 -B 404254_a25.py")
+def check_lower_bound():
     require(
         not bipartite({0: {1, 2}, 1: {0, 2}, 2: {0, 1}}) and not bipartite({0: {0}}),
         "negative tests",
@@ -586,8 +635,19 @@ def main():
         check12(exe, empty, False)
         check12(exe, hit, True)
         check_unavoidable(exe, levels[11])
+
+
+def main():
+    require(len(sys.argv) == 1, "usage: python3 -B 404254_a25.py")
+    edges, cliques, tf8, tf9 = check_upper_bound(ADJ)
+    log(
+        "Upper bound f_{3,5}(25) <= 8 verified",
+        f"(edges={edges}, K5={cliques}, triangle-free 8-sets={tf8}, 9-sets={tf9})",
+    )
+    check_lower_bound()
+    log("Lower bound f_{3,5}(25) >= 8 verified without external graph data.")
     log("all finite checks passed")
-    print("Lower bound f_{3,5}(25) >= 8 verified without external graph data.")
+    print("a(25) = f_{3,5}(25) = 8")
 
 
 if __name__ == "__main__":
