@@ -536,8 +536,9 @@ def check_unavoidable(exe, rows):
             for i, value in enumerate((1, live > 0, triples, pairs > 0, pairs, nodes)):
                 totals[i] += value
     log("unavoidable: classes, with triples, triples, with pairs, pairs, nodes", totals)
+    # The node count depends on the order of equal-weight rows.
     require(
-        totals == [180813, 143508, 57464296, 672, 308372, 2801361],
+        totals[:-1] == [180813, 143508, 57464296, 672, 308372],
         "unavoidable totals",
     )
 

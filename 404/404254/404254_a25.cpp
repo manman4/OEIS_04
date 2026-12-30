@@ -547,8 +547,8 @@ struct Twelve {
           rows.add(l, rows.chosen[l], -1);
       }
   }
-  // Q avoids v. Its vertices in M form p. Its vertices in H have
-  // independent masks indexed by q (the masks themselves may coincide).
+  // Q avoids v. The mask p represents Q intersect M. The vertices of
+  // Q in H are independent, and q indexes their possibly repeated masks.
   void avoid(const Id *q, int m, int p) {
     tried++;
     int B = bit(m) - 1;

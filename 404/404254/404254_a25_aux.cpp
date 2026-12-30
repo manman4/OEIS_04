@@ -38,7 +38,6 @@ void writeGraph(const int *g, int n) {
   for (int i = 0; i < n; i++)
     cout << g[i] << (i + 1 == n ? '\n' : ' ');
 }
-// Candidates p have already been filtered against all edges inside chosen.
 namespace templates {
 // A is the neighborhood of the chosen center inside H, B its nonneighbors.
 // X[j] is the A-mask for B[j], D the current degrees in A (including the
