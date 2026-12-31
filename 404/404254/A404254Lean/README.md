@@ -249,10 +249,20 @@ lake exe cache get \
   Mathlib.Data.Nat.Find
 ```
 
-全モジュールをビルドして各定理の依存公理を表示する。
+第1〜21項の証明モジュールをビルドして各定理の依存公理を表示する。
 
 ```sh
 lake build +A404254Lean.AxiomAudit
 ```
 
 最初の17項は `A404254Lean/Upper17.lean`、21点の直接証明は `A404254Lean/Direct21.lean`、有限検査を仮定した21項は `A404254Lean/LowerEighteen.lean` の定理文に記載している。公理検査は定理の依存関係を表示する。
+
+### 第25項
+
+この README のあるディレクトリで次を実行すると、第25項の証明をビルドし、各定理の依存公理を確認できる。
+
+```sh
+lake build +A404254Lean.Term25.AxiomAudit
+```
+
+[Conclusion.lean](A404254Lean/Term25/Conclusion.lean) の `term25_of_outputs` は、外部の有限検査に対応する12個の前提を `Outputs c` として受け取り、$`a(25)=8`$ を導く。12個の前提の確認手順は、[第25項の証明メモの有限検査の再現](../404254_a25_proof.md#有限検査の再現)を参照。
