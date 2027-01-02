@@ -1,25 +1,32 @@
 /*
- * Self-Contained Exact Multi-Threaded C11 Solver for OEIS A404345 (Erdős Problem #810)
+ * Multithreaded exact solver for OEIS A404345 (Erdős Problem #810)
  *
  * Definition:
  *   a(n) = maximum number of edges in a simple graph G on n vertices whose edges can be
  *   colored with at most n colors so that every 4-cycle (C_4, not necessarily induced)
  *   receives 4 distinct edge colors.
  *
- *   Computes a(1..14) = 0, 1, 3, 5, 7, 11, 14, 17, 23, 30, 34, 40, 47, 55 completely from
- *   scratch with zero hardcoded answers and zero external dependencies (pure C11 + pthreads).
+ *   Computes a(1)..a(max_n) from scratch. Default max_n = 14.
+ *   Uses C11, POSIX threads, clock_gettime, sysconf and GCC/Clang bit builtins.
+ *   No external graph generation or coloring library is required.
  *
- * Mathematical Basis & Exactness Proofs:
+ * Mathematical basis:
  *   1. Conflict-Graph Equivalence:
  *      Define H(G) with V(H) = E(G), where e1 ~ e2 iff e1 and e2 lie on a common 4-cycle
  *      in G. Then G admits a valid r-edge-coloring iff chi(H(G)) <= r.
  *      For any distinct u, v with t = |N_G(u) cap N_G(v)| >= 2, the 2t edges between {u, v}
- *      and N_G(u) cap N_G(v) form a 2t-clique in H(G), so 2t <= r is necessary.
+ *      and the common neighbors form a 2t-clique in H(G): any two such edges
+ *      use at most two common neighbors, which can be extended to exactly two
+ *      to form a C_4. Thus 2t <= r is necessary.
  *
  *   2. Monotonicity & Hereditary Prefix Bounds:
  *      Every induced subgraph G' of a valid graph G is valid (chi(H(G')) <= chi(H(G)) <= r).
  *      Let f(k, r) be the maximum number of edges in a k-vertex graph with chi(H(G)) <= r.
  *      Every k-vertex induced subgraph of a valid (n, r)-graph has at most f(k, r) edges.
+ *
+ *      Adding an isolated vertex or allowing another color cannot reduce f.
+ *      Deleting edges preserves validity, so testing exactly e edges suffices
+ *      to decide f(k,r) >= e. Binary search uses this monotonicity.
  *
  *   3. McKay's Canonical Construction Path (Min-Degree + 1-WL Color Refinement):
  *      For any graph G on k >= 2 vertices, 1-WL refinement initialized by vertex degrees
@@ -28,27 +35,36 @@
  *      achieving the lexicographically maximum canonical adjacency code. Deleting v in m(G) gives
  *      a canonical parent G' = G - v with e(G') = e(G) - delta(G) >= e(G) - floor(2*e(G)/k).
  *      Generating extensions of each canonical parent modulo Aut(G') (unique bitmask max per orbit)
- *      and accepting iff vertex k-1 lies in m(G) visits every valid graph up to isomorphism once.
+ *      and accepting iff vertex k-1 lies in m(G) yields one path per isomorphism
+ *      class before pruning. Indeed, equal full codes give a rooted isomorphism,
+ *      and deleting equivalent roots gives isomorphic parents. With the parents
+ *      identified, equivalent augmentations differ by a parent automorphism.
+ *      Only prefixes compatible with the target need be searched. A successful
+ *      decision may stop as soon as a witness is verified.
  *
- *   4. Exact Regularity Case Split when n | 2e (D = 2e/n integer):
+ *   4. Regularity split used for n >= 14 when n divides 2e (D = 2e/n):
  *      Since delta(G) <= floor(2e/n) = D, every (n, e)-graph is either:
  *        - Case A (non-regular, delta(G) <= D - 1): e(G_{n-1}) >= e - (D - 1), or
  *        - Case B (D-regular, delta(G) = Delta(G) = D): every induced subgraph G_k satisfies
  *          D - (n - k) <= deg_{G_k}(u) <= D. Along the min-degree deletion path, whenever
  *          2*e_k < k*(D - (n - k) + 1), delta(G_k) = D - (n - k) is forced, fixing e_{k-1}.
- *          Moreover, G_{n-1} has a unique D-regular completion to G_n, so color checking at
- *          k = n - 1 can be deferred to G_n after pair_ok and 1-WL canonicality filtering.
+ *          In G_{n-1} precisely the vertices of degree D-1 must be joined to
+ *          the last vertex. Its completion, if possible, is unique. We may defer
+ *          checking the parent coloring since we always check the completed graph.
  *
- *   5. Independent Witness Verification:
- *      Every witness coloring is independently verified directly against all C_4s in G.
+ *   5. Verification:
+ *      Witnesses are checked for edge count and directly against every C_4.
+ *      --verify also enumerates labeled graphs on 1..6 vertices and uses
+ *      a separate coloring search based on ordered cycles, without WL pruning.
+ *      This small check does not establish maximality for larger orders.
  *
- * Compile:
- *   cc -O3 -march=native -std=c11 -Wall -Wextra -pthread compute_a404345_1_14.c -o compute_a404345_1_14
+ * Compile (the C++ version has the same base name):
+ *   cc -O3 -std=c11 -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Werror -pthread 404345_01.c -o 404345_01
  *
- * Run:
- *   ./compute_a404345_1_14            # computes a(1..14)
- *   ./compute_a404345_1_14 12         # computes a(1..12)
- *   ./compute_a404345_1_14 --verify   # also cross-checks a(1..6) against raw brute force
+ * Run (max_n in 1..16; larger searches may be very expensive):
+ *   ./404345_01               # compute through n = 14
+ *   ./404345_01 12            # compute through n = 12
+ *   ./404345_01 --verify 6    # cross-check 1..6, then compute through n = 6
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -56,6 +72,7 @@
 #define _DEFAULT_SOURCE
 
 #include <pthread.h>
+#include <stdarg.h>
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -69,16 +86,56 @@
 #define MAXE 128
 #define MAXR 20
 
+/* At most 120 edges, 16 colors and 15 neighbors per WL class. Each WL
+   signature has 16 four-bit fields and a row code needs at most 15 bits. */
+_Static_assert(MAXN <= 16 && MAXN * (MAXN - 1) / 2 <= MAXE && MAXE <= 128,
+               "graph masks too small");
+_Static_assert(MAXN <= MAXR && MAXR < 32, "color masks too small");
+
+static _Noreturn void fail(const char *message) {
+    fprintf(stderr, "FATAL: %s\n", message);
+    exit(EXIT_FAILURE);
+}
+
+static void check_thread(int status, const char *operation) {
+    if (status != 0) {
+        fprintf(stderr, "FATAL: %s failed (error %d)\n", operation, status);
+        exit(EXIT_FAILURE);
+    }
+}
+
+static void output(const char *format, ...) __attribute__((format(printf, 1, 2)));
+static void output(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    int rc = vprintf(format, args);
+    va_end(args);
+    if (rc < 0) fail("stdout write failed");
+}
+
+static void flush_output(void) {
+    if (fflush(stdout) == EOF || ferror(stdout)) fail("stdout write failed");
+}
+
+static size_t grown_capacity(size_t cap, size_t initial, size_t item_size) {
+    if (cap > SIZE_MAX / 2) fail("capacity overflow");
+    size_t next = cap ? cap * 2 : initial;
+    if (next > SIZE_MAX / item_size) fail("allocation size overflow");
+    return next;
+}
+
 typedef struct {
     uint64_t lo, hi;
 } Bit128;
 
 static inline Bit128 b128_zero(void) { Bit128 b = {0, 0}; return b; }
 static inline void b128_set(Bit128 *b, int i) {
+    if (i < 0 || i >= MAXE) fail("invalid bit index");
     if (i < 64) b->lo |= (1ULL << i);
     else b->hi |= (1ULL << (i - 64));
 }
 static inline void b128_clr(Bit128 *b, int i) {
+    if (i < 0 || i >= MAXE) fail("invalid bit index");
     if (i < 64) b->lo &= ~(1ULL << i);
     else b->hi &= ~(1ULL << (i - 64));
 }
@@ -92,6 +149,7 @@ static inline int b128_pop_lsb(Bit128 *b) {
         b->lo &= b->lo - 1;
         return i;
     } else {
+        if (!b->hi) fail("empty bit set");
         int i = 64 + __builtin_ctzll(b->hi);
         b->hi &= b->hi - 1;
         return i;
@@ -100,7 +158,7 @@ static inline int b128_pop_lsb(Bit128 *b) {
 
 static double now_sec(void) {
     struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) fail("clock_gettime failed");
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
@@ -122,6 +180,14 @@ typedef struct {
     int cur_clq[MAXE];
 } ColorSolver;
 
+static ColorSolver *new_solver(void) {
+    ColorSolver *cs = calloc(1, sizeof(*cs));
+    if (!cs) fail("cannot allocate coloring solver");
+    return cs;
+}
+
+/* Each greedy color class is independent. Thus ccol[i] bounds the clique
+   size in order[0..i], even if the greedy coloring is not optimal. */
 static int cs_color_sort(const ColorSolver *cs, Bit128 P, int *order, int *ccol) {
     int cnt = 0, c = 0;
     while (!b128_empty(P)) {
@@ -200,6 +266,7 @@ static bool cs_greedy_dsatur(ColorSolver *cs, bool seed_clique) {
                 if (sv == cs->r - 1) break;
             }
         }
+        if (best_v < 0) fail("missing greedy coloring vertex");
         uint32_t avail = (~cs->used_mask[best_v]) & all_cols;
         if (!avail) return false;
         int c = __builtin_ctz(avail);
@@ -251,9 +318,13 @@ static bool cs_dsatur_cbj(ColorSolver *cs, int depth, int colored_cnt, int max_u
         }
     }
 
+    if (best_v < 0) fail("missing search coloring vertex");
+    /* Unused colors are interchangeable. If any are skipped, retain the
+       entire prefix in the conflict set to avoid jumping over its choices. */
     int limit = max_used_col + 1;
     if (limit >= cs->r) limit = cs->r - 1;
 
+    if (limit < 0 || limit >= MAXR) fail("invalid color limit");
     uint32_t avail = (~cs->used_mask[best_v]) & ((1U << (limit + 1)) - 1U);
     uint64_t my_conflict = cs_vertex_conflict(cs, best_v, limit);
     if (limit < cs->r - 1 && depth > 0) {
@@ -270,6 +341,8 @@ static bool cs_dsatur_cbj(ColorSolver *cs, int depth, int colored_cnt, int max_u
     while (!b128_empty(nb)) nbrs[ncnt++] = b128_pop_lsb(&nb);
 
     uint8_t touched[MAXE];
+    /* At depths >= 64 use ordinary backtracking. Extra dependencies are
+       merged into bit 63 until those deeper calls have all returned. */
     uint64_t my_bit = (depth < 64) ? (1ULL << depth) : 0ULL;
 
     while (avail) {
@@ -330,7 +403,7 @@ static bool cs_is_valid(ColorSolver *cs, int n, const uint32_t *adj, int max_col
     for (int u = 0; u < n; u++) {
         for (int v = u + 1; v < n; v++) {
             int t = __builtin_popcount(adj[u] & adj[v]);
-            if (2 * t > max_colors) return false;
+            if (t >= 2 && 2 * t > max_colors) return false;
         }
     }
 
@@ -387,6 +460,8 @@ static bool cs_is_valid(ColorSolver *cs, int n, const uint32_t *adj, int max_col
         alive[i] = true;
     }
 
+    /* Restore in reverse order: each removed vertex then has fewer than
+       r colored neighbors, so some color is always available. */
     int peel_stack[MAXE], peel_top = 0;
     int alive_cnt = total_m;
     bool changed = true;
@@ -476,7 +551,6 @@ static bool cs_is_valid(ColorSolver *cs, int n, const uint32_t *adj, int max_col
             int rcnt = cs_color_sort(cs, all_v, root_order, root_ccol);
             if (rcnt > 0 && root_ccol[rcnt - 1] <= cs->r) {
                 for (int i = 0; i < rcnt; i++) cs->col[root_order[i]] = root_ccol[i] - 1;
-                solved = true;
             } else {
                 int prev_clq_len = cs->best_clq_len;
                 Bit128 P = all_v;
@@ -536,7 +610,7 @@ static bool cs_is_valid(ColorSolver *cs, int n, const uint32_t *adj, int max_col
         for (int c = 0; c < max_colors; c++) {
             if (!(forbid & (1U << c))) { chosen = c; break; }
         }
-        if (chosen < 0) return false;
+        if (chosen < 0) fail("cannot restore peeled vertex");
         full_col[v] = chosen;
     }
     memcpy(out_coloring, full_col, (size_t)total_m * sizeof(int));
@@ -551,7 +625,7 @@ static bool verify_coloring_independently(int n, const uint32_t *adj, int max_co
     memset(eid, -1, sizeof(eid));
     int m = 0;
     for (int u = 0; u < n; u++) {
-        if ((adj[u] >> u) & 1U) return false;
+        if ((adj[u] >> n) || ((adj[u] >> u) & 1U)) return false;
         for (int v = u + 1; v < n; v++) {
             bool uv = (adj[u] >> v) & 1U;
             bool vu = (adj[v] >> u) & 1U;
@@ -592,8 +666,8 @@ typedef struct {
 
 typedef struct {
     AutPerm *data;
-    int size;
-    int cap;
+    size_t size;
+    size_t cap;
 } AutVec;
 
 static void av_init(AutVec *v) { v->data = NULL; v->size = 0; v->cap = 0; }
@@ -601,7 +675,7 @@ static void av_free(AutVec *v) { free(v->data); v->data = NULL; v->size = 0; v->
 static void av_clear(AutVec *v) { v->size = 0; }
 static void av_push(AutVec *v, AutPerm ap) {
     if (v->size == v->cap) {
-        int ncap = v->cap ? v->cap * 2 : 8;
+        size_t ncap = grown_capacity(v->cap, 8, sizeof(AutPerm));
         AutPerm *nd = (AutPerm *)realloc(v->data, (size_t)ncap * sizeof(AutPerm));
         if (!nd) { fprintf(stderr, "OOM\n"); exit(1); }
         v->data = nd;
@@ -789,36 +863,35 @@ static void wl_individualize(const WLCanon *wl, const WLPart *src, int ci, uint8
 static inline uint16_t wl_row_code(const WLCanon *wl, const uint8_t *ord, int j) {
     uint32_t aj = wl->adj[ord[j]];
     uint16_t c = 0;
-    for (int i = 0; i < j; i++) c = (uint16_t)((c << 1) | ((aj >> ord[i]) & 1U));
+    for (int i = 0; i < j; i++) c = (uint16_t)(((uint32_t)c << 1) | ((aj >> ord[i]) & 1U));
     return c;
 }
 
-static void wl_search_best(WLCanon *wl, const WLPart *p, int checked_prefix, bool is_gt) {
-    if (wl->has_best && !is_gt) {
-        for (int j = checked_prefix; j < p->fixed_prefix; j++) {
+/* Only the initial singleton classes have a fixed row code. Compare
+   against the current best at every node: an earlier sibling can improve
+   it and invalidate a previously strict prefix comparison. */
+static void wl_search_best(WLCanon *wl, const WLPart *p) {
+    if (wl->has_best) {
+        for (int j = 0; j < p->fixed_prefix; j++) {
             uint16_t c = wl_row_code(wl, p->ord, j);
             if (c < wl->best_code[j]) return;
-            if (c > wl->best_code[j]) { is_gt = true; break; }
+            if (c > wl->best_code[j]) break;
         }
-    }
-    if (p->first_non_sing < 0) {
-        if (!wl->has_best || is_gt) {
-            for (int j = 0; j < wl->k; j++) wl->best_code[j] = wl_row_code(wl, p->ord, j);
-            wl->has_best = true;
-        }
-        return;
     }
     int ci = p->first_non_sing;
-    int st = p->cstart[ci], ln = p->clen[ci];
-    uint8_t cands[MAXN];
-    for (int i = 0; i < ln; i++) cands[i] = p->ord[st + i];
+    if (ci < 0) {
+        for (int j = 0; j < wl->k; j++) wl->best_code[j] = wl_row_code(wl, p->ord, j);
+        wl->has_best = true;
+        return;
+    }
     WLPart child;
-    for (int i = 0; i < ln; i++) {
-        wl_individualize(wl, p, ci, cands[i], &child);
-        wl_search_best(wl, &child, p->fixed_prefix, is_gt);
+    for (int i = 0; i < p->clen[ci]; i++) {
+        wl_individualize(wl, p, ci, p->ord[p->cstart[ci] + i], &child);
+        wl_search_best(wl, &child);
     }
 }
 
+/* Here best_code is immutable, so an equal prefix may be skipped. */
 static bool wl_search_beats(const WLCanon *wl, const WLPart *p, int checked_prefix) {
     for (int j = checked_prefix; j < p->fixed_prefix; j++) {
         uint16_t c = wl_row_code(wl, p->ord, j);
@@ -877,7 +950,7 @@ static bool wl_is_canonical(WLCanon *wl, int k, const uint32_t *adj, AutVec *aut
         wl->has_best = false;
         WLPart child;
         wl_individualize(wl, &root, 0, (uint8_t)(k - 1), &child);
-        wl_search_best(wl, &child, 0, false);
+        wl_search_best(wl, &child);
 
         int ln0 = root.clen[0];
         for (int i = 0; i < ln0; i++) {
@@ -934,7 +1007,7 @@ static void wv_free(WorkVec *w) {
 }
 static void wv_push(WorkVec *w, int k, int edges, const uint32_t *adj, const AutVec *auts) {
     if (w->size == w->cap) {
-        size_t ncap = w->cap ? w->cap * 2 : 256;
+        size_t ncap = grown_capacity(w->cap, 256, sizeof(GraphState));
         GraphState *nd = (GraphState *)realloc(w->data, ncap * sizeof(GraphState));
         if (!nd) { fprintf(stderr, "OOM\n"); exit(1); }
         w->data = nd;
@@ -972,6 +1045,8 @@ typedef struct {
 } SearchContext;
 
 static void sc_init_bounds(SearchContext *ctx, const int *known_max_edges) {
+    /* For j >= 2 the function e - floor(2e/j) is nondecreasing.
+       Thus a lower bound on e also bounds the minimum-degree parent. */
     ctx->min_edges[ctx->n] = ctx->target_e;
     for (int j = ctx->n; j >= 2; j--) {
         int max_drop = (2 * ctx->min_edges[j]) / j;
@@ -987,26 +1062,35 @@ static void sc_init_bounds(SearchContext *ctx, const int *known_max_edges) {
     }
 }
 
+/* Next subset of the same size (Gosper's rule). The input is nonzero
+   and has at most 15 bits, so even the carry fits in uint32_t. */
+static inline uint32_t next_subset(uint32_t mask) {
+    if (!mask) fail("empty subset has no successor");
+    uint32_t low = 1U << __builtin_ctz(mask);
+    uint32_t carry = mask + low;
+    return carry | (((carry ^ mask) >> 2) / low);
+}
+
 static void sc_dfs(SearchContext *ctx, int k, int edges, uint32_t *adj,
                    const AutVec *cur_auts, ColorSolver *cs, WLCanon *cc) {
     if (atomic_load_explicit(&ctx->found, memory_order_relaxed)) return;
 
     if (k == ctx->n) {
-        if (edges < ctx->target_e) return;
+        if (edges != ctx->target_e) fail("unexpected final edge count");
         int col[MAXE], cm = 0;
         if (cs_is_valid(cs, ctx->n, adj, ctx->r_colors, col, &cm)) {
-            if (!verify_coloring_independently(ctx->n, adj, ctx->r_colors, col, cm)) {
+            if (cm != edges || !verify_coloring_independently(ctx->n, adj, ctx->r_colors, col, cm)) {
                 fprintf(stderr, "FATAL: independent witness verification failed!\n");
                 exit(1);
             }
-            pthread_mutex_lock(&ctx->sol_mtx);
+            check_thread(pthread_mutex_lock(&ctx->sol_mtx), "pthread_mutex_lock");
             if (!atomic_load_explicit(&ctx->found, memory_order_relaxed)) {
                 memcpy(ctx->witness_adj, adj, sizeof(ctx->witness_adj));
                 memcpy(ctx->witness_col, col, (size_t)cm * sizeof(int));
                 ctx->witness_m = cm;
                 atomic_store_explicit(&ctx->found, true, memory_order_release);
             }
-            pthread_mutex_unlock(&ctx->sol_mtx);
+            check_thread(pthread_mutex_unlock(&ctx->sol_mtx), "pthread_mutex_unlock");
         }
         return;
     }
@@ -1020,6 +1104,9 @@ static void sc_dfs(SearchContext *ctx, int k, int edges, uint32_t *adj,
         if (degs[u] < delta_cur) delta_cur = degs[u];
     }
 
+    /* The new vertex has minimum degree d. Old degrees grow by at
+       most one, all degree-(d-1) vertices must be joined, and
+       (k+1)d <= 2(edges+d). The same bounds apply in sc_collect. */
     int min_d = ctx->min_edges[k + 1] - edges;
     if (min_d < 0) min_d = 0;
     int max_d = delta_cur + 1;
@@ -1071,7 +1158,7 @@ static void sc_dfs(SearchContext *ctx, int k, int edges, uint32_t *adj,
             }
 
             bool ok = true;
-            for (int i = 0; i < cur_auts->size; i++) {
+            for (size_t i = 0; i < cur_auts->size; i++) {
                 if (apply_aut_mask(mask, &cur_auts->data[i]) > mask) { ok = false; break; }
             }
             if (ok) {
@@ -1113,9 +1200,7 @@ static void sc_dfs(SearchContext *ctx, int k, int edges, uint32_t *adj,
             }
 
             if (need == 0) break;
-            uint32_t c = smask & (0U - smask);
-            uint32_t r2 = smask + c;
-            smask = (((r2 ^ smask) >> 2) / c) | r2;
+            smask = next_subset(smask);
             if (smask >= sub_limit) break;
         }
     }
@@ -1126,20 +1211,8 @@ static void sc_collect(SearchContext *ctx, int k, int edges, uint32_t *adj,
                        const AutVec *cur_auts, ColorSolver *cs, WLCanon *cc) {
     if (atomic_load_explicit(&ctx->found, memory_order_relaxed)) return;
     if (k == ctx->split_k) {
-        if (k == ctx->n) {
-            if (edges >= ctx->target_e) {
-                int col[MAXE], cm = 0;
-                if (cs_is_valid(cs, ctx->n, adj, ctx->r_colors, col, &cm)) {
-                    if (!verify_coloring_independently(ctx->n, adj, ctx->r_colors, col, cm)) exit(1);
-                    memcpy(ctx->witness_adj, adj, sizeof(ctx->witness_adj));
-                    memcpy(ctx->witness_col, col, (size_t)cm * sizeof(int));
-                    ctx->witness_m = cm;
-                    atomic_store(&ctx->found, true);
-                }
-            }
-        } else {
-            wv_push(&ctx->work, k, edges, adj, cur_auts);
-        }
+        if (k == ctx->n) sc_dfs(ctx, k, edges, adj, cur_auts, cs, cc);
+        else wv_push(&ctx->work, k, edges, adj, cur_auts);
         return;
     }
     if (edges < ctx->min_edges[k] || edges > ctx->max_edges[k]) return;
@@ -1150,6 +1223,9 @@ static void sc_collect(SearchContext *ctx, int k, int edges, uint32_t *adj,
         if (degs[u] < delta_cur) delta_cur = degs[u];
     }
 
+    /* The new vertex has minimum degree d. Old degrees grow by at
+       most one, all degree-(d-1) vertices must be joined, and
+       (k+1)d <= 2(edges+d). The same bounds apply in sc_collect. */
     int min_d = ctx->min_edges[k + 1] - edges;
     if (min_d < 0) min_d = 0;
     int max_d = delta_cur + 1;
@@ -1198,7 +1274,7 @@ static void sc_collect(SearchContext *ctx, int k, int edges, uint32_t *adj,
             }
 
             bool ok = true;
-            for (int i = 0; i < cur_auts->size; i++) {
+            for (size_t i = 0; i < cur_auts->size; i++) {
                 if (apply_aut_mask(mask, &cur_auts->data[i]) > mask) { ok = false; break; }
             }
             if (ok) {
@@ -1210,8 +1286,9 @@ static void sc_collect(SearchContext *ctx, int k, int edges, uint32_t *adj,
                 adj[k] = mask;
                 uint32_t tmp = mask;
                 while (tmp) { int u = __builtin_ctz(tmp); tmp &= tmp - 1; adj[u] |= (1U << k); }
-                if (wl_is_canonical(cc, k + 1, adj, &next_auts) &&
-                    cs_is_valid(cs, k + 1, adj, ctx->r_colors, NULL, NULL)) {
+                bool last = k + 1 == ctx->n;
+                if (wl_is_canonical(cc, k + 1, adj, last ? NULL : &next_auts) &&
+                    (last || cs_is_valid(cs, k + 1, adj, ctx->r_colors, NULL, NULL))) {
                     sc_collect(ctx, k + 1, edges + d, adj, &next_auts, cs, cc);
                 }
                 tmp = mask;
@@ -1220,9 +1297,7 @@ static void sc_collect(SearchContext *ctx, int k, int edges, uint32_t *adj,
             }
 
             if (need == 0) break;
-            uint32_t c = smask & (0U - smask);
-            uint32_t r2 = smask + c;
-            smask = (((r2 ^ smask) >> 2) / c) | r2;
+            smask = next_subset(smask);
             if (smask >= sub_limit) break;
         }
     }
@@ -1231,9 +1306,8 @@ static void sc_collect(SearchContext *ctx, int k, int edges, uint32_t *adj,
 
 static void *worker_fn(void *arg) {
     SearchContext *ctx = (SearchContext *)arg;
-    ColorSolver *cs = (ColorSolver *)calloc(1, sizeof(ColorSolver));
+    ColorSolver *cs = new_solver();
     WLCanon cc;
-    if (!cs) { fprintf(stderr, "OOM\n"); exit(1); }
 
     while (!atomic_load_explicit(&ctx->found, memory_order_relaxed)) {
         size_t idx = atomic_fetch_add(&ctx->next_idx, 1);
@@ -1267,23 +1341,27 @@ static bool sc_solve_raw(SearchContext *ctx, int n, int r, int target_e, int num
     ctx->max_delta_limit = max_delta;
     ctx->show_progress = show_progress;
     sc_init_bounds(ctx, known_max_edges);
+    /* Search for exactly target_e, including in the regularity split.
+       Edge deletion guarantees equivalence with the >= target_e test. */
+    if (ctx->max_edges[n] > target_e) ctx->max_edges[n] = target_e;
     atomic_init(&ctx->found, false);
     atomic_init(&ctx->next_idx, 0);
     atomic_init(&ctx->done_cnt, 0);
-    pthread_mutex_init(&ctx->sol_mtx, NULL);
+    check_thread(pthread_mutex_init(&ctx->sol_mtx, NULL), "pthread_mutex_init");
     wv_init(&ctx->work);
 
     if (target_e == 0) {
-        pthread_mutex_destroy(&ctx->sol_mtx);
+        /* The zero-initialized witness is the edgeless graph. */
+        check_thread(pthread_mutex_destroy(&ctx->sol_mtx), "pthread_mutex_destroy");
         return true;
     }
     if (target_e > ctx->max_edges[n]) {
-        pthread_mutex_destroy(&ctx->sol_mtx);
+        check_thread(pthread_mutex_destroy(&ctx->sol_mtx), "pthread_mutex_destroy");
         return false;
     }
     for (int j = 1; j <= n; j++) {
         if (ctx->min_edges[j] > ctx->max_edges[j]) {
-            pthread_mutex_destroy(&ctx->sol_mtx);
+            check_thread(pthread_mutex_destroy(&ctx->sol_mtx), "pthread_mutex_destroy");
             return false;
         }
     }
@@ -1292,7 +1370,7 @@ static bool sc_solve_raw(SearchContext *ctx, int n, int r, int target_e, int num
     ctx->split_k = (sk < n) ? sk : n;
 
     {
-        ColorSolver *cs = (ColorSolver *)calloc(1, sizeof(ColorSolver));
+        ColorSolver *cs = new_solver();
         WLCanon cc;
         uint32_t adj[MAXN] = {0};
         AutVec empty_auts;
@@ -1305,17 +1383,23 @@ static bool sc_solve_raw(SearchContext *ctx, int n, int r, int target_e, int num
     if (!atomic_load(&ctx->found) && ctx->work.size > 0) {
         ctx->t_work = now_sec();
         ctx->step_w = (ctx->work.size / 10 > 0) ? (ctx->work.size / 10) : 1;
-        int nt = (num_threads < (int)ctx->work.size) ? num_threads : (int)ctx->work.size;
-        pthread_t *ths = (pthread_t *)malloc((size_t)nt * sizeof(pthread_t));
-        if (!ths) { fprintf(stderr, "OOM\n"); exit(1); }
-        for (int t = 0; t < nt; t++) pthread_create(&ths[t], NULL, worker_fn, ctx);
-        for (int t = 0; t < nt; t++) pthread_join(ths[t], NULL);
-        free(ths);
+        size_t nt = (size_t)num_threads;
+        if (nt > ctx->work.size) nt = ctx->work.size;
+        pthread_t ths[64];
+        if (nt == 0 || nt > 64) fail("invalid worker count");
+        for (size_t t = 0; t < nt; t++)
+            check_thread(pthread_create(&ths[t], NULL, worker_fn, ctx), "pthread_create");
+        for (size_t t = 0; t < nt; t++)
+            check_thread(pthread_join(ths[t], NULL), "pthread_join");
+        /* A positive decision can stop early. A negative one requires
+           completion of every queued subtree. */
+        if (!atomic_load(&ctx->found) && atomic_load(&ctx->done_cnt) != ctx->work.size)
+            fail("incomplete search");
     }
 
     bool res = atomic_load(&ctx->found);
     wv_free(&ctx->work);
-    pthread_mutex_destroy(&ctx->sol_mtx);
+    check_thread(pthread_mutex_destroy(&ctx->sol_mtx), "pthread_mutex_destroy");
     return res;
 }
 
@@ -1382,11 +1466,10 @@ static int compute_f(int k, int r, int num_threads, const int *known_max_edges,
         }
     }
 
-    if (best < 0) {
-        best = 0;
-        memset(best_adj, 0, sizeof(best_adj));
-        best_m = 0;
-    }
+    /* lo_hint is attainable by construction. Failure to reach it is an
+       internal error, never evidence for an extremum of zero. */
+    if (best < 0) fail("no witness for the known lower bound");
+    if (best != best_m) fail("witness size differs from computed maximum");
 
     if (out_adj) memcpy(out_adj, best_adj, sizeof(best_adj));
     if (out_col) memcpy(out_col, best_col, (size_t)best_m * sizeof(int));
@@ -1394,53 +1477,76 @@ static int compute_f(int k, int r, int num_threads, const int *known_max_edges,
     return best;
 }
 
-/* Raw brute-force cross-check over all labeled graphs on n <= 6 vertices */
-static int brute_force_small(int n) {
-    int eu[20], ev[20], M = 0;
-    for (int u = 0; u < n; u++)
-        for (int v = u + 1; v < n; v++) { eu[M] = u; ev[M] = v; M++; }
-    int best = 0;
-    ColorSolver *cs = (ColorSolver *)calloc(1, sizeof(ColorSolver));
-    for (uint32_t mask = 0; mask < (1U << M); mask++) {
-        int e = __builtin_popcount(mask);
-        if (e <= best) continue;
-        uint32_t adj[MAXN] = {0};
-        for (int i = 0; i < M; i++) {
-            if ((mask >> i) & 1U) {
-                adj[eu[i]] |= (1U << ev[i]);
-                adj[ev[i]] |= (1U << eu[i]);
-            }
-        }
-        int col[MAXE], cm = 0;
-        if (cs_is_valid(cs, n, adj, n, col, &cm)) {
-            if (!verify_coloring_independently(n, adj, n, col, cm)) {
-                fprintf(stderr, "Brute-force verification failed!\n");
-                exit(1);
-            }
-            best = e;
-        }
+/* Independent check on at most 6 vertices (15 edges). Enumerate all
+   labeled edge masks. For each potential improvement, list C_4s directly
+   by their four vertices and try colors in edge order. Unused color names
+   are symmetric, so only one new color is needed at each step. */
+static bool small_color(const uint32_t *conflicts, int m, int r, int pos,
+                        int used, uint32_t *classes) {
+    if (pos == m) return true;
+    for (int c = 0; c < r && c <= used; c++) {
+        if (classes[c] & conflicts[pos]) continue;
+        classes[c] |= 1U << pos;
+        if (small_color(conflicts, m, r, pos + 1, used + (c == used), classes))
+            return true;
+        classes[c] &= ~(1U << pos);
     }
-    free(cs);
+    return false;
+}
+
+static int brute_force_small(int n) {
+    if (n < 1 || n > 6) fail("invalid small verification order");
+    int M = n * (n - 1) / 2, best = 0;
+    for (uint32_t mask = 0; mask < (1U << M); mask++) {
+        if (__builtin_popcount(mask) <= best) continue;
+        uint32_t edge[6][6] = {{0}}, conflicts[15] = {0}, classes[6] = {0};
+        int bit = 0, m = 0;
+        for (int u = 0; u < n; u++)
+            for (int v = u + 1; v < n; v++)
+                if (mask & (1U << bit++)) edge[u][v] = edge[v][u] = 1U << m++;
+        for (int a = 0; a < n; a++)
+            for (int b = 0; b < n; b++)
+                for (int c = 0; c < n; c++)
+                    for (int d = 0; d < n; d++) {
+                        if (a == c || b == d || !edge[a][b] || !edge[b][c] ||
+                            !edge[c][d] || !edge[d][a]) continue;
+                        /* Each edge occurs first in some rotation. */
+                        conflicts[__builtin_ctz(edge[a][b])] |= edge[b][c] | edge[c][d] | edge[d][a];
+                    }
+        if (small_color(conflicts, m, n, 0, 0, classes)) best = m;
+    }
     return best;
+}
+
+static int parse_max_n(const char *s) {
+    int value = 0;
+    for (; *s; s++) {
+        if (*s < '0' || *s > '9') return 0;
+        value = 10 * value + (*s - '0');  /* previous value <= MAXN */
+        if (value > MAXN) return 0;
+    }
+    return value;
 }
 
 int main(int argc, char **argv) {
     int max_n = 14;
-    bool verify_small = false;
+    bool verify_small = false, have_n = false;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--verify") == 0) verify_small = true;
-        else max_n = atoi(argv[i]);
-    }
-    if (max_n < 1 || max_n > MAXN) {
-        fprintf(stderr, "max_n must be in 1..%d\n", MAXN);
-        return 1;
+        if (!verify_small && strcmp(argv[i], "--verify") == 0) {
+            verify_small = true;
+        } else if (!have_n && (max_n = parse_max_n(argv[i])) > 0) {
+            have_n = true;
+        } else {
+            fprintf(stderr, "Usage: %s [--verify] [max_n (1..%d)]\n", argv[0], MAXN);
+            return EXIT_FAILURE;
+        }
     }
 
     long ncpu = sysconf(_SC_NPROCESSORS_ONLN);
     int num_threads = (ncpu >= 1 && ncpu <= 64) ? (int)ncpu : 4;
 
     if (verify_small) {
-        printf("Cross-checking n=1..6 against raw labeled brute force...\n");
+        output("Cross-checking n=1..6 by independent labeled enumeration...\n");
         for (int n = 1; n <= 6; n++) {
             int bf = brute_force_small(n);
             int km[MAXN + 1];
@@ -1450,10 +1556,11 @@ int main(int argc, char **argv) {
                 fprintf(stderr, "MISMATCH at n=%d: brute=%d fast=%d\n", n, bf, fast);
                 return 1;
             }
-            printf("  n=%d: brute=%d == fast=%d [OK]\n", n, bf, fast);
+            output("  n=%d: brute=%d == fast=%d [OK]\n", n, bf, fast);
         }
     }
 
+    if (verify_small) flush_output();
     double t_all = now_sec();
     int ans[MAXN + 1];
     memset(ans, 0, sizeof(ans));
@@ -1466,7 +1573,7 @@ int main(int argc, char **argv) {
         if (n >= 13) {
             int start_k = (n >= 14) ? 9 : 12;
             for (int k = start_k; k < n; k++) {
-                int lo_k = (k <= n - 1) ? ans[k] : 0;
+                int lo_k = ans[k];
                 int hi_k = k * (k - 1) / 2;
                 known_max[k] = compute_f(k, n, num_threads, known_max, lo_k, hi_k, false, NULL, NULL, NULL);
             }
@@ -1479,19 +1586,20 @@ int main(int argc, char **argv) {
         int hi_n = n * (n - 1) / 2;
         ans[n] = compute_f(n, n, num_threads, known_max, lo_n, hi_n, (n >= 14), w_adj, w_col, &w_m);
 
-        if (!verify_coloring_independently(n, w_adj, n, w_col, w_m)) {
+        if (w_m != ans[n] || !verify_coloring_independently(n, w_adj, n, w_col, w_m)) {
             fprintf(stderr, "FATAL: final witness verification failed at n=%d\n", n);
             return 1;
         }
 
-        printf("a(%2d) = %2d  [%.3fs]\n", n, ans[n], now_sec() - t0);
-        fflush(stdout);
+        output("a(%2d) = %2d  [%.3fs]\n", n, ans[n], now_sec() - t0);
+        flush_output();
     }
 
-    printf("\nA404345 (n=1..%d): ", max_n);
+    output("\nA404345 (n=1..%d): ", max_n);
     for (int n = 1; n <= max_n; n++) {
-        printf("%d%s", ans[n], (n == max_n) ? "\n" : ", ");
+        output("%d%s", ans[n], (n == max_n) ? "\n" : ", ");
     }
-    printf("Total wall time: %.3fs (%d threads)\n", now_sec() - t_all, num_threads);
+    output("Total wall time: %.3fs (up to %d threads)\n", now_sec() - t_all, num_threads);
+    flush_output();
     return 0;
 }
